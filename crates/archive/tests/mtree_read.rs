@@ -4,13 +4,20 @@ use archive_oracle::{DataMode, ReadOptions};
 use xm_common::*;
 
 fn opts_mtree() -> ReadOptions {
-    ReadOptions { formats: vec!["mtree".into()], filters: vec!["none".into()], ..Default::default() }
+    ReadOptions {
+        formats: vec!["mtree".into()],
+        filters: vec!["none".into()],
+        ..Default::default()
+    }
 }
 
 /// All formats, but only the pass-through filter: the filter bidders of the other workers' ports
 /// influence read-ahead buffering (and therefore format bids), so they are not enabled here.
 fn opts_all() -> ReadOptions {
-    ReadOptions { filters: vec!["none".into()], ..Default::default() }
+    ReadOptions {
+        filters: vec!["none".into()],
+        ..Default::default()
+    }
 }
 
 fn check(name: &str, data: &[u8], o: &ReadOptions) {
@@ -138,7 +145,10 @@ fn mutations() {
             o.chunk_size = Some(1 + rng.below(40));
         }
         if let Some(d) = diff_read(&m, &o) {
-            let _ = std::fs::write(std::env::var("XM_DUMP").unwrap_or("/tmp/xm_fail.bin".into()), &m);
+            let _ = std::fs::write(
+                std::env::var("XM_DUMP").unwrap_or("/tmp/xm_fail.bin".into()),
+                &m,
+            );
             panic!("mutation {round}: {d}");
         }
         n += 1;
@@ -150,15 +160,60 @@ fn mutations() {
 #[test]
 fn generated() {
     let kws = [
-        "type=file", "type=dir", "type=link", "type=fifo", "type=char", "type=block", "type=x", "size=",
-        "mode=", "uid=", "gid=", "uname=", "gname=", "time=", "nlink=", "link=", "device=", "flags=",
-        "md5=", "sha1=", "inode=", "optional", "nochange", "ignore", "tags=", "cksum=", "contents=", "foo",
-        "resdevice=", "rmd160=",
+        "type=file",
+        "type=dir",
+        "type=link",
+        "type=fifo",
+        "type=char",
+        "type=block",
+        "type=x",
+        "size=",
+        "mode=",
+        "uid=",
+        "gid=",
+        "uname=",
+        "gname=",
+        "time=",
+        "nlink=",
+        "link=",
+        "device=",
+        "flags=",
+        "md5=",
+        "sha1=",
+        "inode=",
+        "optional",
+        "nochange",
+        "ignore",
+        "tags=",
+        "cksum=",
+        "contents=",
+        "foo",
+        "resdevice=",
+        "rmd160=",
     ];
     let vals = [
-        "0", "1", "12", "0644", "0755", "abc", "-1", "x", "1.5", "1.1000000000", "99999999999", "native,1,2",
-        "linux,8,1", "bsdos,1,2,3", "root", "a\\040b", "deadbeef", "00112233445566778899aabbccddeeff", "",
-        "0x10", "uchg", "/tmp/x",
+        "0",
+        "1",
+        "12",
+        "0644",
+        "0755",
+        "abc",
+        "-1",
+        "x",
+        "1.5",
+        "1.1000000000",
+        "99999999999",
+        "native,1,2",
+        "linux,8,1",
+        "bsdos,1,2,3",
+        "root",
+        "a\\040b",
+        "deadbeef",
+        "00112233445566778899aabbccddeeff",
+        "",
+        "0x10",
+        "uchg",
+        "/tmp/x",
     ];
     let mut rng = Rng(0xdead_beef_cafe_f00d);
     for it in 0..600 {
@@ -191,7 +246,9 @@ fn generated() {
                 }
                 2 => s.push_str("..\n"),
                 _ => {
-                    let names = ["a", "b", "./c", "d/e", "f g", "h\\040i", ".", "..", "x/y/z", "a"];
+                    let names = [
+                        "a", "b", "./c", "d/e", "f g", "h\\040i", ".", "..", "x/y/z", "a",
+                    ];
                     s.push_str(names[rng.below(names.len())].replace(' ', "\\040").as_str());
                     for _ in 0..rng.below(7) {
                         s.push(if rng.below(10) == 0 { '\t' } else { ' ' });
@@ -208,7 +265,11 @@ fn generated() {
                 }
             }
         }
-        check(&format!("generated {it}: {s:?}"), s.as_bytes(), &opts_mtree());
+        check(
+            &format!("generated {it}: {s:?}"),
+            s.as_bytes(),
+            &opts_mtree(),
+        );
         let mut o = opts_all();
         o.chunk_size = Some(1 + rng.below(30));
         check(&format!("generated all {it}: {s:?}"), s.as_bytes(), &o);

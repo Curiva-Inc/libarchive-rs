@@ -270,14 +270,6 @@ fn strcspn(s: &[u8], set: &[u8]) -> usize {
     s.iter().take_while(|c| !set.contains(c)).count()
 }
 
-/// The C string held in `b` (up to the first NUL).
-fn cstr(b: &[u8]) -> &[u8] {
-    match b.iter().position(|&c| c == 0) {
-        Some(i) => &b[..i],
-        None => b,
-    }
-}
-
 // -------------------------------------------------------------------------------------------------
 // bidding
 // -------------------------------------------------------------------------------------------------
@@ -357,10 +349,7 @@ fn next_line(
         *avail -= diff;
         let tested = len;
         let w = window(ar, *ravail);
-        let r = get_line_size(
-            w.get(*off + len as usize..).unwrap_or(&[]),
-            *avail - len,
-        );
+        let r = get_line_size(w.get(*off + len as usize..).unwrap_or(&[]), *avail - len);
         len = r.0;
         nl = r.1;
         if len >= 0 {
@@ -1047,7 +1036,10 @@ fn parse_digest(ar: &mut ArchiveRead, entry: &mut Entry, digest: &[u8], type_: i
     let len = len * 2;
 
     if digest.len() != len {
-        ar.set_error(ARCHIVE_ERRNO_FILE_FORMAT, "incorrect digest length, ignoring");
+        ar.set_error(
+            ARCHIVE_ERRNO_FILE_FORMAT,
+            "incorrect digest length, ignoring",
+        );
         return Status::Warn;
     }
 
@@ -1418,7 +1410,11 @@ impl Mtree {
         loop {
             let len = self.readline(ar, 65536);
             if len == 0 {
-                self.this_entry = if self.entries.is_empty() { None } else { Some(0) };
+                self.this_entry = if self.entries.is_empty() {
+                    None
+                } else {
+                    Some(0)
+                };
                 return Status::Ok;
             }
             if len < 0 {
@@ -1830,7 +1826,11 @@ impl FormatReader for Mtree {
                     return r;
                 }
             }
-            self.this_entry = if te + 1 < self.entries.len() { Some(te + 1) } else { None };
+            self.this_entry = if te + 1 < self.entries.len() {
+                Some(te + 1)
+            } else {
+                None
+            };
         }
     }
 
