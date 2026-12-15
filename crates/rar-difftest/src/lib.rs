@@ -361,7 +361,7 @@ pub fn read_c(input: &Input, o: &Opts) -> Report {
                 let read = match o.mode {
                     Mode::Full => true,
                     Mode::Skip => false,
-                    Mode::Alternate => idx % 2 == 0,
+                    Mode::Alternate => idx.is_multiple_of(2),
                     Mode::AlternateOdd => idx % 2 == 1,
                     Mode::Seek => true,
                 };
@@ -564,7 +564,7 @@ pub fn read_rust(input: &Input, o: &Opts) -> Report {
             let read = match o.mode {
                 Mode::Full => true,
                 Mode::Skip => false,
-                Mode::Alternate => idx % 2 == 0,
+                Mode::Alternate => idx.is_multiple_of(2),
                 Mode::AlternateOdd => idx % 2 == 1,
                 Mode::Seek => true,
             };

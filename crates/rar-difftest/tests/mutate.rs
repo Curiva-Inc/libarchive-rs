@@ -49,8 +49,10 @@ fn vint(d: &[u8], p: &mut usize) -> Option<u64> {
     Some(v)
 }
 
+type Spans = (Vec<(usize, usize)>, Vec<(usize, usize)>);
+
 /// RAR5: (header start incl. crc, header end) spans and data spans of the original.
-fn spans5(d: &[u8]) -> (Vec<(usize, usize)>, Vec<(usize, usize)>) {
+fn spans5(d: &[u8]) -> Spans {
     let mut hs = vec![];
     let mut ds = vec![];
     let mut p = d
@@ -95,7 +97,7 @@ fn fix5(d: &mut [u8], hs: &[(usize, usize)]) {
 }
 
 /// RAR3/4: header spans (start, end) and data spans.
-fn spans4(d: &[u8]) -> (Vec<(usize, usize)>, Vec<(usize, usize)>) {
+fn spans4(d: &[u8]) -> Spans {
     let mut hs = vec![];
     let mut ds = vec![];
     let mut p = d
