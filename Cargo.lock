@@ -6,6 +6,7 @@ version = 4
 name = "archive"
 version = "0.1.0"
 dependencies = [
+ "archive-oracle",
  "rs-bzip2",
  "rs-charset",
  "rs-lzma",
