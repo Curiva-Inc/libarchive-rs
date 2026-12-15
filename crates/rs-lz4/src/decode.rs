@@ -62,7 +62,12 @@ fn rd_le16(src: &[u8], ip: isize) -> usize {
 
 /// `read_variable_length`; `None` is `rvl_error`.
 #[inline]
-fn read_variable_length(src: &[u8], ip: &mut isize, ilimit: isize, initial_check: bool) -> Option<usize> {
+fn read_variable_length(
+    src: &[u8],
+    ip: &mut isize,
+    ilimit: isize,
+    initial_check: bool,
+) -> Option<usize> {
     let mut length: usize = 0;
     if initial_check && *ip >= ilimit {
         return None;
@@ -91,7 +96,15 @@ fn mcopy(buf: &mut [u8], dst: isize, srcp: isize, n: usize) {
         buf.copy_within(srcp as usize..srcp as usize + n, dst as usize);
     } else {
         // (only reachable with an over-long prefix claim)
-        let tmp: Vec<u8> = (0..n as isize).map(|k| if srcp + k >= 0 { buf[(srcp + k) as usize] } else { 0 }).collect();
+        let tmp: Vec<u8> = (0..n as isize)
+            .map(|k| {
+                if srcp + k >= 0 {
+                    buf[(srcp + k) as usize]
+                } else {
+                    0
+                }
+            })
+            .collect();
         buf[dst as usize..dst as usize + n].copy_from_slice(&tmp);
     }
 }
@@ -137,7 +150,13 @@ fn wild_copy32(buf: &mut [u8], d: isize, s: isize, e: isize) {
 }
 
 /// `LZ4_memcpy_using_offset_base`
-fn memcpy_using_offset_base(buf: &mut [u8], dst_ptr: isize, src_ptr: isize, dst_end: isize, offset: usize) {
+fn memcpy_using_offset_base(
+    buf: &mut [u8],
+    dst_ptr: isize,
+    src_ptr: isize,
+    dst_end: isize,
+    offset: usize,
+) {
     let mut dst_ptr = dst_ptr;
     let mut src_ptr = src_ptr;
     if offset < 8 {
@@ -161,7 +180,13 @@ fn memcpy_using_offset_base(buf: &mut [u8], dst_ptr: isize, src_ptr: isize, dst_
 }
 
 /// `LZ4_memcpy_using_offset`
-fn memcpy_using_offset(buf: &mut [u8], dst_ptr: isize, src_ptr: isize, dst_end: isize, offset: usize) {
+fn memcpy_using_offset(
+    buf: &mut [u8],
+    dst_ptr: isize,
+    src_ptr: isize,
+    dst_end: isize,
+    offset: usize,
+) {
     let mut v = [0u8; 8];
     match offset {
         1 => {
@@ -209,7 +234,11 @@ fn decompress_generic(
     if output_size < 0 {
         return -1;
     }
-    let src_size: i32 = if src.len() > i32::MAX as usize { i32::MAX } else { src.len() as i32 };
+    let src_size: i32 = if src.len() > i32::MAX as usize {
+        i32::MAX
+    } else {
+        src.len() as i32
+    };
     let mut ip: isize = 0;
     let iend: isize = src_size as isize;
     let dst0: isize = dst_off as isize;
@@ -252,7 +281,11 @@ fn decompress_generic(
         SafeMatchCopy,
     }
 
-    let mut st = if (oend - op) < FASTLOOP_SAFE_DISTANCE { St::Safe } else { St::Fast };
+    let mut st = if (oend - op) < FASTLOOP_SAFE_DISTANCE {
+        St::Safe
+    } else {
+        St::Fast
+    };
     // initialised on entry to each state that reads them
     token = 0;
     length = 0;
@@ -270,10 +303,11 @@ fn decompress_generic(
 
                 // decode literal length
                 if length == RUN_MASK as usize {
-                    let addl = match read_variable_length(src, &mut ip, iend - RUN_MASK as isize, true) {
-                        Some(a) => a,
-                        None => output_error!(),
-                    };
+                    let addl =
+                        match read_variable_length(src, &mut ip, iend - RUN_MASK as isize, true) {
+                            Some(a) => a,
+                            None => output_error!(),
+                        };
                     length += addl;
                     cpy = op + length as isize;
                     if cpy > oend - 32 || ip + length as isize > iend - 32 {
@@ -289,7 +323,8 @@ fn decompress_generic(
                         st = St::SafeLiteralCopy;
                         continue;
                     }
-                    buf[op as usize..op as usize + 16].copy_from_slice(&src[ip as usize..ip as usize + 16]);
+                    buf[op as usize..op as usize + 16]
+                        .copy_from_slice(&src[ip as usize..ip as usize + 16]);
                     ip += length as isize;
                     op = cpy;
                 }
@@ -303,10 +338,11 @@ fn decompress_generic(
                 length = (token & ML_MASK) as usize;
 
                 if length == ML_MASK as usize {
-                    let addl = match read_variable_length(src, &mut ip, iend - LASTLITERALS + 1, false) {
-                        Some(a) => a,
-                        None => output_error!(),
-                    };
+                    let addl =
+                        match read_variable_length(src, &mut ip, iend - LASTLITERALS + 1, false) {
+                            Some(a) => a,
+                            None => output_error!(),
+                        };
                     length += addl;
                     length += MINMATCH;
                     if check_offset && mt + (dict_size as isize) < low_prefix {
@@ -368,7 +404,8 @@ fn decompress_generic(
                 // two-stage shortcut for the most common case
                 if length != RUN_MASK as usize && ip < shortiend && op <= shortoend {
                     // Copy the literals
-                    buf[op as usize..op as usize + 16].copy_from_slice(&src[ip as usize..ip as usize + 16]);
+                    buf[op as usize..op as usize + 16]
+                        .copy_from_slice(&src[ip as usize..ip as usize + 16]);
                     op += length as isize;
                     ip += length as isize;
 
@@ -378,7 +415,10 @@ fn decompress_generic(
                     mt = op - offset as isize;
 
                     // Do not deal with overlapping matches.
-                    if length != ML_MASK as usize && offset >= 8 && (dict == DictDir::WithPrefix64k || mt >= low_prefix) {
+                    if length != ML_MASK as usize
+                        && offset >= 8
+                        && (dict == DictDir::WithPrefix64k || mt >= low_prefix)
+                    {
                         mcopy(buf, op, mt, 8);
                         mcopy(buf, op + 8, mt + 8, 8);
                         mcopy(buf, op + 16, mt + 16, 2);
@@ -391,10 +431,11 @@ fn decompress_generic(
 
                 // decode literal length
                 if length == RUN_MASK as usize {
-                    let addl = match read_variable_length(src, &mut ip, iend - RUN_MASK as isize, true) {
-                        Some(a) => a,
-                        None => output_error!(),
-                    };
+                    let addl =
+                        match read_variable_length(src, &mut ip, iend - RUN_MASK as isize, true) {
+                            Some(a) => a,
+                            None => output_error!(),
+                        };
                     length += addl;
                 }
                 cpy = op + length as isize;
@@ -419,7 +460,8 @@ fn decompress_generic(
                         output_error!();
                     }
                     // memmove(op, ip, length) from src into buf
-                    buf[op as usize..op as usize + length].copy_from_slice(&src[ip as usize..ip as usize + length]);
+                    buf[op as usize..op as usize + length]
+                        .copy_from_slice(&src[ip as usize..ip as usize + length]);
                     ip += length as isize;
                     op += length as isize;
                     if !partial_decoding || cpy == oend || ip >= iend - 2 {
@@ -442,10 +484,11 @@ fn decompress_generic(
             }
             St::CopyMatch => {
                 if length == ML_MASK as usize {
-                    let addl = match read_variable_length(src, &mut ip, iend - LASTLITERALS + 1, false) {
-                        Some(a) => a,
-                        None => output_error!(),
-                    };
+                    let addl =
+                        match read_variable_length(src, &mut ip, iend - LASTLITERALS + 1, false) {
+                            Some(a) => a,
+                            None => output_error!(),
+                        };
                     length += addl;
                 }
                 length += MINMATCH;
@@ -548,7 +591,14 @@ fn decompress_generic(
 
 /// copy `length` bytes from the external dictionary (and possibly the start of the
 /// current block) to `op`; C: the `dict==usingExtDict && match < lowPrefix` block.
-fn ext_dict_copy(buf: &mut [u8], op: &mut isize, mt: isize, low_prefix: isize, length: usize, dict_bytes: &[u8]) {
+fn ext_dict_copy(
+    buf: &mut [u8],
+    op: &mut isize,
+    mt: isize,
+    low_prefix: isize,
+    length: usize,
+    dict_bytes: &[u8],
+) {
     let dict_size = dict_bytes.len();
     if length <= (low_prefix - mt) as usize {
         // match fits entirely within external dictionary : just copy
@@ -637,20 +687,74 @@ fn cap32(n: usize) -> i32 {
 pub fn decompress_safe_using_dict(src: &[u8], buf: &mut [u8], dst_off: usize, dict: Dict) -> i32 {
     let cap = cap32(buf.len() - dst_off);
     match dict {
-        Dict::None => decompress_generic(src, buf, dst_off, cap, false, DictDir::NoDict, dst_off as isize, &[]),
-        Dict::Prefix(0) => decompress_generic(src, buf, dst_off, cap, false, DictDir::NoDict, dst_off as isize, &[]),
+        Dict::None => decompress_generic(
+            src,
+            buf,
+            dst_off,
+            cap,
+            false,
+            DictDir::NoDict,
+            dst_off as isize,
+            &[],
+        ),
+        Dict::Prefix(0) => decompress_generic(
+            src,
+            buf,
+            dst_off,
+            cap,
+            false,
+            DictDir::NoDict,
+            dst_off as isize,
+            &[],
+        ),
         Dict::Prefix(n) => {
             if n >= KB64 - 1 {
-                decompress_generic(src, buf, dst_off, cap, false, DictDir::WithPrefix64k, dst_off as isize - KB64 as isize, &[])
+                decompress_generic(
+                    src,
+                    buf,
+                    dst_off,
+                    cap,
+                    false,
+                    DictDir::WithPrefix64k,
+                    dst_off as isize - KB64 as isize,
+                    &[],
+                )
             } else {
-                decompress_generic(src, buf, dst_off, cap, false, DictDir::NoDict, dst_off as isize - n as isize, &[])
+                decompress_generic(
+                    src,
+                    buf,
+                    dst_off,
+                    cap,
+                    false,
+                    DictDir::NoDict,
+                    dst_off as isize - n as isize,
+                    &[],
+                )
             }
         }
         Dict::Ext(d) => {
             if d.is_empty() {
-                decompress_generic(src, buf, dst_off, cap, false, DictDir::NoDict, dst_off as isize, &[])
+                decompress_generic(
+                    src,
+                    buf,
+                    dst_off,
+                    cap,
+                    false,
+                    DictDir::NoDict,
+                    dst_off as isize,
+                    &[],
+                )
             } else {
-                decompress_generic(src, buf, dst_off, cap, false, DictDir::UsingExtDict, dst_off as isize, d)
+                decompress_generic(
+                    src,
+                    buf,
+                    dst_off,
+                    cap,
+                    false,
+                    DictDir::UsingExtDict,
+                    dst_off as isize,
+                    d,
+                )
             }
         }
     }
@@ -658,22 +762,73 @@ pub fn decompress_safe_using_dict(src: &[u8], buf: &mut [u8], dst_off: usize, di
 
 /// `LZ4_decompress_safe_partial_usingDict`.
 // C: lib/lz4.c:2627 LZ4_decompress_safe_partial_usingDict
-pub fn decompress_safe_partial_using_dict(src: &[u8], buf: &mut [u8], dst_off: usize, target_output_size: i32, dict: Dict) -> i32 {
+pub fn decompress_safe_partial_using_dict(
+    src: &[u8],
+    buf: &mut [u8],
+    dst_off: usize,
+    target_output_size: i32,
+    dict: Dict,
+) -> i32 {
     let cap = cap32(buf.len() - dst_off).min(target_output_size);
     match dict {
-        Dict::None | Dict::Prefix(0) => decompress_generic(src, buf, dst_off, cap, true, DictDir::NoDict, dst_off as isize, &[]),
+        Dict::None | Dict::Prefix(0) => decompress_generic(
+            src,
+            buf,
+            dst_off,
+            cap,
+            true,
+            DictDir::NoDict,
+            dst_off as isize,
+            &[],
+        ),
         Dict::Prefix(n) => {
             if n >= KB64 - 1 {
-                decompress_generic(src, buf, dst_off, cap, true, DictDir::WithPrefix64k, dst_off as isize - KB64 as isize, &[])
+                decompress_generic(
+                    src,
+                    buf,
+                    dst_off,
+                    cap,
+                    true,
+                    DictDir::WithPrefix64k,
+                    dst_off as isize - KB64 as isize,
+                    &[],
+                )
             } else {
-                decompress_generic(src, buf, dst_off, cap, true, DictDir::NoDict, dst_off as isize - n as isize, &[])
+                decompress_generic(
+                    src,
+                    buf,
+                    dst_off,
+                    cap,
+                    true,
+                    DictDir::NoDict,
+                    dst_off as isize - n as isize,
+                    &[],
+                )
             }
         }
         Dict::Ext(d) => {
             if d.is_empty() {
-                decompress_generic(src, buf, dst_off, cap, true, DictDir::NoDict, dst_off as isize, &[])
+                decompress_generic(
+                    src,
+                    buf,
+                    dst_off,
+                    cap,
+                    true,
+                    DictDir::NoDict,
+                    dst_off as isize,
+                    &[],
+                )
             } else {
-                decompress_generic(src, buf, dst_off, cap, true, DictDir::UsingExtDict, dst_off as isize, d)
+                decompress_generic(
+                    src,
+                    buf,
+                    dst_off,
+                    cap,
+                    true,
+                    DictDir::UsingExtDict,
+                    dst_off as isize,
+                    d,
+                )
             }
         }
     }
@@ -683,7 +838,16 @@ pub fn decompress_safe_partial_using_dict(src: &[u8], buf: &mut [u8], dst_off: u
 // C: lib/lz4.c:2373 LZ4_decompress_safe_withPrefix64k
 pub fn decompress_safe_with_prefix64k(src: &[u8], buf: &mut [u8], dst_off: usize) -> i32 {
     let cap = cap32(buf.len() - dst_off);
-    decompress_generic(src, buf, dst_off, cap, false, DictDir::WithPrefix64k, dst_off as isize - KB64 as isize, &[])
+    decompress_generic(
+        src,
+        buf,
+        dst_off,
+        cap,
+        false,
+        DictDir::WithPrefix64k,
+        dst_off as isize - KB64 as isize,
+        &[],
+    )
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -706,7 +870,14 @@ fn read_long_length_no_check(src: &[u8], ip: &mut usize) -> usize {
 /// `LZ4_decompress_unsafe_generic`. Reads past the end of `src` yield zero bytes
 /// (C reads out of bounds); `None` input handling is otherwise literal.
 // C: lib/lz4.c:1795 LZ4_decompress_unsafe_generic
-fn decompress_unsafe_generic(src: &[u8], buf: &mut [u8], dst_off: usize, decompressed_size: i32, prefix_size: usize, dict_bytes: &[u8]) -> i32 {
+fn decompress_unsafe_generic(
+    src: &[u8],
+    buf: &mut [u8],
+    dst_off: usize,
+    decompressed_size: i32,
+    prefix_size: usize,
+    dict_bytes: &[u8],
+) -> i32 {
     let mut ip: usize = 0;
     let mut op: isize = dst_off as isize;
     let oend: isize = op + decompressed_size as isize;
@@ -734,7 +905,8 @@ fn decompress_unsafe_generic(src: &[u8], buf: &mut [u8], dst_off: usize, decompr
             return -1;
         }
         let mut ml = (token & 15) as usize;
-        let offset = (src.get(ip).copied().unwrap_or(0) as usize) | ((src.get(ip + 1).copied().unwrap_or(0) as usize) << 8);
+        let offset = (src.get(ip).copied().unwrap_or(0) as usize)
+            | ((src.get(ip + 1).copied().unwrap_or(0) as usize) << 8);
         ip += 2;
         if ml == 15 {
             ml += read_long_length_no_check(src, &mut ip);
@@ -752,7 +924,8 @@ fn decompress_unsafe_generic(src: &[u8], buf: &mut [u8], dst_off: usize, decompr
             let ext_match = dict_size - (offset - (op - prefix_start) as usize);
             let extml = dict_size - ext_match;
             if extml > ml {
-                buf[op as usize..op as usize + ml].copy_from_slice(&dict_bytes[ext_match..ext_match + ml]);
+                buf[op as usize..op as usize + ml]
+                    .copy_from_slice(&dict_bytes[ext_match..ext_match + ml]);
                 op += ml as isize;
                 ml = 0;
             } else {

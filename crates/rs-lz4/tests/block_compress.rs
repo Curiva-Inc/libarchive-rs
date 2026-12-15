@@ -3,7 +3,29 @@ use common::*;
 
 fn accels() -> Vec<i32> {
     let mut v: Vec<i32> = (-2..=70).collect();
-    v.extend([99, 100, 101, 127, 128, 255, 256, 257, 1000, 4095, 4096, 9999, 32767, 32768, 65535, 65536, 65537, 65538, 100000, i32::MAX, i32::MIN]);
+    v.extend([
+        99,
+        100,
+        101,
+        127,
+        128,
+        255,
+        256,
+        257,
+        1000,
+        4095,
+        4096,
+        9999,
+        32767,
+        32768,
+        65535,
+        65536,
+        65537,
+        65538,
+        100000,
+        i32::MAX,
+        i32::MIN,
+    ]);
     v
 }
 
@@ -27,7 +49,11 @@ fn check_default(name: &str, data: &[u8]) {
         let rr = rs_lz4::block::compress_default(data, &mut r);
         assert_eq!(rc, rr, "{name} cap={cap}: default ret");
         if rc > 0 {
-            assert_eq!(&c[..rc as usize], &r[..rr as usize], "{name} cap={cap}: default bytes");
+            assert_eq!(
+                &c[..rc as usize],
+                &r[..rr as usize],
+                "{name} cap={cap}: default bytes"
+            );
         }
     }
 }
@@ -39,7 +65,11 @@ fn check_fast(name: &str, data: &[u8], accel: i32) {
     let rc = lz4_oracle::compress_fast(data, &mut c, accel);
     let rr = rs_lz4::block::compress_fast(data, &mut r, accel);
     assert_eq!(rc, rr, "{name} accel={accel}: ret");
-    assert_eq!(&c[..rc as usize], &r[..rr as usize], "{name} accel={accel}: bytes");
+    assert_eq!(
+        &c[..rc as usize],
+        &r[..rr as usize],
+        "{name} accel={accel}: bytes"
+    );
 }
 
 #[test]
@@ -52,7 +82,11 @@ fn default_matches_oracle_on_corpus() {
 #[test]
 fn fast_all_accelerations_on_corpus() {
     for s in corpus() {
-        let accs = if s.data.len() > 300_000 { vec![1, 2, 3, 7, 64, 1000, 65537, 65538, -1] } else { accels() };
+        let accs = if s.data.len() > 300_000 {
+            vec![1, 2, 3, 7, 64, 1000, 65537, 65538, -1]
+        } else {
+            accels()
+        };
         for a in accs {
             check_fast(&s.name, &s.data, a);
         }
@@ -62,7 +96,12 @@ fn fast_all_accelerations_on_corpus() {
 #[test]
 fn fast_every_acceleration_1_to_65537_small() {
     // exhaustive acceleration sweep on a few inputs of different shapes
-    let inputs = [mixed(70_000, 1), text(20_000, 2), random(5_000, 3), runs(66_000, 4)];
+    let inputs = [
+        mixed(70_000, 1),
+        text(20_000, 2),
+        random(5_000, 3),
+        runs(66_000, 4),
+    ];
     for (i, d) in inputs.iter().enumerate() {
         for a in 1..=65537 {
             // keep this cheap: only compare on a stride after 128
@@ -83,7 +122,13 @@ fn fast_limited_output_boundaries() {
         if full <= 0 {
             continue;
         }
-        for cap in [full - 1, full, full + 1, full / 2, (full as usize).saturating_sub(17) as i32] {
+        for cap in [
+            full - 1,
+            full,
+            full + 1,
+            full / 2,
+            (full as usize).saturating_sub(17) as i32,
+        ] {
             if cap < 0 {
                 continue;
             }
@@ -122,7 +167,10 @@ fn dest_size_matches_oracle() {
     for s in corpus() {
         let n = s.data.len();
         let bound = rs_lz4::compress_bound(n as i32) as usize;
-        let mut targets: Vec<usize> = vec![1, 2, 5, 8, 13, 16, 20, 21, 22, 30, 64, 100, 255, 256, 257, 300, 1000, 4096, 65535, 65536, 70000];
+        let mut targets: Vec<usize> = vec![
+            1, 2, 5, 8, 13, 16, 20, 21, 22, 30, 64, 100, 255, 256, 257, 300, 1000, 4096, 65535,
+            65536, 70000,
+        ];
         targets.push(bound);
         targets.push(bound + 1);
         targets.push(n / 2);
@@ -139,7 +187,12 @@ fn dest_size_matches_oracle() {
             let rr = rs_lz4::block::compress_dest_size(&s.data, &mut r, &mut sr);
             assert_eq!((rc, sc), (rr, sr), "{} target={t}", s.name);
             if rc > 0 {
-                assert_eq!(&c[..rc as usize], &r[..rr as usize], "{} target={t}", s.name);
+                assert_eq!(
+                    &c[..rc as usize],
+                    &r[..rr as usize],
+                    "{} target={t}",
+                    s.name
+                );
             }
         }
     }

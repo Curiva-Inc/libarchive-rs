@@ -1,0 +1,12 @@
+[package]
+name = "xml-oracle"
+description = "Dev-only oracle: the system libexpat, driven through hand-declared externs."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+rs-xml = { path = "../rs-xml" }
+
+[dev-dependencies]

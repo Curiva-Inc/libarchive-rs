@@ -31,10 +31,54 @@ impl Rng {
 }
 
 const WORDS: &[&str] = &[
-    "the", "quick", "brown", "fox", "jumps", "over", "lazy", "dog", "archive", "entry", "stream", "block", "frame",
-    "compress", "decompress", "dictionary", "checksum", "literal", "match", "offset", "token", "window", "length",
-    "history", "linked", "independent", "content", "header", "footer", "reader", "writer", "format", "tar", "cpio",
-    "zip", "lz4", "legacy", "skippable", "magic", "number", "and", "or", "not", "is", "of", "in", "to", "a",
+    "the",
+    "quick",
+    "brown",
+    "fox",
+    "jumps",
+    "over",
+    "lazy",
+    "dog",
+    "archive",
+    "entry",
+    "stream",
+    "block",
+    "frame",
+    "compress",
+    "decompress",
+    "dictionary",
+    "checksum",
+    "literal",
+    "match",
+    "offset",
+    "token",
+    "window",
+    "length",
+    "history",
+    "linked",
+    "independent",
+    "content",
+    "header",
+    "footer",
+    "reader",
+    "writer",
+    "format",
+    "tar",
+    "cpio",
+    "zip",
+    "lz4",
+    "legacy",
+    "skippable",
+    "magic",
+    "number",
+    "and",
+    "or",
+    "not",
+    "is",
+    "of",
+    "in",
+    "to",
+    "a",
 ];
 
 pub fn text(n: usize, seed: u64) -> Vec<u8> {
@@ -121,19 +165,37 @@ pub struct Sample {
 }
 
 fn s(name: &str, data: Vec<u8>) -> Sample {
-    Sample { name: name.to_string(), data }
+    Sample {
+        name: name.to_string(),
+        data,
+    }
 }
 
 /// The standard corpus (small and medium; the 8 MB entry is separate).
 pub fn corpus() -> Vec<Sample> {
     let mut out = vec![s("empty", vec![]), s("one", vec![0x41])];
-    for n in [2usize, 3, 4, 5, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 24, 31, 32, 33, 63, 64, 255, 256, 270, 271, 4095, 4096, 4097] {
+    for n in [
+        2usize, 3, 4, 5, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 24, 31, 32, 33, 63, 64, 255,
+        256, 270, 271, 4095, 4096, 4097,
+    ] {
         out.push(s(&format!("text{n}"), text(n, n as u64)));
         out.push(s(&format!("rand{n}"), random(n, n as u64 + 1000)));
         out.push(s(&format!("run{n}"), runs(n, n as u64 + 2000)));
         out.push(s(&format!("rep{n}"), repeated(n, 3, n as u64)));
     }
-    for n in [65535usize, 65536, 65537, 65546, 65547, 65548, 65549, 70000, 131072, 200000, 1 << 20] {
+    for n in [
+        65535usize,
+        65536,
+        65537,
+        65546,
+        65547,
+        65548,
+        65549,
+        70000,
+        131072,
+        200000,
+        1 << 20,
+    ] {
         out.push(s(&format!("text{n}"), text(n, n as u64)));
         out.push(s(&format!("rand{n}"), random(n, n as u64 + 1000)));
         out.push(s(&format!("run{n}"), runs(n, n as u64 + 2000)));
@@ -149,7 +211,15 @@ pub fn corpus() -> Vec<Sample> {
 /// sizes around block boundaries of the 4 MB frame block / 64 KB window
 pub fn boundary_samples() -> Vec<Sample> {
     let mut out = vec![];
-    for n in [65536usize - 1, 65536, 65536 + 1, (4 << 20) - 1, 4 << 20, (4 << 20) + 1, (4 << 20) + 13] {
+    for n in [
+        65536usize - 1,
+        65536,
+        65536 + 1,
+        (4 << 20) - 1,
+        4 << 20,
+        (4 << 20) + 1,
+        (4 << 20) + 13,
+    ] {
         out.push(s(&format!("bmixed{n}"), mixed(n, n as u64 ^ 0xABCD)));
     }
     out
@@ -157,4 +227,55 @@ pub fn boundary_samples() -> Vec<Sample> {
 
 pub fn big_mixed() -> Vec<u8> {
     mixed(8 << 20, 0x5EED_8888)
+}
+
+// ---------------------------------------------------------------------------------------------
+// LZ4F helpers
+// ---------------------------------------------------------------------------------------------
+
+pub fn conv_prefs(p: &rs_lz4::frame::Preferences) -> lz4_oracle::Preferences {
+    lz4_oracle::Preferences {
+        frame_info: lz4_oracle::FrameInfo {
+            block_size_id: p.frame_info.block_size_id,
+            block_mode: p.frame_info.block_mode,
+            content_checksum_flag: p.frame_info.content_checksum_flag,
+            frame_type: p.frame_info.frame_type,
+            content_size: p.frame_info.content_size,
+            dict_id: p.frame_info.dict_id,
+            block_checksum_flag: p.frame_info.block_checksum_flag,
+        },
+        compression_level: p.compression_level,
+        auto_flush: p.auto_flush,
+        favor_dec_speed: p.favor_dec_speed,
+        reserved: [0; 3],
+    }
+}
+
+pub fn conv_finfo(i: &lz4_oracle::FrameInfo) -> rs_lz4::frame::FrameInfo {
+    rs_lz4::frame::FrameInfo {
+        block_size_id: i.block_size_id,
+        block_mode: i.block_mode,
+        content_checksum_flag: i.content_checksum_flag,
+        frame_type: i.frame_type,
+        content_size: i.content_size,
+        dict_id: i.dict_id,
+        block_checksum_flag: i.block_checksum_flag,
+    }
+}
+
+pub const LEVELS: &[i32] = &[-30, -5, -2, -1, 0, 1, 2, 3, 4, 6, 9, 10, 11, 12, 13, 20];
+
+/// A valid random `Preferences` (content size 0 or `len`).
+pub fn random_prefs(r: &mut Rng, len: usize) -> rs_lz4::frame::Preferences {
+    let mut p = rs_lz4::frame::Preferences::init();
+    p.frame_info.block_size_id = [0u32, 4, 5, 6, 7][r.below(5) as usize];
+    p.frame_info.block_mode = r.below(2) as u32;
+    p.frame_info.content_checksum_flag = r.below(2) as u32;
+    p.frame_info.block_checksum_flag = r.below(2) as u32;
+    p.frame_info.content_size = if r.below(2) == 0 { 0 } else { len as u64 };
+    p.frame_info.dict_id = if r.below(4) == 0 { r.next() as u32 } else { 0 };
+    p.compression_level = LEVELS[r.below(LEVELS.len() as u64) as usize];
+    p.auto_flush = r.below(2) as u32;
+    p.favor_dec_speed = r.below(2) as u32;
+    p
 }

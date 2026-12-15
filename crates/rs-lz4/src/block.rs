@@ -133,7 +133,11 @@ fn hash4(seq: u32, tt: TableType) -> u32 {
 
 #[inline]
 fn hash5(seq: u64, tt: TableType) -> u32 {
-    let hash_log = if tt == TableType::ByU16 { HASHLOG + 1 } else { HASHLOG };
+    let hash_log = if tt == TableType::ByU16 {
+        HASHLOG + 1
+    } else {
+        HASHLOG
+    };
     const PRIME5BYTES: u64 = 889_523_592_379;
     (((seq << 24).wrapping_mul(PRIME5BYTES)) >> (64 - hash_log)) as u32
 }
@@ -205,7 +209,12 @@ impl Win<'_> {
         } else if idx + 4 <= self.start {
             rd32(self.dict, self.dict.len() - (self.start - idx) as usize)
         } else {
-            u32::from_le_bytes([self.b(idx), self.b(idx + 1), self.b(idx + 2), self.b(idx + 3)])
+            u32::from_le_bytes([
+                self.b(idx),
+                self.b(idx + 1),
+                self.b(idx + 2),
+                self.b(idx + 3),
+            ])
         }
     }
     /// `LZ4_count`: bytes equal between `src[ip..limit]` and the window from
@@ -257,10 +266,17 @@ fn count_src(b: &[u8], mut ip: usize, mut m: usize, limit: usize) -> usize {
 }
 
 /// C: lib/lz4.c LZ4_prepareTable
-fn prepare_table(core: &mut Core, dict: &mut Vec<u8>, dict_ctx: &mut Option<Arc<Stream>>, input_size: i32, tt: TableType) {
+fn prepare_table(
+    core: &mut Core,
+    dict: &mut Vec<u8>,
+    dict_ctx: &mut Option<Arc<Stream>>,
+    input_size: i32,
+    tt: TableType,
+) {
     if core.table_type != TableType::Cleared
         && (core.table_type != tt
-            || (tt == TableType::ByU16 && core.current_offset.wrapping_add(input_size as u32) >= 0xFFFF)
+            || (tt == TableType::ByU16
+                && core.current_offset.wrapping_add(input_size as u32) >= 0xFFFF)
             || (tt == TableType::ByU32 && core.current_offset > (1u32 << 30))
             || input_size >= 4096)
     {
@@ -311,7 +327,11 @@ fn compress_generic_validated(
     };
     let maybe_ext_mem = dd == DictDir::UsingExtDict || using_ctx;
     let prefix_idx_limit = start_index.wrapping_sub(dict_size);
-    let win = Win { dict: dict_bytes, src, start };
+    let win = Win {
+        dict: dict_bytes,
+        src,
+        start,
+    };
     // logical start of the dictionary
     let dictionary_low: i64 = start - dict_size as i64;
 
@@ -331,7 +351,12 @@ fn compress_generic_validated(
         return 0;
     }
 
-    let mut low: i64 = start - if dd == DictDir::WithPrefix64k { dict_size as i64 } else { 0 };
+    let mut low: i64 = start
+        - if dd == DictDir::WithPrefix64k {
+            dict_size as i64
+        } else {
+            0
+        };
 
     // Update context state
     if using_ctx {
@@ -359,7 +384,6 @@ fn compress_generic_validated(
         loop {
             let mut m: i64;
             let token: usize;
-            let filled_ip: usize;
 
             // Find a match
             {
@@ -417,7 +441,7 @@ fn compress_generic_validated(
             }
 
             // Catch up
-            filled_ip = ip;
+            let filled_ip = ip;
             while ip > anchor && m > low && src[ip - 1] == win.b(m - 1) {
                 ip -= 1;
                 m -= 1;
@@ -429,12 +453,15 @@ fn compress_generic_validated(
                 token = op;
                 op += 1;
                 if od == OutDir::Limited
-                    && (op + lit_length + (2 + 1 + LASTLITERALS) + lit_length / 255) as isize > olimit
+                    && (op + lit_length + (2 + 1 + LASTLITERALS) + lit_length / 255) as isize
+                        > olimit
                 {
                     return 0;
                 }
                 if od == OutDir::Fill
-                    && (op + (lit_length + 240) / 255 + lit_length + 2 + 1 + MFLIMIT - MINMATCH) as isize > olimit
+                    && (op + (lit_length + 240) / 255 + lit_length + 2 + 1 + MFLIMIT - MINMATCH)
+                        as isize
+                        > olimit
                 {
                     op -= 1;
                     break 'last;
@@ -488,17 +515,27 @@ fn compress_generic_validated(
                             ip += more;
                         }
                     } else {
-                        match_code = win.count(ip + MINMATCH, m + MINMATCH as i64, matchlimit as usize) as u32;
+                        match_code =
+                            win.count(ip + MINMATCH, m + MINMATCH as i64, matchlimit as usize)
+                                as u32;
                         ip += match_code as usize + MINMATCH;
                     }
 
                     if od != OutDir::NotLimited
-                        && (op as isize + (1 + LASTLITERALS) as isize + ((match_code as isize) + 240) / 255) > olimit
+                        && (op as isize
+                            + (1 + LASTLITERALS) as isize
+                            + ((match_code as isize) + 240) / 255)
+                            > olimit
                     {
                         if od == OutDir::Fill {
-                            let new_match_code: u32 = (15u32 - 1)
-                                .wrapping_add(((olimit - op as isize) as u32).wrapping_sub(1).wrapping_sub(LASTLITERALS as u32).wrapping_mul(255));
-                            ip = ip.wrapping_sub((match_code.wrapping_sub(new_match_code)) as usize);
+                            let new_match_code: u32 = (15u32 - 1).wrapping_add(
+                                ((olimit - op as isize) as u32)
+                                    .wrapping_sub(1)
+                                    .wrapping_sub(LASTLITERALS as u32)
+                                    .wrapping_mul(255),
+                            );
+                            ip =
+                                ip.wrapping_sub((match_code.wrapping_sub(new_match_code)) as usize);
                             match_code = new_match_code;
                             if ip <= filled_ip {
                                 let mut ptr = ip;
@@ -537,7 +574,12 @@ fn compress_generic_validated(
                 // Fill table
                 {
                     let h = hash_position(src, ip - 2, tt);
-                    put_index_on_hash(&mut core.hash, start_index.wrapping_add((ip - 2) as u32), h, tt);
+                    put_index_on_hash(
+                        &mut core.hash,
+                        start_index.wrapping_add((ip - 2) as u32),
+                        h,
+                        tt,
+                    );
                 }
 
                 // Test next position
@@ -549,7 +591,8 @@ fn compress_generic_validated(
                     if using_ctx {
                         if match_index < start_index {
                             let c = dict_ctx.unwrap();
-                            mi = get_index_on_hash(&c.core.hash, h, TableType::ByU32).wrapping_add(dict_delta);
+                            mi = get_index_on_hash(&c.core.hash, h, TableType::ByU32)
+                                .wrapping_add(dict_delta);
                             low = dictionary_low;
                         } else {
                             mi = match_index;
@@ -557,7 +600,11 @@ fn compress_generic_validated(
                         }
                     } else if dd == DictDir::UsingExtDict {
                         mi = match_index;
-                        low = if match_index < start_index { dictionary_low } else { start };
+                        low = if match_index < start_index {
+                            dictionary_low
+                        } else {
+                            start
+                        };
                     } else {
                         mi = match_index;
                     }
@@ -649,7 +696,20 @@ fn compress_generic(
         }
         return 1;
     }
-    compress_generic_validated(core, dict, dict_ctx, src, dst, input_consumed, dst_capacity, od, tt, dd, di, acceleration)
+    compress_generic_validated(
+        core,
+        dict,
+        dict_ctx,
+        src,
+        dst,
+        input_consumed,
+        dst_capacity,
+        od,
+        tt,
+        dd,
+        di,
+        acceleration,
+    )
 }
 
 #[inline]
@@ -680,14 +740,66 @@ fn fast_ext_state(core: &mut Core, src: &[u8], dst: &mut [u8], acceleration: i32
     let input_size = src.len() as i32;
     if max_out >= crate::compress_bound(input_size) {
         if input_size < LZ4_64K_LIMIT {
-            compress_generic(core, &[], None, src, dst, &mut ic, 0, OutDir::NotLimited, TableType::ByU16, DictDir::NoDict, DictIssue::NoDictIssue, acceleration)
+            compress_generic(
+                core,
+                &[],
+                None,
+                src,
+                dst,
+                &mut ic,
+                0,
+                OutDir::NotLimited,
+                TableType::ByU16,
+                DictDir::NoDict,
+                DictIssue::NoDictIssue,
+                acceleration,
+            )
         } else {
-            compress_generic(core, &[], None, src, dst, &mut ic, 0, OutDir::NotLimited, TableType::ByU32, DictDir::NoDict, DictIssue::NoDictIssue, acceleration)
+            compress_generic(
+                core,
+                &[],
+                None,
+                src,
+                dst,
+                &mut ic,
+                0,
+                OutDir::NotLimited,
+                TableType::ByU32,
+                DictDir::NoDict,
+                DictIssue::NoDictIssue,
+                acceleration,
+            )
         }
     } else if input_size < LZ4_64K_LIMIT {
-        compress_generic(core, &[], None, src, dst, &mut ic, max_out, OutDir::Limited, TableType::ByU16, DictDir::NoDict, DictIssue::NoDictIssue, acceleration)
+        compress_generic(
+            core,
+            &[],
+            None,
+            src,
+            dst,
+            &mut ic,
+            max_out,
+            OutDir::Limited,
+            TableType::ByU16,
+            DictDir::NoDict,
+            DictIssue::NoDictIssue,
+            acceleration,
+        )
     } else {
-        compress_generic(core, &[], None, src, dst, &mut ic, max_out, OutDir::Limited, TableType::ByU32, DictDir::NoDict, DictIssue::NoDictIssue, acceleration)
+        compress_generic(
+            core,
+            &[],
+            None,
+            src,
+            dst,
+            &mut ic,
+            max_out,
+            OutDir::Limited,
+            TableType::ByU32,
+            DictDir::NoDict,
+            DictIssue::NoDictIssue,
+            acceleration,
+        )
     }
 }
 
@@ -721,9 +833,35 @@ pub fn compress_dest_size(src: &[u8], dst: &mut [u8], src_size: &mut i32) -> i32
     }
     let mut consumed = *src_size;
     let r = if n < LZ4_64K_LIMIT {
-        compress_generic(&mut core, &[], None, s, dst, &mut consumed, target, OutDir::Fill, TableType::ByU16, DictDir::NoDict, DictIssue::NoDictIssue, 1)
+        compress_generic(
+            &mut core,
+            &[],
+            None,
+            s,
+            dst,
+            &mut consumed,
+            target,
+            OutDir::Fill,
+            TableType::ByU16,
+            DictDir::NoDict,
+            DictIssue::NoDictIssue,
+            1,
+        )
     } else {
-        compress_generic(&mut core, &[], None, s, dst, &mut consumed, target, OutDir::Fill, TableType::ByU32, DictDir::NoDict, DictIssue::NoDictIssue, 1)
+        compress_generic(
+            &mut core,
+            &[],
+            None,
+            s,
+            dst,
+            &mut consumed,
+            target,
+            OutDir::Fill,
+            TableType::ByU32,
+            DictDir::NoDict,
+            DictIssue::NoDictIssue,
+            1,
+        )
     };
     *src_size = consumed;
     r
@@ -732,7 +870,11 @@ pub fn compress_dest_size(src: &[u8], dst: &mut [u8], src_size: &mut i32) -> i32
 impl Stream {
     /// `LZ4_createStream` / `LZ4_initStream`.
     pub fn new() -> Stream {
-        Stream { core: Core::new(), dict: Vec::new(), dict_ctx: None }
+        Stream {
+            core: Core::new(),
+            dict: Vec::new(),
+            dict_ctx: None,
+        }
     }
 
     /// `LZ4_resetStream` (full clear).
@@ -746,28 +888,85 @@ impl Stream {
     /// `LZ4_resetStream_fast`.
     // C: lib/lz4.c:1525 LZ4_resetStream_fast
     pub fn reset_fast(&mut self) {
-        prepare_table(&mut self.core, &mut self.dict, &mut self.dict_ctx, 0, TableType::ByU32);
+        prepare_table(
+            &mut self.core,
+            &mut self.dict,
+            &mut self.dict_ctx,
+            0,
+            TableType::ByU32,
+        );
     }
 
     /// `LZ4_compress_fast_extState_fastReset`.
     // C: lib/lz4.c:1378 LZ4_compress_fast_extState_fastReset
-    pub fn compress_fast_ext_state_fast_reset(&mut self, src: &[u8], dst: &mut [u8], acceleration: i32) -> i32 {
+    pub fn compress_fast_ext_state_fast_reset(
+        &mut self,
+        src: &[u8],
+        dst: &mut [u8],
+        acceleration: i32,
+    ) -> i32 {
         let acceleration = clamp_accel(acceleration);
         let dst_capacity = cap(dst);
         let src_size = src.len() as i32;
         let mut ic = 0;
         let limited = dst_capacity < crate::compress_bound(src_size);
-        let od = if limited { OutDir::Limited } else { OutDir::NotLimited };
+        let od = if limited {
+            OutDir::Limited
+        } else {
+            OutDir::NotLimited
+        };
         let cap_arg = if limited { dst_capacity } else { 0 };
         if src_size < LZ4_64K_LIMIT {
             let tt = TableType::ByU16;
-            prepare_table(&mut self.core, &mut self.dict, &mut self.dict_ctx, src_size, tt);
-            let di = if self.core.current_offset != 0 { DictIssue::DictSmall } else { DictIssue::NoDictIssue };
-            compress_generic(&mut self.core, &[], None, src, dst, &mut ic, cap_arg, od, tt, DictDir::NoDict, di, acceleration)
+            prepare_table(
+                &mut self.core,
+                &mut self.dict,
+                &mut self.dict_ctx,
+                src_size,
+                tt,
+            );
+            let di = if self.core.current_offset != 0 {
+                DictIssue::DictSmall
+            } else {
+                DictIssue::NoDictIssue
+            };
+            compress_generic(
+                &mut self.core,
+                &[],
+                None,
+                src,
+                dst,
+                &mut ic,
+                cap_arg,
+                od,
+                tt,
+                DictDir::NoDict,
+                di,
+                acceleration,
+            )
         } else {
             let tt = TableType::ByU32;
-            prepare_table(&mut self.core, &mut self.dict, &mut self.dict_ctx, src_size, tt);
-            compress_generic(&mut self.core, &[], None, src, dst, &mut ic, cap_arg, od, tt, DictDir::NoDict, DictIssue::NoDictIssue, acceleration)
+            prepare_table(
+                &mut self.core,
+                &mut self.dict,
+                &mut self.dict_ctx,
+                src_size,
+                tt,
+            );
+            compress_generic(
+                &mut self.core,
+                &[],
+                None,
+                src,
+                dst,
+                &mut ic,
+                cap_arg,
+                od,
+                tt,
+                DictDir::NoDict,
+                DictIssue::NoDictIssue,
+                acceleration,
+            )
         }
     }
 
@@ -860,7 +1059,13 @@ impl Stream {
     /// the caller's memory (C: `dictEnd == source`, prefix mode). It is
     /// ignored when the dictionary is empty (C: `dictEnd == NULL`).
     // C: lib/lz4.c:1632 LZ4_compress_fast_continue
-    pub fn compress_fast_continue(&mut self, src: &[u8], dst: &mut [u8], acceleration: i32, contiguous: bool) -> i32 {
+    pub fn compress_fast_continue(
+        &mut self,
+        src: &[u8],
+        dst: &mut [u8],
+        acceleration: i32,
+        contiguous: bool,
+    ) -> i32 {
         let tt = TableType::ByU32;
         let input_size = src.len() as i32;
         let max_out = cap(dst);
@@ -870,7 +1075,11 @@ impl Stream {
         let acceleration = clamp_accel(acceleration);
 
         // invalidate tiny dictionaries
-        if self.core.dict_size < 4 && !dict_end_is_source && input_size > 0 && self.dict_ctx.is_none() {
+        if self.core.dict_size < 4
+            && !dict_end_is_source
+            && input_size > 0
+            && self.dict_ctx.is_none()
+        {
             self.core.dict_size = 0;
             self.dict.clear();
             dict_end_is_source = true;
@@ -878,12 +1087,26 @@ impl Stream {
 
         let mut ic = 0;
         if dict_end_is_source {
-            let di = if self.core.dict_size < KB64 && self.core.dict_size < self.core.current_offset {
+            let di = if self.core.dict_size < KB64 && self.core.dict_size < self.core.current_offset
+            {
                 DictIssue::DictSmall
             } else {
                 DictIssue::NoDictIssue
             };
-            let r = compress_generic(&mut self.core, &self.dict, None, src, dst, &mut ic, max_out, OutDir::Limited, tt, DictDir::WithPrefix64k, di, acceleration);
+            let r = compress_generic(
+                &mut self.core,
+                &self.dict,
+                None,
+                src,
+                dst,
+                &mut ic,
+                max_out,
+                OutDir::Limited,
+                tt,
+                DictDir::WithPrefix64k,
+                di,
+                acceleration,
+            );
             // dictionary = dictionary .. source + inputSize (dictSize was advanced by the generic)
             self.push_history(src);
             return r;
@@ -897,18 +1120,58 @@ impl Stream {
                 self.core = ctx.core.clone();
                 self.dict = ctx.dict.clone();
                 self.dict_ctx = ctx.dict_ctx.clone();
-                r = compress_generic(&mut self.core, &self.dict, None, src, dst, &mut ic, max_out, OutDir::Limited, tt, DictDir::UsingExtDict, DictIssue::NoDictIssue, acceleration);
+                r = compress_generic(
+                    &mut self.core,
+                    &self.dict,
+                    None,
+                    src,
+                    dst,
+                    &mut ic,
+                    max_out,
+                    OutDir::Limited,
+                    tt,
+                    DictDir::UsingExtDict,
+                    DictIssue::NoDictIssue,
+                    acceleration,
+                );
             } else {
-                r = compress_generic(&mut self.core, &[], Some(&ctx), src, dst, &mut ic, max_out, OutDir::Limited, tt, DictDir::UsingDictCtx, DictIssue::NoDictIssue, acceleration);
+                r = compress_generic(
+                    &mut self.core,
+                    &[],
+                    Some(&ctx),
+                    src,
+                    dst,
+                    &mut ic,
+                    max_out,
+                    OutDir::Limited,
+                    tt,
+                    DictDir::UsingDictCtx,
+                    DictIssue::NoDictIssue,
+                    acceleration,
+                );
                 self.dict_ctx = None;
             }
         } else {
-            let di = if self.core.dict_size < KB64 && self.core.dict_size < self.core.current_offset {
+            let di = if self.core.dict_size < KB64 && self.core.dict_size < self.core.current_offset
+            {
                 DictIssue::DictSmall
             } else {
                 DictIssue::NoDictIssue
             };
-            r = compress_generic(&mut self.core, &self.dict, None, src, dst, &mut ic, max_out, OutDir::Limited, tt, DictDir::UsingExtDict, di, acceleration);
+            r = compress_generic(
+                &mut self.core,
+                &self.dict,
+                None,
+                src,
+                dst,
+                &mut ic,
+                max_out,
+                OutDir::Limited,
+                tt,
+                DictDir::UsingExtDict,
+                di,
+                acceleration,
+            );
         }
         self.dict.clear();
         self.push_history(src);
@@ -927,7 +1190,20 @@ impl Stream {
         } else {
             DictIssue::NoDictIssue
         };
-        let r = compress_generic(&mut self.core, &self.dict, None, src, dst, &mut ic, 0, OutDir::NotLimited, TableType::ByU32, DictDir::UsingExtDict, di, 1);
+        let r = compress_generic(
+            &mut self.core,
+            &self.dict,
+            None,
+            src,
+            dst,
+            &mut ic,
+            0,
+            OutDir::NotLimited,
+            TableType::ByU32,
+            DictDir::UsingExtDict,
+            di,
+            1,
+        );
         self.dict.clear();
         self.push_history(src);
         self.core.dict_size = srcsize as u32;
@@ -950,7 +1226,7 @@ impl Stream {
             let from = self.dict.len() - n;
             safe_buffer[..n].copy_from_slice(&self.dict[from..]);
         }
-        self.dict.truncate(0);
+        self.dict.clear();
         self.dict.extend_from_slice(&safe_buffer[..n]);
         self.core.dict_size = n as u32;
         dict_size
@@ -969,7 +1245,12 @@ impl Stream {
 
 /// `LZ4_compress_fast_extState` on a caller-owned stream (re-initialised first).
 // C: lib/lz4.c:1346 LZ4_compress_fast_extState
-pub fn compress_fast_ext_state(state: &mut Stream, src: &[u8], dst: &mut [u8], acceleration: i32) -> i32 {
+pub fn compress_fast_ext_state(
+    state: &mut Stream,
+    src: &[u8],
+    dst: &mut [u8],
+    acceleration: i32,
+) -> i32 {
     state.reset();
     fast_ext_state(&mut state.core, src, dst, acceleration)
 }

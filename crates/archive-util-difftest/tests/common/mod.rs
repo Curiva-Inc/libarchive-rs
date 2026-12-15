@@ -52,3 +52,58 @@ pub fn set_c_tz(tz: Option<&str>) {
 }
 
 pub type CInt = c_int;
+
+/// `TZ` is process-global state in the C library: every test that changes it
+/// holds this lock for its whole duration.
+pub fn tz_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The C PPMd shim arms a process-wide `alarm`; tests that use it serialise.
+pub fn ppmd_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Minimal `uudecode` of a libarchive `.uu` test file.
+pub fn uudecode(text: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut on = false;
+    for line in text.split(|&b| b == b'\n') {
+        if line.starts_with(b"begin ") {
+            on = true;
+            continue;
+        }
+        if line.starts_with(b"end") {
+            break;
+        }
+        if !on || line.is_empty() {
+            continue;
+        }
+        let d = |c: u8| (c.wrapping_sub(32)) & 0x3f;
+        let n = d(line[0]) as usize;
+        let mut chunk = Vec::new();
+        for q in line[1..].chunks(4) {
+            let g = |i: usize| q.get(i).map_or(0, |&c| d(c));
+            chunk.push(g(0) << 2 | g(1) >> 4);
+            chunk.push(g(1) << 4 | g(2) >> 2);
+            chunk.push(g(2) << 6 | g(3));
+        }
+        chunk.truncate(n);
+        out.extend_from_slice(&chunk);
+    }
+    out
+}
+
+/// Path of a file in the libarchive `test/` directory (sibling of the C
+/// source directory build.rs compiles).
+pub fn test_file(name: &str) -> std::path::PathBuf {
+    let src = std::env::var("LIBARCHIVE_SRC")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| {
+            std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default())
+                .join("curiva/libarchive-rs-oracle-src/libarchive/libarchive")
+        });
+    src.join("test").join(name)
+}
