@@ -186,12 +186,12 @@ fn real_main(argv: Vec<Vec<u8>>) -> i32 {
         } else if opt == OPTION_CLEAR_NOCHANGE_FFLAGS {
             bsdtar.extract_flags |= ARCHIVE_EXTRACT_CLEAR_NOCHANGE_FFLAGS;
         } else if opt == OPTION_EXCLUDE {
-            if bsdtar.matching.borrow_mut().exclude_pattern(&lossy(&arg)) != archive::Status::Ok {
+            if bsdtar.matching.borrow_mut().exclude_pattern(arg.as_slice()) != archive::Status::Ok {
                 lafe_errc!(1, 0, "Couldn't exclude {}", lossy(&arg));
             }
         } else if opt == OPTION_EXCLUDE_VCS {
             for v in VCS_FILES {
-                if bsdtar.matching.borrow_mut().exclude_pattern(v) != archive::Status::Ok {
+                if bsdtar.matching.borrow_mut().exclude_pattern(*v) != archive::Status::Ok {
                     lafe_errc!(1, 0, "Couldn't exclude {}", v);
                 }
             }
@@ -254,7 +254,7 @@ fn real_main(argv: Vec<Vec<u8>>) -> i32 {
         } else if opt == OPTION_INCLUDE {
             // No one else has the @archive extension, so no one else needs this to filter
             // entries when transforming archives.
-            if bsdtar.matching.borrow_mut().include_pattern(&lossy(&arg)) != archive::Status::Ok {
+            if bsdtar.matching.borrow_mut().include_pattern(arg.as_slice()) != archive::Status::Ok {
                 lafe_errc!(1, 0, "Failed to add {} to inclusion list", lossy(&arg));
             }
         } else if optc(b'j') {
@@ -475,11 +475,10 @@ fn real_main(argv: Vec<Vec<u8>>) -> i32 {
             if bsdtar
                 .matching
                 .borrow_mut()
-                .exclude_pattern_from_file(&lossy(&arg), false)
+                .exclude_pattern_from_file(arg.as_slice(), false)
                 != archive::Status::Ok
             {
-                let es = bsdtar.matching.borrow().error_string();
-                lafe_errc!(1, 0, "Error : {}", or_null(es.as_deref()));
+                lafe_errc!(1, 0, "Error : {}", match_err(&bsdtar.matching));
             }
         } else if optc(b'x') {
             set_mode(&mut bsdtar, opt);
@@ -682,9 +681,8 @@ fn set_compression(
 }
 
 fn include_date(bsdtar: &Bsdtar, flag: i32, arg: &[u8]) {
-    if bsdtar.matching.borrow_mut().include_date(flag, &lossy(arg)) != archive::Status::Ok {
-        let es = bsdtar.matching.borrow().error_string();
-        lafe_errc!(1, 0, "Error : {}", or_null(es.as_deref()));
+    if bsdtar.matching.borrow_mut().include_date(flag, arg) != archive::Status::Ok {
+        lafe_errc!(1, 0, "Error : {}", match_err(&bsdtar.matching));
     }
 }
 
@@ -692,11 +690,10 @@ fn include_file_time(bsdtar: &Bsdtar, flag: i32, arg: &[u8]) {
     if bsdtar
         .matching
         .borrow_mut()
-        .include_file_time(flag, &lossy(arg))
+        .include_file_time(flag, arg)
         != archive::Status::Ok
     {
-        let es = bsdtar.matching.borrow().error_string();
-        lafe_errc!(1, 0, "Error : {}", or_null(es.as_deref()));
+        lafe_errc!(1, 0, "Error : {}", match_err(&bsdtar.matching));
     }
 }
 

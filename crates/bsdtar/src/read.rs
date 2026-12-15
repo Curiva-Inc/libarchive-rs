@@ -58,27 +58,23 @@ impl Bsdtar {
     // C: tar/read.c:131
     fn read_archive(&mut self, mode: u8, mut writer: Option<&mut ArchiveWriteDisk>) {
         while let Some(arg) = self.cur_arg() {
-            let arg = String::from_utf8_lossy(arg).into_owned();
-            // DEVIATION: patterns reach `ArchiveMatch` as lossy UTF-8 until it takes bytes.
-            let r = self.matching.borrow_mut().include_pattern(&arg);
+            let arg = arg.to_vec();
+            let r = self.matching.borrow_mut().include_pattern(arg.as_slice());
             if r != Status::Ok {
-                let es = self.matching.borrow().error_string();
-                lafe_errc!(1, 0, "Error inclusion pattern: {}", or_null(es.as_deref()));
+                lafe_errc!(1, 0, "Error inclusion pattern: {}", match_err(&self.matching));
             }
             self.go.argv_pos += 1;
         }
 
         if let Some(nf) = &self.names_from_file {
-            let nf = String::from_utf8_lossy(nf).into_owned();
             let null = self.flags & OPTFLAG_NULL != 0;
             if self
                 .matching
                 .borrow_mut()
-                .include_pattern_from_file(&nf, null)
+                .include_pattern_from_file(nf, null)
                 != Status::Ok
             {
-                let es = self.matching.borrow().error_string();
-                lafe_errc!(1, 0, "Error inclusion pattern: {}", or_null(es.as_deref()));
+                lafe_errc!(1, 0, "Error inclusion pattern: {}", match_err(&self.matching));
             }
         }
 
@@ -207,7 +203,7 @@ impl Bsdtar {
 
             // Note that pattern exclusions are checked before pathname rewrites are handled.
             // This gives more control over exclusions, since rewrites always lose information.
-            if self.matching.borrow_mut().excluded(&mut entry) {
+            if self.matching.borrow_mut().excluded(Some(&entry)) != 0 {
                 continue; // Excluded by a pattern test.
             }
 
@@ -340,7 +336,7 @@ impl Bsdtar {
                 }
                 break;
             }
-            lafe_warnc!(0, "{}: {}", p.unwrap_or_default(), msg);
+            lafe_warnc!(0, "{}: {}", String::from_utf8_lossy(&p.unwrap_or_default()), msg);
         }
         m.path_unmatched_inclusions()
     }

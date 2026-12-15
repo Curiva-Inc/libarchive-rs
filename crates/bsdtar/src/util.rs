@@ -43,6 +43,11 @@ pub fn out_flush(out: Stream) {
     }
 }
 
+/// `archive_error_string(bsdtar->matching)` (NULL shown as glibc prints it).
+pub fn match_err(m: &std::cell::RefCell<libarchive_fe::api::ArchiveMatch>) -> String {
+    or_null(m.borrow().archive.error_string()).to_string()
+}
+
 /// The numeric `ARCHIVE_*` value of a status (the C code compares them as ints).
 pub fn si(s: archive::Status) -> i32 {
     s as i32

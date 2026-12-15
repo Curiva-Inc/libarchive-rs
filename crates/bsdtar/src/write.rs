@@ -297,11 +297,10 @@ impl Bsdtar {
             }
             if self.matching.borrow_mut().exclude_entry(
                 ARCHIVE_MATCH_MTIME | ARCHIVE_MATCH_OLDER | ARCHIVE_MATCH_EQUAL,
-                &mut entry,
+                Some(&entry),
             ) != Status::Ok
             {
-                let es = self.matching.borrow().error_string();
-                lafe_errc!(1, 0, "Error : {}", or_null(es.as_deref()));
+                lafe_errc!(1, 0, "Error : {}", match_err(&self.matching));
             }
             // Record the last format determination we see
             format = a.format();
@@ -581,7 +580,7 @@ impl Bsdtar {
             if e != Status::Ok {
                 break;
             }
-            if self.matching.borrow_mut().excluded(&mut in_entry) {
+            if self.matching.borrow_mut().excluded(Some(&in_entry)) != 0 {
                 continue;
             }
             if self.edit_pathname(&mut in_entry) != 0 {
