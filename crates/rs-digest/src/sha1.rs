@@ -12,8 +12,8 @@ pub struct Sha1 {
 
 fn compress(state: &mut [u32; 5], block: &[u8; 64]) {
     let mut w = [0u32; 80];
-    for (x, c) in w.iter_mut().zip(block.chunks_exact(4)) {
-        *x = u32::from_be_bytes([c[0], c[1], c[2], c[3]]);
+    for (x, c) in w.iter_mut().zip(block.as_chunks::<4>().0) {
+        *x = u32::from_be_bytes(*c);
     }
     for i in 16..80 {
         w[i] = (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]).rotate_left(1);
@@ -37,7 +37,11 @@ fn compress(state: &mut [u32; 5], block: &[u8; 64]) {
             }
         };
     }
-    rounds!(0..20, |b: u32, c: u32, d: u32| (b & c) | (!b & d), 0x5a827999u32);
+    rounds!(
+        0..20,
+        |b: u32, c: u32, d: u32| (b & c) | (!b & d),
+        0x5a827999u32
+    );
     rounds!(20..40, |b: u32, c: u32, d: u32| b ^ c ^ d, 0x6ed9eba1u32);
     rounds!(
         40..60,
@@ -82,7 +86,7 @@ impl Digest for Sha1 {
         let st = &mut self.state;
         self.buf.pad(bits, 8, true, |b| compress(st, b));
         let mut out = [0u8; 20];
-        for (o, w) in out.chunks_exact_mut(4).zip(self.state) {
+        for (o, w) in out.as_chunks_mut::<4>().0.iter_mut().zip(self.state) {
             o.copy_from_slice(&w.to_be_bytes());
         }
         out

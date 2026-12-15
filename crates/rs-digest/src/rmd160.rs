@@ -54,8 +54,8 @@ pub struct Rmd160 {
 
 fn compress(state: &mut [u32; 5], block: &[u8; 64]) {
     let mut x = [0u32; 16];
-    for (w, c) in x.iter_mut().zip(block.chunks_exact(4)) {
-        *w = u32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+    for (w, c) in x.iter_mut().zip(block.as_chunks::<4>().0) {
+        *w = u32::from_le_bytes(*c);
     }
     let [mut al, mut bl, mut cl, mut dl, mut el] = *state;
     let [mut ar, mut br, mut cr, mut dr, mut er] = *state;
@@ -122,7 +122,7 @@ impl Digest for Rmd160 {
         let st = &mut self.state;
         self.buf.pad(bits, 8, false, |b| compress(st, b));
         let mut out = [0u8; 20];
-        for (o, w) in out.chunks_exact_mut(4).zip(self.state) {
+        for (o, w) in out.as_chunks_mut::<4>().0.iter_mut().zip(self.state) {
             o.copy_from_slice(&w.to_le_bytes());
         }
         out

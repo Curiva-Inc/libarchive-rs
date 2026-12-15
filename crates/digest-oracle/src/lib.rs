@@ -241,16 +241,40 @@ impl Default for CState {
 
 extern "C" {
     pub fn blake2s_init(s: *mut CState, outlen: usize) -> c_int;
-    pub fn blake2s_init_key(s: *mut CState, outlen: usize, key: *const c_void, keylen: usize) -> c_int;
+    pub fn blake2s_init_key(
+        s: *mut CState,
+        outlen: usize,
+        key: *const c_void,
+        keylen: usize,
+    ) -> c_int;
     pub fn blake2s_init_param(s: *mut CState, p: *const c_void) -> c_int;
     pub fn blake2s_update(s: *mut CState, input: *const c_void, inlen: usize) -> c_int;
     pub fn blake2s_final(s: *mut CState, out: *mut c_void, outlen: usize) -> c_int;
     pub fn blake2sp_init(s: *mut CState, outlen: usize) -> c_int;
-    pub fn blake2sp_init_key(s: *mut CState, outlen: usize, key: *const c_void, keylen: usize) -> c_int;
+    pub fn blake2sp_init_key(
+        s: *mut CState,
+        outlen: usize,
+        key: *const c_void,
+        keylen: usize,
+    ) -> c_int;
     pub fn blake2sp_update(s: *mut CState, input: *const c_void, inlen: usize) -> c_int;
     pub fn blake2sp_final(s: *mut CState, out: *mut c_void, outlen: usize) -> c_int;
-    pub fn blake2s(out: *mut c_void, outlen: usize, input: *const c_void, inlen: usize, key: *const c_void, keylen: usize) -> c_int;
-    pub fn blake2sp(out: *mut c_void, outlen: usize, input: *const c_void, inlen: usize, key: *const c_void, keylen: usize) -> c_int;
+    pub fn blake2s(
+        out: *mut c_void,
+        outlen: usize,
+        input: *const c_void,
+        inlen: usize,
+        key: *const c_void,
+        keylen: usize,
+    ) -> c_int;
+    pub fn blake2sp(
+        out: *mut c_void,
+        outlen: usize,
+        input: *const c_void,
+        inlen: usize,
+        key: *const c_void,
+        keylen: usize,
+    ) -> c_int;
 }
 
 /// C one-shot BLAKE2s; `None` when the C returns non-zero.
@@ -293,7 +317,12 @@ pub fn c_blake2sp(outlen: usize, input: &[u8], key: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// Streaming C BLAKE2s fed in `chunks`.
-pub fn c_blake2s_stream(outlen: usize, key: &[u8], data: &[u8], chunks: &[usize]) -> Option<Vec<u8>> {
+pub fn c_blake2s_stream(
+    outlen: usize,
+    key: &[u8],
+    data: &[u8],
+    chunks: &[usize],
+) -> Option<Vec<u8>> {
     let mut st = CState::new();
     // SAFETY: st is large and aligned enough for blake2s_state.
     unsafe {
@@ -313,7 +342,12 @@ pub fn c_blake2s_stream(outlen: usize, key: &[u8], data: &[u8], chunks: &[usize]
     }
 }
 
-pub fn c_blake2sp_stream(outlen: usize, key: &[u8], data: &[u8], chunks: &[usize]) -> Option<Vec<u8>> {
+pub fn c_blake2sp_stream(
+    outlen: usize,
+    key: &[u8],
+    data: &[u8],
+    chunks: &[usize],
+) -> Option<Vec<u8>> {
     let mut st = CState::new();
     // SAFETY: st is large and aligned enough for blake2sp_state.
     unsafe {
@@ -348,16 +382,21 @@ fn feed(data: &[u8], chunks: &[usize], mut f: impl FnMut(*const c_void, usize)) 
 pub struct Rng(pub u64);
 
 impl Rng {
-    pub fn next(&mut self) -> u64 {
+    pub fn next_u64(&mut self) -> u64 {
         self.0 ^= self.0 >> 12;
         self.0 ^= self.0 << 25;
         self.0 ^= self.0 >> 27;
         self.0.wrapping_mul(0x2545F4914F6CDD1D)
     }
     pub fn below(&mut self, n: usize) -> usize {
-        (self.next() % n as u64) as usize
+        (self.next_u64() % n as u64) as usize
+    }
+    /// Random bytes with a random length in `0..n`.
+    pub fn rbytes(&mut self, n: usize) -> Vec<u8> {
+        let len = self.below(n);
+        self.bytes(len)
     }
     pub fn bytes(&mut self, n: usize) -> Vec<u8> {
-        (0..n).map(|_| (self.next() >> 24) as u8).collect()
+        (0..n).map(|_| (self.next_u64() >> 24) as u8).collect()
     }
 }

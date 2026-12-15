@@ -123,12 +123,7 @@ fn td(i: usize, rot: u32) -> u32 {
 }
 
 fn sub_word(w: u32) -> u32 {
-    u32::from_be_bytes([
-        SBOX[b0(w)],
-        SBOX[b1(w)],
-        SBOX[b2(w)],
-        SBOX[b3(w)],
-    ])
+    u32::from_be_bytes([SBOX[b0(w)], SBOX[b1(w)], SBOX[b2(w)], SBOX[b3(w)]])
 }
 
 /// AES key schedule plus block operations.
@@ -151,8 +146,8 @@ impl Aes {
         let rounds = nk + 6;
         let total = 4 * (rounds + 1);
         let mut enc = [0u32; 60];
-        for (w, c) in enc.iter_mut().zip(key.chunks_exact(4)) {
-            *w = u32::from_be_bytes([c[0], c[1], c[2], c[3]]);
+        for (w, c) in enc.iter_mut().zip(key.as_chunks::<4>().0) {
+            *w = u32::from_be_bytes(*c);
         }
         let mut rcon: u8 = 1;
         for i in nk..total {
@@ -202,30 +197,14 @@ impl Aes {
             s3 = t3;
         }
         let k = &rk[4 * self.rounds..4 * self.rounds + 4];
-        let o0 = u32::from_be_bytes([
-            SBOX[b0(s0)],
-            SBOX[b1(s1)],
-            SBOX[b2(s2)],
-            SBOX[b3(s3)],
-        ]) ^ k[0];
-        let o1 = u32::from_be_bytes([
-            SBOX[b0(s1)],
-            SBOX[b1(s2)],
-            SBOX[b2(s3)],
-            SBOX[b3(s0)],
-        ]) ^ k[1];
-        let o2 = u32::from_be_bytes([
-            SBOX[b0(s2)],
-            SBOX[b1(s3)],
-            SBOX[b2(s0)],
-            SBOX[b3(s1)],
-        ]) ^ k[2];
-        let o3 = u32::from_be_bytes([
-            SBOX[b0(s3)],
-            SBOX[b1(s0)],
-            SBOX[b2(s1)],
-            SBOX[b3(s2)],
-        ]) ^ k[3];
+        let o0 =
+            u32::from_be_bytes([SBOX[b0(s0)], SBOX[b1(s1)], SBOX[b2(s2)], SBOX[b3(s3)]]) ^ k[0];
+        let o1 =
+            u32::from_be_bytes([SBOX[b0(s1)], SBOX[b1(s2)], SBOX[b2(s3)], SBOX[b3(s0)]]) ^ k[1];
+        let o2 =
+            u32::from_be_bytes([SBOX[b0(s2)], SBOX[b1(s3)], SBOX[b2(s0)], SBOX[b3(s1)]]) ^ k[2];
+        let o3 =
+            u32::from_be_bytes([SBOX[b0(s3)], SBOX[b1(s0)], SBOX[b2(s1)], SBOX[b3(s2)]]) ^ k[3];
         block[0..4].copy_from_slice(&o0.to_be_bytes());
         block[4..8].copy_from_slice(&o1.to_be_bytes());
         block[8..12].copy_from_slice(&o2.to_be_bytes());
@@ -284,26 +263,22 @@ impl Aes {
     /// ECB encrypt `data` in place. Returns false (data untouched) when the
     /// length is not a multiple of 16; no padding is ever added.
     pub fn ecb_encrypt(&self, data: &mut [u8]) -> bool {
-        if data.len() % BLOCK_SIZE != 0 {
+        if !data.len().is_multiple_of(BLOCK_SIZE) {
             return false;
         }
-        for chunk in data.chunks_exact_mut(BLOCK_SIZE) {
-            if let Ok(b) = <&mut [u8; 16]>::try_from(chunk) {
-                self.encrypt_block(b);
-            }
+        for b in data.as_chunks_mut::<BLOCK_SIZE>().0 {
+            self.encrypt_block(b);
         }
         true
     }
 
     /// ECB decrypt `data` in place (see [`Aes::ecb_encrypt`]).
     pub fn ecb_decrypt(&self, data: &mut [u8]) -> bool {
-        if data.len() % BLOCK_SIZE != 0 {
+        if !data.len().is_multiple_of(BLOCK_SIZE) {
             return false;
         }
-        for chunk in data.chunks_exact_mut(BLOCK_SIZE) {
-            if let Ok(b) = <&mut [u8; 16]>::try_from(chunk) {
-                self.decrypt_block(b);
-            }
+        for b in data.as_chunks_mut::<BLOCK_SIZE>().0 {
+            self.decrypt_block(b);
         }
         true
     }
@@ -312,35 +287,31 @@ impl Aes {
     /// the last ciphertext block so a stream can be processed in pieces.
     /// Returns false (nothing done) if the length is not a multiple of 16.
     pub fn cbc_encrypt(&self, iv: &mut [u8; 16], data: &mut [u8]) -> bool {
-        if data.len() % BLOCK_SIZE != 0 {
+        if !data.len().is_multiple_of(BLOCK_SIZE) {
             return false;
         }
-        for chunk in data.chunks_exact_mut(BLOCK_SIZE) {
-            if let Ok(b) = <&mut [u8; 16]>::try_from(chunk) {
-                for (x, y) in b.iter_mut().zip(iv.iter()) {
-                    *x ^= y;
-                }
-                self.encrypt_block(b);
-                *iv = *b;
+        for b in data.as_chunks_mut::<BLOCK_SIZE>().0 {
+            for (x, y) in b.iter_mut().zip(iv.iter()) {
+                *x ^= y;
             }
+            self.encrypt_block(b);
+            *iv = *b;
         }
         true
     }
 
     /// CBC decrypt in place; `iv` is updated like in [`Aes::cbc_encrypt`].
     pub fn cbc_decrypt(&self, iv: &mut [u8; 16], data: &mut [u8]) -> bool {
-        if data.len() % BLOCK_SIZE != 0 {
+        if !data.len().is_multiple_of(BLOCK_SIZE) {
             return false;
         }
-        for chunk in data.chunks_exact_mut(BLOCK_SIZE) {
-            if let Ok(b) = <&mut [u8; 16]>::try_from(chunk) {
-                let ct = *b;
-                self.decrypt_block(b);
-                for (x, y) in b.iter_mut().zip(iv.iter()) {
-                    *x ^= y;
-                }
-                *iv = ct;
+        for b in data.as_chunks_mut::<BLOCK_SIZE>().0 {
+            let ct = *b;
+            self.decrypt_block(b);
+            for (x, y) in b.iter_mut().zip(iv.iter()) {
+                *x ^= y;
             }
+            *iv = ct;
         }
         true
     }

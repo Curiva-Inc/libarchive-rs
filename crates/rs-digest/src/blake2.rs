@@ -96,12 +96,12 @@ pub struct Blake2s {
 }
 
 #[inline(always)]
-fn g(v: &mut [u32; 16], m: &[u32; 16], r: usize, i: usize, a: usize, b: usize, c: usize, d: usize) {
-    v[a] = v[a].wrapping_add(v[b]).wrapping_add(m[usize::from(SIGMA[r][2 * i])]);
+fn g(v: &mut [u32; 16], mx: u32, my: u32, [a, b, c, d]: [usize; 4]) {
+    v[a] = v[a].wrapping_add(v[b]).wrapping_add(mx);
     v[d] = (v[d] ^ v[a]).rotate_right(16);
     v[c] = v[c].wrapping_add(v[d]);
     v[b] = (v[b] ^ v[c]).rotate_right(12);
-    v[a] = v[a].wrapping_add(v[b]).wrapping_add(m[usize::from(SIGMA[r][2 * i + 1])]);
+    v[a] = v[a].wrapping_add(v[b]).wrapping_add(my);
     v[d] = (v[d] ^ v[a]).rotate_right(8);
     v[c] = v[c].wrapping_add(v[d]);
     v[b] = (v[b] ^ v[c]).rotate_right(7);
@@ -125,8 +125,8 @@ impl Blake2s {
     pub fn init_param(p: &Blake2sParam) -> Self {
         let mut s = Self::init0();
         let bytes = p.to_bytes();
-        for (h, c) in s.h.iter_mut().zip(bytes.chunks_exact(4)) {
-            *h ^= u32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+        for (h, c) in s.h.iter_mut().zip(bytes.as_chunks::<4>().0) {
+            *h ^= u32::from_le_bytes(*c);
         }
         s.outlen = usize::from(p.digest_length);
         s
@@ -169,8 +169,8 @@ impl Blake2s {
 
     fn compress(&mut self, block: &[u8; BLAKE2S_BLOCKBYTES]) {
         let mut m = [0u32; 16];
-        for (w, c) in m.iter_mut().zip(block.chunks_exact(4)) {
-            *w = u32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+        for (w, c) in m.iter_mut().zip(block.as_chunks::<4>().0) {
+            *w = u32::from_le_bytes(*c);
         }
         let mut v = [0u32; 16];
         v[..8].copy_from_slice(&self.h);
@@ -179,15 +179,22 @@ impl Blake2s {
         v[13] = self.t[1] ^ IV[5];
         v[14] = self.f[0] ^ IV[6];
         v[15] = self.f[1] ^ IV[7];
-        for r in 0..10 {
-            g(&mut v, &m, r, 0, 0, 4, 8, 12);
-            g(&mut v, &m, r, 1, 1, 5, 9, 13);
-            g(&mut v, &m, r, 2, 2, 6, 10, 14);
-            g(&mut v, &m, r, 3, 3, 7, 11, 15);
-            g(&mut v, &m, r, 4, 0, 5, 10, 15);
-            g(&mut v, &m, r, 5, 1, 6, 11, 12);
-            g(&mut v, &m, r, 6, 2, 7, 8, 13);
-            g(&mut v, &m, r, 7, 3, 4, 9, 14);
+        const COLS: [[usize; 4]; 8] = [
+            [0, 4, 8, 12],
+            [1, 5, 9, 13],
+            [2, 6, 10, 14],
+            [3, 7, 11, 15],
+            [0, 5, 10, 15],
+            [1, 6, 11, 12],
+            [2, 7, 8, 13],
+            [3, 4, 9, 14],
+        ];
+        for sigma in &SIGMA {
+            for (i, idx) in COLS.iter().enumerate() {
+                let mx = m[usize::from(sigma[2 * i])];
+                let my = m[usize::from(sigma[2 * i + 1])];
+                g(&mut v, mx, my, *idx);
+            }
         }
         for i in 0..8 {
             self.h[i] ^= v[i] ^ v[i + 8];
@@ -237,7 +244,7 @@ impl Blake2s {
         let blk = self.buf;
         self.compress(&blk);
         let mut buffer = [0u8; BLAKE2S_OUTBYTES];
-        for (o, w) in buffer.chunks_exact_mut(4).zip(self.h) {
+        for (o, w) in buffer.as_chunks_mut::<4>().0.iter_mut().zip(self.h) {
             o.copy_from_slice(&w.to_le_bytes());
         }
         // The C copies `outlen` bytes out of a 32 byte buffer; for

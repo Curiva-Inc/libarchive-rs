@@ -45,10 +45,7 @@ fn md5_rfc1321() {
         b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
         "d174ab98d277d9f5a5611c2c9f419d9f",
     );
-    check::<Md5>(
-        &b"1234567890".repeat(8),
-        "57edf4a22be3c955ac49da2e2107b67a",
-    );
+    check::<Md5>(&b"1234567890".repeat(8), "57edf4a22be3c955ac49da2e2107b67a");
 }
 
 #[test]
@@ -64,8 +61,14 @@ fn sha1_nist() {
 
 #[test]
 fn sha2_nist() {
-    check::<Sha224>(b"", "d14a028c2a3a2bc9476102bb288234c415a2b01f828ea62ac5b3e42f");
-    check::<Sha224>(b"abc", "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7");
+    check::<Sha224>(
+        b"",
+        "d14a028c2a3a2bc9476102bb288234c415a2b01f828ea62ac5b3e42f",
+    );
+    check::<Sha224>(
+        b"abc",
+        "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7",
+    );
     check::<Sha224>(
         ABC448,
         "75388b16512776cc5dba5da1fd890150b0c6455cb4f58b1952522525",
@@ -121,7 +124,10 @@ fn rmd160_reference() {
     check::<Rmd160>(b"", "9c1185a5c5e9fc54612808977ee8f548b2258d31");
     check::<Rmd160>(b"a", "0bdc9d2d256b3ee9daae347be6f4dc835a467ffe");
     check::<Rmd160>(b"abc", "8eb208f7e05d987a9b044a8e98c6b087f15a0bfc");
-    check::<Rmd160>(b"message digest", "5d0689ef49d2fae572b881b123a85ffa21595f36");
+    check::<Rmd160>(
+        b"message digest",
+        "5d0689ef49d2fae572b881b123a85ffa21595f36",
+    );
     check::<Rmd160>(
         b"abcdefghijklmnopqrstuvwxyz",
         "f71c27109c692c1b56bbdceb5b9d2865b3708dbc",
