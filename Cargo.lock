@@ -6,7 +6,25 @@ version = 4
 name = "archive"
 version = "0.1.0"
 dependencies = [
+ "rs-bzip2",
+ "rs-charset",
+ "rs-lzma",
  "rs-zlib",
+]
+
+[[package]]
+name = "archive-difftest"
+version = "0.1.0"
+dependencies = [
+ "archive-oracle",
+]
+
+[[package]]
+name = "archive-oracle"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "libc",
 ]
 
 [[package]]
@@ -17,5 +35,88 @@ dependencies = [
 ]
 
 [[package]]
+name = "bzip2-oracle"
+version = "0.1.0"
+dependencies = [
+ "rs-bzip2",
+]
+
+[[package]]
+name = "cc"
+version = "1.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e2c83b047f9bcb5587644e37662f4d130495e397921920a78a9f7508bb9f9fc9"
+dependencies = [
+ "find-msvc-tools",
+ "shlex",
+]
+
+[[package]]
+name = "charset-oracle"
+version = "0.1.0"
+dependencies = [
+ "rs-charset",
+]
+
+[[package]]
+name = "digest-oracle"
+version = "0.1.0"
+dependencies = [
+ "rs-digest",
+]
+
+[[package]]
+name = "find-msvc-tools"
+version = "0.1.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
+
+[[package]]
+name = "libc"
+version = "0.2.191"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+
+[[package]]
+name = "lzma-oracle"
+version = "0.1.0"
+
+[[package]]
+name = "rs-bzip2"
+version = "0.1.0"
+
+[[package]]
+name = "rs-charset"
+version = "0.1.0"
+
+[[package]]
+name = "rs-charset-gen"
+version = "0.1.0"
+dependencies = [
+ "charset-oracle",
+]
+
+[[package]]
+name = "rs-digest"
+version = "0.1.0"
+
+[[package]]
+name = "rs-lzma"
+version = "0.1.0"
+dependencies = [
+ "lzma-oracle",
+]
+
+[[package]]
 name = "rs-zlib"
+version = "0.1.0"
+
+[[package]]
+name = "shlex"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "xtask"
 version = "0.1.0"
