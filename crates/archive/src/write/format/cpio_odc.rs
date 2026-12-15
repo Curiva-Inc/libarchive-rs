@@ -301,7 +301,11 @@ impl Cpio {
 fn format_octal(v: i64, p: &mut [u8]) -> i32 {
     let digits = p.len() as u32;
     let max = (1i64 << (digits * 3)) - 1;
-    let (mut v, ret) = if v >= 0 && v <= max { (v, 0) } else { (max, -1) };
+    let (mut v, ret) = if v >= 0 && v <= max {
+        (v, 0)
+    } else {
+        (max, -1)
+    };
     for c in p.iter_mut().rev() {
         *c = b'0' + (v & 7) as u8;
         v >>= 3;

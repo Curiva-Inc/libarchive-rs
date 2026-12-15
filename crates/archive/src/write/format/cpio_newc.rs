@@ -280,7 +280,11 @@ impl Cpio {
 fn format_hex(v: i64, p: &mut [u8]) -> i32 {
     let digits = p.len() as u32;
     let max = (1i64 << (digits * 4)) - 1;
-    let (mut v, ret) = if v >= 0 && v <= max { (v, 0) } else { (max, -1) };
+    let (mut v, ret) = if v >= 0 && v <= max {
+        (v, 0)
+    } else {
+        (max, -1)
+    };
     for c in p.iter_mut().rev() {
         *c = b"0123456789abcdef"[(v & 0xf) as usize];
         v >>= 4;

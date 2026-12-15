@@ -8,6 +8,7 @@ use crate::util::*;
 
 /// `warc_type_t`
 #[derive(Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)] // the unsupported record types mirror `warc_type_t`; the C never yields them either
 enum WarcType {
     None,
     /// warcinfo
@@ -273,8 +274,8 @@ impl Warc {
 
     // C: _warc_skip (libarchive/archive_read_support_format_warc.c:412)
     fn skip(&mut self, a: &mut ArchiveRead) -> Status {
-        if a.read_consume(self.cntlen as i64) < 0
-            || a.read_consume(4) < 0 /* \r\n\r\n separator */
+        if a.read_consume(self.cntlen as i64) < 0 || a.read_consume(4) < 0
+        /* \r\n\r\n separator */
         {
             return Status::Fatal;
         }

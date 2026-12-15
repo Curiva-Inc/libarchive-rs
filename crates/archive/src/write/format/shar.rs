@@ -328,11 +328,14 @@ impl FormatWriter for Shar {
             // TODO: Don't immediately restore mode for directories; defer that to end
             // of script.
             let e = self.entry.as_mut().unwrap();
-            self.work.extend_from_slice(
-                format!("chmod {:o} ", e.mode() & 0o7777).as_bytes(),
-            );
+            self.work
+                .extend_from_slice(format!("chmod {:o} ", e.mode() & 0o7777).as_bytes());
             let pathname = e.pathname().map(|p| cstr(p).to_vec());
-            shar_quote(&mut self.work, pathname.as_deref().unwrap_or_default(), true);
+            shar_quote(
+                &mut self.work,
+                pathname.as_deref().unwrap_or_default(),
+                true,
+            );
             self.work.push(b'\n');
 
             let u = e.uname().map(|s| cstr(s).to_vec());
@@ -347,7 +350,11 @@ impl FormatWriter for Shar {
                     shar_quote(&mut self.work, g, true);
                 }
                 self.work.push(b' ');
-                shar_quote(&mut self.work, pathname.as_deref().unwrap_or_default(), true);
+                shar_quote(
+                    &mut self.work,
+                    pathname.as_deref().unwrap_or_default(),
+                    true,
+                );
                 self.work.push(b'\n');
             }
 
@@ -355,7 +362,11 @@ impl FormatWriter for Shar {
                 self.work.extend_from_slice(b"chflags ");
                 self.work.extend_from_slice(&p);
                 self.work.push(b' ');
-                shar_quote(&mut self.work, pathname.as_deref().unwrap_or_default(), true);
+                shar_quote(
+                    &mut self.work,
+                    pathname.as_deref().unwrap_or_default(),
+                    true,
+                );
                 self.work.push(b'\n');
             }
 

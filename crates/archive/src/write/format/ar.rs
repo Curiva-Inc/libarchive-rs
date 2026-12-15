@@ -229,15 +229,27 @@ impl FormatWriter for ArW {
 
         if jump != 2 {
             // stat:
-            if format_decimal(entry.mtime(), &mut buff[AR_DATE_OFFSET..AR_DATE_OFFSET + AR_DATE_SIZE]) != 0 {
+            if format_decimal(
+                entry.mtime(),
+                &mut buff[AR_DATE_OFFSET..AR_DATE_OFFSET + AR_DATE_SIZE],
+            ) != 0
+            {
                 a.set_error(ERANGE, "File modification time too large");
                 return Status::Warn;
             }
-            if format_decimal(entry.uid(), &mut buff[AR_UID_OFFSET..AR_UID_OFFSET + AR_UID_SIZE]) != 0 {
+            if format_decimal(
+                entry.uid(),
+                &mut buff[AR_UID_OFFSET..AR_UID_OFFSET + AR_UID_SIZE],
+            ) != 0
+            {
                 a.set_error(ERANGE, "Numeric user ID too large");
                 return Status::Warn;
             }
-            if format_decimal(entry.gid(), &mut buff[AR_GID_OFFSET..AR_GID_OFFSET + AR_GID_SIZE]) != 0 {
+            if format_decimal(
+                entry.gid(),
+                &mut buff[AR_GID_OFFSET..AR_GID_OFFSET + AR_GID_SIZE],
+            ) != 0
+            {
                 a.set_error(ERANGE, "Numeric group ID too large");
                 return Status::Warn;
             }
@@ -258,7 +270,11 @@ impl FormatWriter for ArW {
         }
 
         // size:
-        if format_decimal(size, &mut buff[AR_SIZE_OFFSET..AR_SIZE_OFFSET + AR_SIZE_SIZE]) != 0 {
+        if format_decimal(
+            size,
+            &mut buff[AR_SIZE_OFFSET..AR_SIZE_OFFSET + AR_SIZE_SIZE],
+        ) != 0
+        {
             a.set_error(ERANGE, "File size out of range");
             return Status::Warn;
         }
@@ -277,7 +293,8 @@ impl FormatWriter for ArW {
             if ret != Status::Ok {
                 return ret;
             }
-            self.entry_bytes_remaining = self.entry_bytes_remaining.wrapping_sub(fname.len() as u64);
+            self.entry_bytes_remaining =
+                self.entry_bytes_remaining.wrapping_sub(fname.len() as u64);
         }
 
         Status::Ok
@@ -325,7 +342,10 @@ impl FormatWriter for ArW {
         if self.entry_padding != 1 {
             a.set_error(
                 ARCHIVE_ERRNO_MISC,
-                format!("Padding wrong size: {} should be 1 or 0", self.entry_padding),
+                format!(
+                    "Padding wrong size: {} should be 1 or 0",
+                    self.entry_padding
+                ),
             );
             return Status::Warn;
         }

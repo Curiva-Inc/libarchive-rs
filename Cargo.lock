@@ -6,12 +6,7 @@ version = 4
 name = "archive"
 version = "0.1.0"
 dependencies = [
- "rs-bzip2",
- "rs-charset",
- "rs-digest",
- "rs-lzma",
  "rs-zlib",
- "rs-zstd",
 ]
 
 [[package]]
@@ -19,15 +14,6 @@ name = "archive-difftest"
 version = "0.1.0"
 dependencies = [
  "archive-oracle",
-]
-
-[[package]]
-name = "archive-disk-difftest"
-version = "0.1.0"
-dependencies = [
- "archive",
- "archive-oracle",
- "libc",
 ]
 
 [[package]]
@@ -47,22 +33,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "archive-zip-difftest"
-version = "0.1.0"
-dependencies = [
- "archive",
- "archive-difftest",
- "archive-oracle",
-]
-
-[[package]]
-name = "bzip2-oracle"
-version = "0.1.0"
-dependencies = [
- "rs-bzip2",
-]
-
-[[package]]
 name = "cc"
 version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -70,13 +40,6 @@ checksum = "e2c83b047f9bcb5587644e37662f4d130495e397921920a78a9f7508bb9f9fc9"
 dependencies = [
  "find-msvc-tools",
  "shlex",
-]
-
-[[package]]
-name = "charset-oracle"
-version = "0.1.0"
-dependencies = [
- "rs-charset",
 ]
 
 [[package]]
@@ -99,38 +62,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
-name = "lz4-oracle"
-version = "0.1.0"
-
-[[package]]
 name = "lzma-oracle"
 version = "0.1.0"
 
 [[package]]
-name = "rs-bzip2"
-version = "0.1.0"
-
-[[package]]
-name = "rs-charset"
-version = "0.1.0"
-
-[[package]]
-name = "rs-charset-gen"
-version = "0.1.0"
-dependencies = [
- "charset-oracle",
-]
-
-[[package]]
 name = "rs-digest"
 version = "0.1.0"
-
-[[package]]
-name = "rs-lz4"
-version = "0.1.0"
-dependencies = [
- "lz4-oracle",
-]
 
 [[package]]
 name = "rs-lzma"
@@ -145,10 +82,6 @@ version = "0.1.0"
 
 [[package]]
 name = "rs-zlib"
-version = "0.1.0"
-
-[[package]]
-name = "rs-zstd"
 version = "0.1.0"
 
 [[package]]
@@ -174,10 +107,3 @@ dependencies = [
 [[package]]
 name = "xtask"
 version = "0.1.0"
-
-[[package]]
-name = "zstd-oracle"
-version = "0.1.0"
-dependencies = [
- "rs-zstd",
-]

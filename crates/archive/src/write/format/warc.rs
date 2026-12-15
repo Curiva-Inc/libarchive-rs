@@ -324,7 +324,12 @@ fn gen_uuid() -> [u32; 4] {
     archive_random(&mut bytes);
     let mut u = [0u32; 4];
     for (i, w) in u.iter_mut().enumerate() {
-        *w = u32::from_ne_bytes([bytes[4 * i], bytes[4 * i + 1], bytes[4 * i + 2], bytes[4 * i + 3]]);
+        *w = u32::from_ne_bytes([
+            bytes[4 * i],
+            bytes[4 * i + 1],
+            bytes[4 * i + 2],
+            bytes[4 * i + 3],
+        ]);
     }
     // obey uuid version 4 rules
     u[1] &= 0xffff_0fff;

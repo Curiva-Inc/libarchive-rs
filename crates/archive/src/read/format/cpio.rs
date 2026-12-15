@@ -381,7 +381,10 @@ fn find_newc_header(ar: &mut ArchiveRead) -> Status {
                 if skipped > 0 {
                     ar.set_error(
                         0,
-                        format!("Skipped {} bytes before finding valid header", skipped as i32),
+                        format!(
+                            "Skipped {} bytes before finding valid header",
+                            skipped as i32
+                        ),
                     );
                     return Status::Warn;
                 }
@@ -483,7 +486,10 @@ fn find_odc_header(ar: &mut ArchiveRead) -> Status {
                 if skipped > 0 {
                     ar.set_error(
                         0,
-                        format!("Skipped {} bytes before finding valid header", skipped as i32),
+                        format!(
+                            "Skipped {} bytes before finding valid header",
+                            skipped as i32
+                        ),
                     );
                     return Status::Warn;
                 }
@@ -581,7 +587,10 @@ impl Cpio {
 
         // Make sure that the padded name length fits into size_t.
         if name_pad > usize::MAX - namelength {
-            ar.set_error(ARCHIVE_ERRNO_FILE_FORMAT, "cpio archive has invalid namelength");
+            ar.set_error(
+                ARCHIVE_ERRNO_FILE_FORMAT,
+                "cpio archive has invalid namelength",
+            );
             return (Status::Fatal, namelength, name_pad);
         }
 
@@ -656,13 +665,21 @@ impl Cpio {
         entry.set_dev(atol16(&header[AFIOL_DEV_OFFSET..AFIOL_DEV_OFFSET + AFIOL_DEV_SIZE]) as u64);
         let u = atol16u(&header[AFIOL_INO_OFFSET..AFIOL_INO_OFFSET + AFIOL_INO_SIZE]);
         entry.set_ino((u & i64::MAX as u64) as i64);
-        entry.set_mode(atol8(&header[AFIOL_MODE_OFFSET..AFIOL_MODE_OFFSET + AFIOL_MODE_SIZE]) as u32);
-        entry.set_uid(atol16(&header[AFIOL_UID_OFFSET..AFIOL_UID_OFFSET + AFIOL_UID_SIZE]));
-        entry.set_gid(atol16(&header[AFIOL_GID_OFFSET..AFIOL_GID_OFFSET + AFIOL_GID_SIZE]));
+        entry.set_mode(
+            atol8(&header[AFIOL_MODE_OFFSET..AFIOL_MODE_OFFSET + AFIOL_MODE_SIZE]) as u32,
+        );
+        entry.set_uid(atol16(
+            &header[AFIOL_UID_OFFSET..AFIOL_UID_OFFSET + AFIOL_UID_SIZE],
+        ));
+        entry.set_gid(atol16(
+            &header[AFIOL_GID_OFFSET..AFIOL_GID_OFFSET + AFIOL_GID_SIZE],
+        ));
         entry.set_nlink(
             atol16(&header[AFIOL_NLINK_OFFSET..AFIOL_NLINK_OFFSET + AFIOL_NLINK_SIZE]) as u32,
         );
-        entry.set_rdev(atol16(&header[AFIOL_RDEV_OFFSET..AFIOL_RDEV_OFFSET + AFIOL_RDEV_SIZE]) as u64);
+        entry.set_rdev(
+            atol16(&header[AFIOL_RDEV_OFFSET..AFIOL_RDEV_OFFSET + AFIOL_RDEV_SIZE]) as u64,
+        );
         entry.set_mtime(
             atol16(&header[AFIOL_MTIME_OFFSET..AFIOL_MTIME_OFFSET + AFIOL_MTIME_SIZE]),
             0,
@@ -775,7 +792,11 @@ impl Cpio {
 
         // First look in the list of multiply-linked files.  If we've already dumped it,
         // convert this entry to a hard link entry.
-        if let Some(i) = self.links.iter().position(|le| le.dev == dev && le.ino == ino) {
+        if let Some(i) = self
+            .links
+            .iter()
+            .position(|le| le.dev == dev && le.ino == ino)
+        {
             entry.copy_hardlink(&self.links[i].name);
             // `links` is `unsigned int`: `--le->links <= 0` means it reached zero.
             self.links[i].links = self.links[i].links.wrapping_sub(1);

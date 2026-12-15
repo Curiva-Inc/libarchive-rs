@@ -68,13 +68,8 @@ impl FormatReader for Ar {
         // Verify the 8-byte file signature.
         match ar.read_ahead(8).data {
             None => -1,
-            Some(h) => {
-                if &h[..8] == b"!<arch>\n" {
-                    64
-                } else {
-                    -1
-                }
-            }
+            Some(h) if &h[..8] == b"!<arch>\n" => 64,
+            Some(_) => -1,
         }
     }
 

@@ -30,9 +30,16 @@ fn reference_files_all_formats() {
     let mut recognised = std::collections::BTreeMap::<&str, usize>::new();
     for f in &files {
         let text = std::fs::read(f).unwrap();
-        let Some((_name, _mode, data)) = uu::uudecode(&text) else { continue };
+        let Some((_name, _mode, data)) = uu::uudecode(&text) else {
+            continue;
+        };
         for fmt in ["cpio", "ar", "warc"] {
-            for (chunk, h2) in [(None, false), (Some(1usize), false), (Some(7), true), (Some(512), false)] {
+            for (chunk, h2) in [
+                (None, false),
+                (Some(1usize), false),
+                (Some(7), true),
+                (Some(512), false),
+            ] {
                 let o = opts(fmt, chunk, h2);
                 let c = read_archive(&data, &o);
                 let r = port_read_archive(&data, &o);
@@ -44,7 +51,10 @@ fn reference_files_all_formats() {
             }
         }
     }
-    println!("reference files: {} files, {cases} comparisons, recognised {recognised:?}", files.len());
+    println!(
+        "reference files: {} files, {cases} comparisons, recognised {recognised:?}",
+        files.len()
+    );
     assert!(recognised.get("cpio").copied().unwrap_or(0) >= 5);
     assert!(recognised.get("ar").copied().unwrap_or(0) >= 1);
     assert!(recognised.get("warc").copied().unwrap_or(0) >= 1);
