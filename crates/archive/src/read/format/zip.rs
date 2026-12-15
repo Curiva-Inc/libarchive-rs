@@ -1559,7 +1559,13 @@ impl Zip {
         let bytes_avail = a.avail;
         let input = a.data.unwrap_or(&[]);
 
-        let in_bytes = (self.entry_bytes_remaining.min(bytes_avail as i64)) as usize;
+        // DEVIATION: a negative `entry_bytes_remaining` (AES + length-at-end) makes the C pass a
+        // huge `avail_in` (undefined behaviour beyond the buffer); use all available bytes.
+        let in_bytes = if self.entry_bytes_remaining < 0 {
+            bytes_avail as usize
+        } else {
+            self.entry_bytes_remaining.min(bytes_avail as i64) as usize
+        };
         out.clear();
         out.resize(self.ubuf_size, 0);
         let Some(strm) = self.lzma.as_mut() else {
@@ -1623,7 +1629,13 @@ impl Zip {
         let input = a.data.unwrap_or(&[]);
 
         // Set decompressor parameters.
-        let in_bytes = (self.entry_bytes_remaining.min(bytes_avail as i64)) as usize;
+        // DEVIATION: a negative `entry_bytes_remaining` (AES + length-at-end) makes the C pass a
+        // huge `avail_in` (undefined behaviour beyond the buffer); use all available bytes.
+        let in_bytes = if self.entry_bytes_remaining < 0 {
+            bytes_avail as usize
+        } else {
+            self.entry_bytes_remaining.min(bytes_avail as i64) as usize
+        };
 
         // These lzma_alone streams lack end of stream marker, so let's make sure the
         // unpacker won't try to unpack more than it's supposed to.

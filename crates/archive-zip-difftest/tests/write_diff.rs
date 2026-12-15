@@ -229,6 +229,7 @@ fn encrypted_roundtrip() {
                 assert_eq!(c.errors, r.errors, "{enc}/{comp}/{name}: errors");
                 assert_eq!(c.bytes.len(), r.bytes.len(), "{enc}/{comp}/{name}: length");
                 assert_eq!(c.close, r.close);
+                eprintln!("{enc}/{comp}/{name}");
                 if !r.bytes.is_empty() && name != "fifo" && name != "empty-archive" {
                     readback(&format!("{enc}/{comp}/{name} (rust bytes)"), &r.bytes, Some("secret"));
                 }

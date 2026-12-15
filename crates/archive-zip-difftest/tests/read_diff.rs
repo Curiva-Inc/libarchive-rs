@@ -173,7 +173,7 @@ fn variants() -> Vec<(String, Vec<u8>)> {
         v.push((opt.to_string(), oracle_zip(&entries, &opts, None)));
     }
     for enc in ["zipcrypt", "aes128", "aes256"] {
-        for comp in ["store", "deflate"] {
+        for comp in ["store", "deflate", "bzip2", "lzma", "xz", "zstd"] {
             let a = format!("zip:encryption={enc}");
             let b = format!("zip:compression={comp}");
             v.push((

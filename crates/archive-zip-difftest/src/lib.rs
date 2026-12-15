@@ -450,3 +450,30 @@ pub fn rust_write(entries: &[EntrySpec], opts: &WriteOptions) -> WriteReport {
     rep.bytes = out.lock().unwrap().clone();
     rep
 }
+
+/// Directory with the upstream test reference files (`*.uu`).
+pub fn fixture_dir() -> std::path::PathBuf {
+    use std::path::PathBuf;
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let home = std::env::var("HOME").ok().map(PathBuf::from);
+    for base in [
+        std::env::var("LIBARCHIVE_RS_ORACLE_SRC").ok().map(PathBuf::from),
+        Some(manifest.join("../../oracle/libarchive")),
+        home.map(|h| h.join("curiva/libarchive-rs/oracle/libarchive")),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        let d = base.join("libarchive/test");
+        if d.is_dir() {
+            return d;
+        }
+    }
+    panic!("oracle test directory not found");
+}
+
+/// `extract_reference_file(name)`: uudecode `<name>.uu` from the upstream test directory.
+pub fn reference_file(name: &str) -> Vec<u8> {
+    let p = fixture_dir().join(format!("{name}.uu"));
+    uudecode(&std::fs::read(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display())))
+}
