@@ -896,7 +896,6 @@ fn mode_in(cpio: &mut Cpio) -> ! {
         report_blocks(a.filter_bytes(0));
     }
     drop(a);
-    #[allow(clippy::drop_non_drop)] // `ArchiveWriteDisk` is still a pending stub without Drop
     drop(ext);
     err::exit(cpio.return_value)
 }

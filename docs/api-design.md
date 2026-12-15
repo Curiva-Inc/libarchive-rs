@@ -1,13 +1,9 @@
-# `archive` crate: framework contract (owner: `framework` seat)
+# `archive` crate: framework contract
 
-This is the contract every wave-2 worker builds on. All of it lives in `crates/archive`; the
-module paths mirror the C file names. **No `mod.rs` edits are needed by wave-2 workers**: every
-format/filter file already exists as a stub with the exact public function names below; replace the
-body, keep the signature. If you need an extra helper, add it in your own file.
-
-Dependencies: add exactly your own line(s) to `crates/archive/Cargo.toml` `[dependencies]`
-(workspace path crates, e.g. `rs-zlib = { path = "../rs-zlib" }`, or `libc`). Merge `port/entry`
-(Entry, string, sconv) and `port/framework` into your worktree with `git merge`.
+The contract of the idiomatic Rust API of `crates/archive` (the C ABI over it is `crates/archive-capi`). All of it
+lives in `crates/archive`; module paths mirror the C file names (`PORTING.md`). Every format and filter of libarchive 3.8.4
+is ported; the only parts not present are the platform-specific ones listed in `docs/deviations.md` ("Windows" and
+"Other platforms").
 
 ## Types
 
@@ -150,15 +146,14 @@ Dispatch tables (`set_format_by_name/by_code`, `add_filter_by_name/by_code`,
 * Module map in `lib.rs`: framework (`check_magic, error, options, read, util, virtual_, write`);
   entry/string workers (`entry`, `string`, with `acl` and `sconv` nested as path modules); util worker
   (`cmdline crc32 endian getdate pathmatch ppmd7 ppmd8 ppmd_util random rb time xattr_names`, one file each
-  directly under `src/`); L3 `disk/` (stub files `acl read_disk read_disk_entry read_disk_lookup write_disk
-  write_disk_lookup`; the only tree allowed `#![allow(unsafe_code)]`). `rs-zlib` is a path dependency
+  directly under `src/`); L3 `disk/` (`acl read_disk read_disk_entry read_disk_lookup write_disk
+  write_disk_lookup sys`; Unix only; the only tree allowed `#![allow(unsafe_code)]`). `rs-zlib` is a path dependency
   (crc32 of the util worker).
 
-## Stubs and failure semantics
-Unported read formats/filters return `Status::Warn` with an "... not implemented yet" message and
-register nothing (the C behaviour when a codec is unavailable; `support_*_all` ignore it). Unported
-*write* formats/filters return `Status::Fatal` (silently skipping would write the wrong bytes).
-Remove the placeholder by replacing the body of your own function.
+## Unavailable features
+A codec or format that is not compiled in is reported the way the C does when its library is missing: readers
+register nothing and return `Status::Warn`, writers return `Status::Fatal`. In this port no format or codec is
+missing on Unix; on Windows the disk layer and the tools are absent (`docs/deviations.md`).
 
 ## Deviations from C (all `// DEVIATION:` in code)
 * Data blocks and filter output are copied once (no raw pointers into filter buffers).
@@ -180,58 +175,7 @@ text truncates at the first NUL). `_l` variants take `Option<&StringConv>` (`arc
 ACL: `Entry::acl_*` plus `entry::acl::ArchiveAcl`; strings: `string::{ArchiveString, ArchiveWString, ArchiveMString}`
 (`buffer_length()` models the C growth policy so `test_archive_string.c` works through the capi).
 
-| C function | Rust |
-|---|---|
-| `yaml_alias_event_initialize` | `Entry::nt_initialize(..)` |
-| `yaml_document_add_mapping` | `Entry::add_mapping(..)` |
-| `yaml_document_add_scalar` | `Entry::add_scalar(..)` |
-| `yaml_document_add_sequence` | `Entry::add_sequence(..)` |
-| `yaml_document_append_mapping_pair` | `Entry::append_mapping_pair(..)` |
-| `yaml_document_append_sequence_item` | `Entry::append_sequence_item(..)` |
-| `yaml_document_delete` | `Entry::delete(..)` |
-| `yaml_document_end_event_initialize` | `Entry::end_event_initialize(..)` |
-| `yaml_document_get_node` | `Entry::get_node(..)` |
-| `yaml_document_get_root_node` | `Entry::get_root_node(..)` |
-| `yaml_document_initialize` | `Entry::initialize(..)` |
-| `yaml_document_start_event_initialize` | `Entry::start_event_initialize(..)` |
-| `yaml_emitter_close` | `Entry::lose(..)` |
-| `yaml_emitter_delete` | `Entry::elete(..)` |
-| `yaml_emitter_dump` | `Entry::ump(..)` |
-| `yaml_emitter_emit` | `Entry::mit(..)` |
-| `yaml_emitter_flush` | `Entry::lush(..)` |
-| `yaml_emitter_initialize` | `Entry::nitialize(..)` |
-| `yaml_emitter_open` | `Entry::pen(..)` |
-| `yaml_emitter_set_break` | `Entry::et_break(..)` |
-| `yaml_emitter_set_canonical` | `Entry::et_canonical(..)` |
-| `yaml_emitter_set_encoding` | `Entry::et_encoding(..)` |
-| `yaml_emitter_set_indent` | `Entry::et_indent(..)` |
-| `yaml_emitter_set_output` | `Entry::et_output(..)` |
-| `yaml_emitter_set_output_file` | `Entry::et_output_file(..)` |
-| `yaml_emitter_set_output_string` | `Entry::et_output_string(..)` |
-| `yaml_emitter_set_unicode` | `Entry::et_unicode(..)` |
-| `yaml_emitter_set_width` | `Entry::et_width(..)` |
-| `yaml_event_delete` | `Entry::ete(..)` |
-| `yaml_get_version` | `Entry::on(..)` |
-| `yaml_get_version_string` | `Entry::on_string(..)` |
-| `yaml_mapping_end_event_initialize` | `Entry::nd_event_initialize(..)` |
-| `yaml_mapping_start_event_initialize` | `Entry::tart_event_initialize(..)` |
-| `yaml_parser_delete` | `Entry::lete(..)` |
-| `yaml_parser_initialize` | `Entry::itialize(..)` |
-| `yaml_parser_load` | `Entry::ad(..)` |
-| `yaml_parser_parse` | `Entry::rse(..)` |
-| `yaml_parser_scan` | `Entry::an(..)` |
-| `yaml_parser_set_encoding` | `Entry::t_encoding(..)` |
-| `yaml_parser_set_input` | `Entry::t_input(..)` |
-| `yaml_parser_set_input_file` | `Entry::t_input_file(..)` |
-| `yaml_parser_set_input_string` | `Entry::t_input_string(..)` |
-| `yaml_read_handler_t` | `Entry::ler_t(..)` |
-| `yaml_scalar_event_initialize` | `Entry::ent_initialize(..)` |
-| `yaml_sequence_end_event_initialize` | `Entry::end_event_initialize(..)` |
-| `yaml_sequence_start_event_initialize` | `Entry::start_event_initialize(..)` |
-| `yaml_stream_end_event_initialize` | `Entry::d_event_initialize(..)` |
-| `yaml_stream_start_event_initialize` | `Entry::art_event_initialize(..)` |
-| `yaml_token_delete` | `Entry::ete(..)` |
-| `yaml_write_handler_t` | `Entry::dler_t(..)` |
+Every function of `archive_entry.h` is a method of `Entry` named like the C function without the `archive_entry_` prefix.
 
 The `_l` functions of `archive_entry_locale.h` (`archive_entry_{pathname,hardlink,symlink,gname,uname}_l`, `archive_entry_copy_{pathname,hardlink,symlink,link,gname,uname}_l`, `archive_entry_acl_{to_text,from_text,text}_l`) are `Entry::<name>_l(.., Option<&StringConv>)`.
 `archive_entry_xattr_*` / `archive_entry_sparse_*` are `Entry::xattr_*` / `Entry::sparse_*`; `archive_entry_digest`/`set_digest`/`mac_metadata`/`copy_mac_metadata`/`is_*encrypted` likewise.

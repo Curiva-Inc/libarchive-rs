@@ -152,10 +152,9 @@ fn setup_format(ar: &mut ArchiveRead, name: &str) -> RStatus {
     }
 }
 
-fn read_entry_data(
-    ar: &mut ArchiveRead,
-    mode: DataMode,
-) -> (Vec<u8>, Vec<(i64, Vec<u8>)>, Option<Status>) {
+type EntryData = (Vec<u8>, Vec<(i64, Vec<u8>)>, Option<Status>);
+
+fn read_entry_data(ar: &mut ArchiveRead, mode: DataMode) -> EntryData {
     let mut data = Vec::new();
     let mut blocks = Vec::new();
     match mode {
@@ -530,6 +529,7 @@ pub fn rust_write(entries: &[EntrySpec], opts: &WriteOptions) -> WriteReport {
 /// Deterministic xorshift64* generator.
 pub struct Rng(pub u64);
 impl Rng {
+    #[allow(clippy::should_implement_trait)] // an infinite generator: an Iterator impl would add nothing
     pub fn next(&mut self) -> u64 {
         let mut x = self.0;
         x ^= x >> 12;
@@ -593,9 +593,7 @@ pub fn uudecode(text: &[u8]) -> Option<(String, Vec<u8>)> {
 /// The oracle's reference directory of upstream test data.
 pub fn upstream_test_dir() -> std::path::PathBuf {
     let home = std::env::var("HOME").unwrap_or_default();
-    let p = std::path::PathBuf::from(home)
-        .join("curiva/libarchive-rs/oracle/libarchive/libarchive/test");
-    p
+    std::path::PathBuf::from(home).join("curiva/libarchive-rs/oracle/libarchive/libarchive/test")
 }
 
 /// Options for tar-only reads on both sides.
@@ -619,7 +617,7 @@ fn t(sec: i64, nsec: i64) -> Option<Timespec> {
 pub fn rich_entry_set(seed: u64) -> Vec<EntrySpec> {
     let mut rng = Rng(seed | 1);
     let mut v = Vec::new();
-    let long_name = |n: usize, c: char| -> String { std::iter::repeat(c).take(n).collect() };
+    let long_name = |n: usize, c: char| -> String { std::iter::repeat_n(c, n).collect() };
     // plain files of assorted sizes
     for (i, sz) in [0usize, 1, 100, 511, 512, 513, 1024, 5000, 70000]
         .iter()

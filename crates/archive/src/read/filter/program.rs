@@ -10,11 +10,9 @@
 //! executed behaves as in the C (`vfork` + failed `execvp` = a child that exits
 //! with status 254): the filter initialises and fails on first read.
 
+use crate::plat::{self, CommandArg0};
 use std::borrow::Cow;
-use std::ffi::OsStr;
 use std::io::{ErrorKind, Read, Write};
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{channel, sync_channel, Receiver, Sender, SyncSender, TryRecvError};
 use std::thread;
@@ -149,12 +147,12 @@ fn read_program(up: &mut Upstream<'_>, cmd: &str) -> Result<FilterInit, Status> 
         Err(_) => Err(()),
         Ok(()) => {
             let path = cmdline.path.clone().unwrap_or_default();
-            let mut c = Command::new(OsStr::from_bytes(&path));
+            let mut c = Command::new(&*plat::os_str(&path));
             if let Some(a0) = cmdline.argv.first() {
-                c.arg0(OsStr::from_bytes(a0));
+                c.arg0_compat(&plat::os_str(a0));
             }
             for a in cmdline.argv.iter().skip(1) {
-                c.arg(OsStr::from_bytes(a));
+                c.arg(&*plat::os_str(a));
             }
             c.stdin(Stdio::piped()).stdout(Stdio::piped());
             match c.spawn() {
@@ -200,7 +198,7 @@ fn read_program(up: &mut Upstream<'_>, cmd: &str) -> Result<FilterInit, Status> 
 
     let state = ProgramFilter {
         child: proc_,
-        exit_status: ExitStatus::from_raw(0),
+        exit_status: plat::exit_status_from_raw(0),
         waitpid_return: 0,
         in_tx,
         ev_rx: ev_rx_opt,
@@ -295,7 +293,7 @@ impl ProgramFilter {
                 }
             }
             Proc::Failed => {
-                self.exit_status = ExitStatus::from_raw(254 << 8);
+                self.exit_status = plat::exit_status_from_raw(254 << 8);
                 self.waitpid_return = 1;
             }
             Proc::Reaped => {}
@@ -307,7 +305,7 @@ impl ProgramFilter {
             return ARCHIVE_WARN;
         }
 
-        if let Some(sig) = self.exit_status.signal() {
+        if let Some(sig) = plat::exit_signal(&self.exit_status) {
             // If the child died because we stopped reading before it was
             // done, that's okay. Some archive formats have padding at the end
             // that we routinely ignore.

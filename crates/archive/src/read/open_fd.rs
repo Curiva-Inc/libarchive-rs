@@ -2,10 +2,9 @@
 //!
 //! C: libarchive/archive_read_open_fd.c
 
+use crate::plat::MetadataExt;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::MetadataExt;
 
 use super::{ArchiveRead, ReadSource};
 use crate::error::*;
@@ -26,7 +25,7 @@ pub struct FdSource {
 impl FdSource {
     /// Build the source for `file`; `st` is only used for regular-file detection.
     pub fn new(file: File, block_size: usize) -> FdSource {
-        let fd = file.as_raw_fd();
+        let fd = crate::plat::raw_fd(&file);
         FdSource {
             file: Some(file),
             fd,
@@ -153,8 +152,7 @@ impl ReadSource for FdSource {
     fn close(&mut self, _a: &mut Archive) -> Status {
         if let Some(f) = self.file.take() {
             if !self.close_on_close {
-                use std::os::fd::IntoRawFd;
-                let _ = f.into_raw_fd();
+                crate::plat::release_file(f);
             }
         }
         Status::Ok
@@ -168,7 +166,7 @@ impl ArchiveRead {
         let st = match file.metadata() {
             Ok(m) => m,
             Err(e) => {
-                let fd = file.as_raw_fd();
+                let fd = crate::plat::raw_fd(&file);
                 self.set_error(io_errno(&e), format!("Can't stat fd {fd}"));
                 return Status::Fatal;
             }

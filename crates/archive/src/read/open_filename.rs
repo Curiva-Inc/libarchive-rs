@@ -2,9 +2,9 @@
 //!
 //! C: libarchive/archive_read_open_filename.c (also `archive_read_open_file`).
 
+use crate::plat::{FileTypeExt, MetadataExt};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
-use std::os::unix::fs::{FileTypeExt, MetadataExt};
 
 use super::{ArchiveRead, ReadSource};
 use crate::error::*;

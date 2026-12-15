@@ -168,7 +168,7 @@ fn status_of(r: isize) -> PStatus {
     match r {
         -30 => PStatus::Fatal,
         -25 => PStatus::Failed,
-        -20 => PStatus::Retry,
+        -10 => PStatus::Retry,
         -20..=-1 => PStatus::Warn,
         _ => PStatus::Fatal,
     }

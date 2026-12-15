@@ -1396,12 +1396,14 @@ impl ArchiveWriteDisk {
 
         // Without the following check, a/b/../b/c/d fails at the second visit to 'b'; the
         // directory exists by then.
-        let e = sys::errno();
         if let Ok(st) = sys::stat(path) {
             if sys::s_isdir(st.st_mode as u32) {
                 return Status::Ok;
             }
         }
+        // C reports the `errno` left by this `la_stat` when it fails (ENOENT for a directory the failed mkdir
+        // did not create), not the mkdir's.
+        let e = sys::errno();
         let p = lossy(path);
         archive_set_error!(self.archive, e, "Failed to create dir '{}'", p);
         Status::Failed

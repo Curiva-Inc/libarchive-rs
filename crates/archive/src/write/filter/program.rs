@@ -13,9 +13,8 @@
 //! the failure shows up as a write error or at close ("Error closing
 //! program"); that is reproduced with `ChildState::Dead`.
 
+use crate::plat::{self, CommandArg0};
 use std::io::{Read, Write};
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::process::CommandExt;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::thread::JoinHandle;
@@ -75,12 +74,12 @@ impl ProgramData {
                 return Status::Fatal;
             }
         };
-        let mut command = Command::new(std::ffi::OsStr::from_bytes(&path));
+        let mut command = Command::new(&*plat::os_str(&path));
         if let Some(argv0) = cmdline.argv.first() {
-            command.arg0(std::ffi::OsStr::from_bytes(argv0));
+            command.arg0_compat(&plat::os_str(argv0));
         }
         for a in cmdline.argv.iter().skip(1) {
-            command.arg(std::ffi::OsStr::from_bytes(a));
+            command.arg(&*plat::os_str(a));
         }
         command.stdin(Stdio::piped()).stdout(Stdio::piped());
         match command.spawn() {

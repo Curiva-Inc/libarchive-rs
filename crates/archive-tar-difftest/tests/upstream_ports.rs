@@ -123,7 +123,7 @@ fn write_format_tar_ustar() {
     let mut buf = out.borrow().clone();
     let used = buf.len();
     let mut p = 0usize;
-    let mut common = |e: &mut [u8]| {
+    let common = |e: &mut [u8]| {
         eq_mem(e, 257, b"ustar\x0000", 8);
         eq_mem(e, 329, b"000000 ", 8);
         eq_mem(e, 337, b"000000 ", 8);

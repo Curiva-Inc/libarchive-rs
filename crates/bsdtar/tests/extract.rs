@@ -122,7 +122,6 @@ diff_tests! {
     x_mac_metadata => xcase(&["-xf", "in.tar", "-C", "out", "--mac-metadata"]).assert_same();
     x_clear_nochange => xcase(&["-xf", "in.tar", "-C", "out", "--clear-nochange-fflags"]).assert_same();
     x_old_style => xcase(&["xvf", "in.tar", "-C", "out"]).assert_same();
-    #[ignore = "archive::disk reports EACCES instead of ENOENT for the follow-up mkdir (disk seat)"]
     x_into_readonly_dir => xcase(&["-xf", "in.tar", "-C", "ro"]).setup(|d| { use std::os::unix::fs::PermissionsExt; std::fs::create_dir(d.join("ro")).unwrap(); std::fs::set_permissions(d.join("ro"), std::fs::Permissions::from_mode(0o555)).unwrap(); }).assert_same();
     x_passphrase_unneeded => xcase(&["-xf", "in.tar", "-C", "out", "--passphrase=abc"]).assert_same();
 }

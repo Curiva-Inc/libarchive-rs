@@ -312,7 +312,6 @@ fn format_name_is_method() {
 }
 
 #[test]
-#[ignore = "needs every filter and format seat merged (support_filter_all / support_format_all)"]
 fn reference_archives_all_formats_identical_to_c() {
     archive::string::set_locale(archive::string::Locale::C);
     for f in lzh_files() {

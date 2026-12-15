@@ -2,12 +2,11 @@
 //!
 //! C: libarchive/archive_read_support_format_mtree.c (+ archive_pack_dev.c for `device=` specs)
 
+use crate::plat::MetadataExt;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::MetadataExt;
 
 use crate::entry::link_resolver::LinkResolver;
 use crate::entry::{
@@ -1634,7 +1633,7 @@ impl Mtree {
             } else {
                 entry.pathname().unwrap_or(b"").to_vec()
             };
-            let ospath = std::ffi::OsStr::from_bytes(&path);
+            let ospath = &*crate::plat::os_str(&path);
 
             if entry.filetype() == AE_IFREG || entry.filetype() == AE_IFDIR {
                 match File::open(ospath) {

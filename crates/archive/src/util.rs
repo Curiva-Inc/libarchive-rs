@@ -325,7 +325,7 @@ const TEMP_ALPHABET: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghi
 /// `__archive_mktemp`: create an anonymous (already unlinked) read/write
 /// temporary file in `tmpdir` (default: [`archive_get_tempdir`]).
 pub fn archive_mktemp(tmpdir: Option<&str>) -> std::io::Result<File> {
-    use std::os::unix::fs::OpenOptionsExt;
+    use crate::plat::OpenOptionsExt;
     let mut dir = match tmpdir {
         None => archive_get_tempdir(),
         Some(d) => d.to_string(),
@@ -363,7 +363,7 @@ pub fn archive_mktemp(tmpdir: Option<&str>) -> std::io::Result<File> {
 /// characters and creates the file (mode 0600). Returns the open file and the
 /// resulting path.
 pub fn archive_mkstemp(template: &str) -> std::io::Result<(File, String)> {
-    use std::os::unix::fs::OpenOptionsExt;
+    use crate::plat::OpenOptionsExt;
     let xs = template.bytes().rev().take_while(|&b| b == b'X').count();
     if xs == 0 {
         return Err(std::io::Error::from_raw_os_error(EINVAL));
