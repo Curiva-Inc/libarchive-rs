@@ -115,8 +115,9 @@ impl FilterWriter for PrivateB64encode {
         }
         self.bs = bs;
         self.encoded_buff.reserve(bs + 512);
-        self.encoded_buff
-            .extend_from_slice(format!("begin-base64 {:o} {}\n", self.mode as u32, self.name).as_bytes());
+        self.encoded_buff.extend_from_slice(
+            format!("begin-base64 {:o} {}\n", self.mode as u32, self.name).as_bytes(),
+        );
         Status::Ok
     }
 

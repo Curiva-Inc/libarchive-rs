@@ -107,7 +107,12 @@ impl PrivateData {
 
 impl FilterWriter for PrivateData {
     /// C: `archive_compressor_gzip_options`
-    fn options(&mut self, _f: &mut FilterCtx<'_>, key: &str, value: Option<&str>) -> Option<Status> {
+    fn options(
+        &mut self,
+        _f: &mut FilterCtx<'_>,
+        key: &str,
+        value: Option<&str>,
+    ) -> Option<Status> {
         if key == "compression-level" {
             let v = value.map(|v| v.as_bytes()).unwrap_or(b"");
             if value.is_none() || !v.first().is_some_and(|c| c.is_ascii_digit()) || v.len() != 1 {
@@ -185,8 +190,7 @@ impl FilterWriter for PrivateData {
             // buffer, whichever is smaller.
             let ofn_length = name.len();
             let mut ofn_max_length: i64 = 32768;
-            let ofn_space_available =
-                self.compressed_buffer_size as i64 - self.out_pos as i64 - 1;
+            let ofn_space_available = self.compressed_buffer_size as i64 - self.out_pos as i64 - 1;
             if ofn_max_length > ofn_space_available {
                 ofn_max_length = ofn_space_available;
             }
@@ -229,10 +233,9 @@ impl FilterWriter for PrivateData {
                         ARCHIVE_ERRNO_MISC,
                         "Internal error initializing compression library: invalid setup parameter",
                     ),
-                    Z_MEM_ERROR => f.archive().set_error(
-                        ENOMEM,
-                        "Internal error initializing compression library",
-                    ),
+                    Z_MEM_ERROR => f
+                        .archive()
+                        .set_error(ENOMEM, "Internal error initializing compression library"),
                     Z_VERSION_ERROR => f.archive().set_error(
                         ARCHIVE_ERRNO_MISC,
                         "Internal error initializing compression library: invalid library version",

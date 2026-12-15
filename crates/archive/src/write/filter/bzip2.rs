@@ -99,7 +99,12 @@ impl PrivateData {
 
 impl FilterWriter for PrivateData {
     /// C: `archive_compressor_bzip2_options`
-    fn options(&mut self, _f: &mut FilterCtx<'_>, key: &str, value: Option<&str>) -> Option<Status> {
+    fn options(
+        &mut self,
+        _f: &mut FilterCtx<'_>,
+        key: &str,
+        value: Option<&str>,
+    ) -> Option<Status> {
         if key == "compression-level" {
             let v = value.map(|v| v.as_bytes()).unwrap_or(b"");
             if value.is_none() || !v.first().is_some_and(|c| c.is_ascii_digit()) || v.len() != 1 {

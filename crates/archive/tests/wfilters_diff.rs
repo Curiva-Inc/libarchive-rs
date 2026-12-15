@@ -5,7 +5,7 @@
 //! format involved) and must produce the same client writes, status codes and
 //! error strings.
 
-#![allow(clippy::missing_safety_doc)]
+#![allow(clippy::missing_safety_doc, clippy::manual_is_multiple_of)]
 
 use std::cell::RefCell;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
@@ -99,7 +99,8 @@ fn run_c(case: &Case) -> Outcome {
                 a,
                 std::ptr::null(),
                 k.as_ptr(),
-                v.as_ref().map_or(std::ptr::null(), |v| v.as_ptr() as *const c_char),
+                v.as_ref()
+                    .map_or(std::ptr::null(), |v| v.as_ptr() as *const c_char),
             );
             o.opts.push((r, c_err(a)));
         }
@@ -194,8 +195,18 @@ fn random_bytes(seed: u64, n: usize) -> Vec<u8> {
 
 fn text_bytes(seed: u64, n: usize) -> Vec<u8> {
     const WORDS: [&str; 12] = [
-        "archive", "entry", "filter", "block", "stream", "write", "the", "of", "data", "header",
-        "compress", "libarchive",
+        "archive",
+        "entry",
+        "filter",
+        "block",
+        "stream",
+        "write",
+        "the",
+        "of",
+        "data",
+        "header",
+        "compress",
+        "libarchive",
     ];
     let mut r = Rng(seed | 1);
     let mut v = Vec::with_capacity(n + 16);
@@ -351,7 +362,10 @@ fn gzip_matrix() {
             vec![("timestamp", None), ("compression-level", Some("1"))],
             vec![("timestamp", None), ("compression-level", Some("9"))],
             vec![("timestamp", None), ("compression-level", Some("0"))],
-            vec![("timestamp", None), ("original-filename", Some("a/b name.tar"))],
+            vec![
+                ("timestamp", None),
+                ("original-filename", Some("a/b name.tar")),
+            ],
         ],
         false,
     );
@@ -365,7 +379,10 @@ fn gzip_options_and_errors() {
     for opts in [
         vec![("compression-level", Some("12"))],
         vec![("compression-level", None)],
-        vec![("original-filename", Some(long.as_str())), ("timestamp", None)],
+        vec![
+            ("original-filename", Some(long.as_str())),
+            ("timestamp", None),
+        ],
         vec![("bogus", Some("1"))],
         vec![("compression-level", Some(""))],
     ] {
@@ -373,11 +390,26 @@ fn gzip_options_and_errors() {
         assert_same(&format!("{opts:?}"), &run_c(&case), &run_rust(&case), true);
     }
     // bytes_per_block variants
-    for (bpb, bilb) in [(Some(512), None), (Some(10240), Some(1)), (Some(0), None), (Some(100_000), Some(512))] {
-        let mut case = mk("gzip", &[("timestamp", None)], &text_bytes(1, 300_000), &[5000]);
+    for (bpb, bilb) in [
+        (Some(512), None),
+        (Some(10240), Some(1)),
+        (Some(0), None),
+        (Some(100_000), Some(512)),
+    ] {
+        let mut case = mk(
+            "gzip",
+            &[("timestamp", None)],
+            &text_bytes(1, 300_000),
+            &[5000],
+        );
         case.bpb = bpb;
         case.bilb = bilb;
-        assert_same(&format!("bpb {bpb:?} {bilb:?}"), &run_c(&case), &run_rust(&case), true);
+        assert_same(
+            &format!("bpb {bpb:?} {bilb:?}"),
+            &run_c(&case),
+            &run_rust(&case),
+            true,
+        );
     }
 }
 
@@ -457,7 +489,12 @@ fn uu_b64_options_errors() {
             vec![("other", Some("1"))],
         ] {
             let case = mk(f, &opts, b"0123456789", &[usize::MAX]);
-            assert_same(&format!("{f} {opts:?}"), &run_c(&case), &run_rust(&case), true);
+            assert_same(
+                &format!("{f} {opts:?}"),
+                &run_c(&case),
+                &run_rust(&case),
+                true,
+            );
         }
     }
 }
@@ -480,7 +517,11 @@ fn xz_matrix() {
 fn lzma_matrix() {
     matrix(
         "lzma",
-        &[vec![], vec![("compression-level", Some("1"))], vec![("compression-level", Some("9"))]],
+        &[
+            vec![],
+            vec![("compression-level", Some("1"))],
+            vec![("compression-level", Some("9"))],
+        ],
         false,
     );
 }
@@ -524,7 +565,10 @@ fn lz4_matrix() {
         &[
             vec![],
             vec![("compression-level", Some("9"))],
-            vec![("compression-level", Some("3")), ("block-checksum", Some("1"))],
+            vec![
+                ("compression-level", Some("3")),
+                ("block-checksum", Some("1")),
+            ],
             vec![("stream-checksum", None), ("block-size", Some("4"))],
             vec![("block-size", Some("5"))],
         ],
@@ -538,9 +582,21 @@ fn lz4_dependent_matrix() {
         "lz4",
         &[
             vec![("block-dependence", Some("1")), ("block-size", Some("4"))],
-            vec![("block-dependence", Some("1")), ("block-size", Some("4")), ("block-checksum", Some("1"))],
-            vec![("block-dependence", Some("1")), ("block-size", Some("4")), ("compression-level", Some("5"))],
-            vec![("block-dependence", Some("1")), ("block-size", Some("4")), ("compression-level", Some("9"))],
+            vec![
+                ("block-dependence", Some("1")),
+                ("block-size", Some("4")),
+                ("block-checksum", Some("1")),
+            ],
+            vec![
+                ("block-dependence", Some("1")),
+                ("block-size", Some("4")),
+                ("compression-level", Some("5")),
+            ],
+            vec![
+                ("block-dependence", Some("1")),
+                ("block-size", Some("4")),
+                ("compression-level", Some("9")),
+            ],
             vec![("block-dependence", Some("1")), ("block-size", Some("5"))],
         ],
         false,
@@ -609,12 +665,20 @@ fn zstd_max_frame_matrix() {
     for opts in [
         vec![("max-frame-in", Some("4k"))],
         vec![("max-frame-out", Some("2k"))],
-        vec![("max-frame-in", Some("1k")), ("compression-level", Some("1"))],
+        vec![
+            ("max-frame-in", Some("1k")),
+            ("compression-level", Some("1")),
+        ],
     ] {
         let data = mixed_bytes(5, 300_000);
         for pat in [vec![usize::MAX], vec![777]] {
             let case = mk("zstd", &opts, &data, &pat);
-            assert_same(&format!("{opts:?} {pat:?}"), &run_c(&case), &run_rust(&case), true);
+            assert_same(
+                &format!("{opts:?} {pat:?}"),
+                &run_c(&case),
+                &run_rust(&case),
+                true,
+            );
         }
     }
 }
@@ -681,7 +745,16 @@ fn r_program(cmd: &str, case: &Case) -> Outcome {
 
 #[test]
 fn program_filter() {
-    for cmd in ["cat", "tr a-z A-Z", "gzip -n -c", "/bin/sh -c \"exit 3\"", "false", "no-such-program-xyz", "\"unterminated", ""] {
+    for cmd in [
+        "cat",
+        "tr a-z A-Z",
+        "gzip -n -c",
+        "/bin/sh -c \"exit 3\"",
+        "false",
+        "no-such-program-xyz",
+        "\"unterminated",
+        "",
+    ] {
         for (dname, data) in datasets() {
             let case = mk("", &[], &data, &[4096, 17]);
             let (c, r) = (c_program(cmd, &case), r_program(cmd, &case));
@@ -736,7 +809,18 @@ fn blocking_matrix() {
     // bytes_per_block / bytes_in_last_block drive the internal buffer sizes and the
     // client write sizes of every filter.
     let data = mixed_bytes(21, 400_000);
-    for f in ["gzip", "bzip2", "compress", "xz", "lzma", "lzip", "lz4", "zstd", "uuencode", "b64encode"] {
+    for f in [
+        "gzip",
+        "bzip2",
+        "compress",
+        "xz",
+        "lzma",
+        "lzip",
+        "lz4",
+        "zstd",
+        "uuencode",
+        "b64encode",
+    ] {
         for (bpb, bilb) in [
             (Some(1), None),
             (Some(512), Some(1)),
@@ -746,10 +830,40 @@ fn blocking_matrix() {
             (Some(0), None),
             (Some(1 << 20), Some(1)),
         ] {
-            let mut case = mk(f, if f == "gzip" { &[("timestamp", None)] } else { &[] }, &data, &[9000]);
+            let mut case = mk(
+                f,
+                if f == "gzip" {
+                    &[("timestamp", None)]
+                } else {
+                    &[]
+                },
+                &data,
+                &[9000],
+            );
             case.bpb = bpb;
             case.bilb = bilb;
-            assert_same(&format!("{f} bpb {bpb:?} bilb {bilb:?}"), &run_c(&case), &run_rust(&case), true);
+            assert_same(
+                &format!("{f} bpb {bpb:?} bilb {bilb:?}"),
+                &run_c(&case),
+                &run_rust(&case),
+                true,
+            );
         }
+    }
+}
+
+/// Probe: xz with threads != 1 (liblzma multi-threaded stream encoder in C).
+#[test]
+#[ignore = "documents the rs-lzma MT gap: lzma_stream_encoder_mt is not ported"]
+fn xz_threads_probe() {
+    for (dname, data) in datasets() {
+        let case = mk("xz", &[("threads", Some("2"))], &data, &[65536]);
+        let (c, r) = (run_c(&case), run_rust(&case));
+        eprintln!(
+            "{dname}: C {} bytes, Rust {} bytes, equal={}",
+            c.bytes().len(),
+            r.bytes().len(),
+            c.bytes() == r.bytes()
+        );
     }
 }

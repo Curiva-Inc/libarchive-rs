@@ -38,10 +38,18 @@ pub fn add(ar: &mut ArchiveWrite) -> Status {
 
 impl FilterWriter for WriteLzop {
     /// C: `archive_write_lzop_options`
-    fn options(&mut self, _f: &mut FilterCtx<'_>, key: &str, value: Option<&str>) -> Option<Status> {
+    fn options(
+        &mut self,
+        _f: &mut FilterCtx<'_>,
+        key: &str,
+        value: Option<&str>,
+    ) -> Option<Status> {
         if key == "compression-level" {
             let v = value.map(|v| v.as_bytes()).unwrap_or(b"");
-            if value.is_none() || !(v.first().is_some_and(|c| (b'1'..=b'9').contains(c))) || v.len() != 1 {
+            if value.is_none()
+                || !(v.first().is_some_and(|c| (b'1'..=b'9').contains(c)))
+                || v.len() != 1
+            {
                 return Some(Status::Warn);
             }
             self.compression_level = (v[0] - b'0') as i32;

@@ -2,6 +2,7 @@
 //!
 //! The LZ4 frame writer (liblzba path of the C: block compression through the
 //! block API of lz4 1.9.4, framing done here).
+#![allow(clippy::needless_late_init)]
 
 use rs_lz4::block::{compress_default, Stream};
 use rs_lz4::hc::{compress_hc, StreamHc};
@@ -132,7 +133,8 @@ impl PrivateData {
             // than its uncompressed size.
             let o = self.out;
             let length = stored.len();
-            self.out_buffer[o..o + 4].copy_from_slice(&((length as u32) | 0x8000_0000).to_le_bytes());
+            self.out_buffer[o..o + 4]
+                .copy_from_slice(&((length as u32) | 0x8000_0000).to_le_bytes());
             self.out += 4;
             let o = self.out;
             self.out_buffer[o..o + length].copy_from_slice(stored);
@@ -172,7 +174,12 @@ impl PrivateData {
     }
 
     /// C: `drive_compressor_independence`
-    fn drive_compressor_independence(&mut self, alloc: &[u8], src: Src<'_>, length: usize) -> Status {
+    fn drive_compressor_independence(
+        &mut self,
+        alloc: &[u8],
+        src: Src<'_>,
+        length: usize,
+    ) -> Status {
         let p = slice_of(alloc, src, length);
         let o = self.out + 4;
         let dst = &mut self.out_buffer[o..o + self.block_size];
@@ -186,7 +193,12 @@ impl PrivateData {
     }
 
     /// C: `drive_compressor_dependence`
-    fn drive_compressor_dependence(&mut self, alloc: &mut [u8], src: Src<'_>, length: usize) -> Status {
+    fn drive_compressor_dependence(
+        &mut self,
+        alloc: &mut [u8],
+        src: Src<'_>,
+        length: usize,
+    ) -> Status {
         let o = self.out + 4;
         let block_size = self.block_size;
         {
@@ -249,7 +261,11 @@ impl PrivateData {
                 }
                 let l = self.in_ - self.in_buffer;
                 let rr = self.drive_compressor(Src::Alloc(self.in_buffer), l);
-                r = if rr == Status::Ok { l as isize } else { rr as isize };
+                r = if rr == Status::Ok {
+                    l as isize
+                } else {
+                    rr as isize
+                };
             }
             Some(p)
                 if (self.block_independence != 0 || self.compression_level < 3)
@@ -265,13 +281,21 @@ impl PrivateData {
             }
             Some(p) => {
                 let remaining_size = self.in_buffer_size - (self.in_ - self.in_buffer);
-                let l = if remaining_size > length { length } else { remaining_size };
+                let l = if remaining_size > length {
+                    length
+                } else {
+                    remaining_size
+                };
                 let at = self.in_;
                 self.in_buffer_allocated[at..at + l].copy_from_slice(&p[..l]);
                 self.in_ += l;
                 if l == remaining_size {
                     let rr = self.drive_compressor(Src::Alloc(self.in_buffer), self.block_size);
-                    r = if rr == Status::Ok { l as isize } else { rr as isize };
+                    r = if rr == Status::Ok {
+                        l as isize
+                    } else {
+                        rr as isize
+                    };
                     self.in_ = self.in_buffer;
                 } else {
                     r = l as isize;
@@ -292,7 +316,12 @@ fn slice_of<'a>(alloc: &'a [u8], src: Src<'a>, length: usize) -> &'a [u8] {
 
 impl FilterWriter for PrivateData {
     /// C: `archive_filter_lz4_options`
-    fn options(&mut self, _f: &mut FilterCtx<'_>, key: &str, value: Option<&str>) -> Option<Status> {
+    fn options(
+        &mut self,
+        _f: &mut FilterCtx<'_>,
+        key: &str,
+        value: Option<&str>,
+    ) -> Option<Status> {
         if key == "compression-level" {
             let v = value.map(|v| v.as_bytes());
             let ok = match v {
@@ -318,7 +347,10 @@ impl FilterWriter for PrivateData {
         }
         if key == "block-size" {
             let v = value.map(|v| v.as_bytes()).unwrap_or(b"");
-            if value.is_none() || !v.first().is_some_and(|c| (b'4'..=b'7').contains(c)) || v.len() != 1 {
+            if value.is_none()
+                || !v.first().is_some_and(|c| (b'4'..=b'7').contains(c))
+                || v.len() != 1
+            {
                 return Some(Status::Warn);
             }
             self.block_maximum_size = v[0] - b'0';
@@ -362,7 +394,11 @@ impl FilterWriter for PrivateData {
             self.out_buffer_size = bs;
         }
 
-        let pre_block_size = if self.block_independence != 0 { 0 } else { 64 * 1024 };
+        let pre_block_size = if self.block_independence != 0 {
+            0
+        } else {
+            64 * 1024
+        };
         if self.in_buffer_size < self.block_size + pre_block_size {
             self.in_buffer_size = self.block_size;
             self.in_buffer_allocated = vec![0u8; self.in_buffer_size + pre_block_size];
