@@ -1,0 +1,10 @@
+[package]
+name = "rs-lz4"
+description = "Pure-Rust port of lz4 1.9.4 (block, HC, frame, xxhash32), zero dependencies."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dev-dependencies]
+lz4-oracle = { path = "../lz4-oracle" }
