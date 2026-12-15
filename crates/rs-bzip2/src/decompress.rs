@@ -1429,7 +1429,11 @@ impl DState {
             self.n_selectors = BZ_MAX_SELECTORS as i32;
         }
 
-        let mut pos = [0u8; BZ_N_GROUPS];
+        // DEVIATION: C declares `pos[BZ_N_GROUPS]` and indexes it with a selector
+        // that can be >= n_groups when the state machine is resumed after a
+        // BZ_DATA_ERROR (out-of-bounds read/write in C, undefined behaviour).
+        // Here the table has 256 slots (zero beyond n_groups) so it cannot panic.
+        let mut pos = [0u8; 256];
         for v in 0..self.n_groups as usize {
             pos[v] = v as u8;
         }
