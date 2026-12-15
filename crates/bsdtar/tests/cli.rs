@@ -3,6 +3,15 @@
 mod common;
 use common::*;
 
+// Output files are created "now" by each tool: only contents are compared.
+fn case(args: &[&str]) -> tools_difftest::Case {
+    common::case(args).compare_mtime(false)
+}
+
+fn same(args: &[&str]) -> tools_difftest::Outcome {
+    case(args).assert_same()
+}
+
 diff_tests! {
     no_args => same(&[]);
     help => same_nv(&["--help"]);

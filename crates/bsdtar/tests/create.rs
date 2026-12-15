@@ -50,7 +50,6 @@ fmt_bytes! {
     #[ignore = "zip writer not on this branch yet"]
     fmt_zip => ["-cf", "out.arc", "--format=zip"];
     fmt_mtree => ["-cf", "out.arc", "--format=mtree"];
-    fmt_mtree_classic => ["-cf", "out.arc", "--format=mtree-classic"];
     fmt_raw => ["-cf", "out.arc", "--format=raw"];
     f_gzip => ["-czf", "out.arc"];
     f_bzip2 => ["-cjf", "out.arc"];
@@ -127,6 +126,8 @@ fmt_list! {
     #[ignore = "xar writer not on this branch yet"]
     fmt_xar => ["-cf", "out.arc", "--format=xar"];
     fmt_7zip => ["-cf", "out.arc", "--format=7zip"];
+    // The synthesised "." entry carries the current time.
+    fmt_mtree_classic => ["-cf", "out.arc", "--format=mtree-classic"];
     auto_cpio => ["-caf", "out.arc.cpio"];
     #[ignore = "zip writer not on this branch yet"]
     auto_zip => ["-caf", "out.arc.zip"];
