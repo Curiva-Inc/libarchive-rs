@@ -35,6 +35,8 @@ pub struct Ent {
     pub path_utf8: Option<Vec<u8>>,
     pub hardlink: Option<Vec<u8>>,
     pub symlink: Option<Vec<u8>>,
+    pub hardlink_utf8: Option<Vec<u8>>,
+    pub symlink_utf8: Option<Vec<u8>>,
     pub uname: Option<Vec<u8>>,
     pub gname: Option<Vec<u8>>,
     pub filetype: u32,
@@ -277,8 +279,10 @@ pub fn read_c(input: &Input, o: &Opts) -> Report {
                 ent.fmt = (c::archive_format(a), cs(c::archive_format_name(a)));
                 ent.path = cs(c::archive_entry_pathname(e));
                 ent.path_utf8 = cs(c::archive_entry_pathname_utf8(e));
-                ent.hardlink = cs(c::archive_entry_hardlink(e));
-                ent.symlink = cs(c::archive_entry_symlink(e));
+                // The mbs accessors of hard/symlink targets depend on the locale conversion
+                // (entry worker's domain); compare the UTF-8 accessors instead.
+                ent.hardlink_utf8 = cs(c::archive_entry_hardlink_utf8(e));
+                ent.symlink_utf8 = cs(c::archive_entry_symlink_utf8(e));
                 ent.uname = cs(c::archive_entry_uname(e));
                 ent.gname = cs(c::archive_entry_gname(e));
                 ent.filetype = c::archive_entry_filetype(e);
@@ -398,8 +402,8 @@ fn ts(set: bool, s: i64, ns: i64) -> Option<(i64, i64)> {
 fn fill(ent: &mut Ent, e: &mut Entry) {
     ent.path = e.pathname().map(|b| b.to_vec());
     ent.path_utf8 = e.pathname_utf8().map(|b| b.to_vec());
-    ent.hardlink = e.hardlink().map(|b| b.to_vec());
-    ent.symlink = e.symlink().map(|b| b.to_vec());
+    ent.hardlink_utf8 = e.hardlink_utf8().map(|b| b.to_vec());
+    ent.symlink_utf8 = e.symlink_utf8().map(|b| b.to_vec());
     ent.uname = e.uname().map(|b| b.to_vec());
     ent.gname = e.gname().map(|b| b.to_vec());
     ent.filetype = e.filetype();
@@ -573,8 +577,8 @@ pub fn diff(c: &Report, r: &Report) -> Option<String> {
         f!(fmt);
         f!(path);
         f!(path_utf8);
-        f!(hardlink);
-        f!(symlink);
+        f!(hardlink_utf8);
+        f!(symlink_utf8);
         f!(uname);
         f!(gname);
         f!(filetype);
