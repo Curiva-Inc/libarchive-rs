@@ -42,3 +42,42 @@ Linux only; behaviour was compared against the C oracle (`crates/archive-disk-di
   parallel threads, and the difftests serialise on one lock.
 * The `#![allow(clippy::unnecessary_cast)]` in the disk files keeps `libc` casts that are identity on aarch64 but
   needed on other Linux targets.
+
+## rs-charset (crates/rs-charset, generator crates/rs-charset/gen, oracle crates/charset-oracle)
+
+Implemented encoding set (everything libarchive's `archive_string.c` would hand to glibc `iconv`, tables dumped from glibc 2.39
+and checked in under `src/tables`, 1.25 MB: 135 KB single-byte, 1.04 MB multibyte, 64 KB NFC/NFD, 15 KB catalog, 373 aliases):
+UTF-8, UTF-16 (BOM) / LE / BE, UTF-32 / LE / BE, UCS-2 / BE, UCS-4 / LE, US-ASCII (ANSI_X3.4-1968),
+ISO-8859-1..11 and 13..16 (no 12 exists), CP437 CP737 CP775 CP850 CP852 CP855 CP857 CP858 CP860..CP866 CP869 CP874
+(IBM spelling in glibc), CP1250..CP1258, KOI8-R, KOI8-U, MACINTOSH, TIS-620, Shift_JIS, CP932, EUC-JP, EUC-KR, UHC (CP949),
+EUC-CN (GB2312), GBK (CP936), GB18030, Big5 (CP950), Big5-HKSCS. The conversion layer (`Converter`) is a port of
+`archive_string.c`'s sconv machinery (converter selection, NFC/NFD, `?`/U+FFFD replacement, best-effort fallbacks, UTF-8/16
+direct paths, `canonical_charset_name`). The oracle compiles the unmodified `archive_string.c` over glibc iconv and every
+differential test compares byte-for-byte including the return code, over persistent converter state.
+
+* Not implemented: charsets outside the list above (glibc spellings accepted by C but refused here are enumerated in
+  `UNSUPPORTED` in `crates/charset-oracle/tests/names_norm_chunks.rs`: ARMSCII-8, CP1046, CP1133, CP1361, EUC-TW, GEORGIAN-PS,
+  IBM-943, ISO-2022-JP, JOHAB, KOI8-RU, KOI8-T, TCVN, UNICODE, UTF-7, VISCII, WCHAR_T), and the `//TRANSLIT` and `//IGNORE`
+  name suffixes (libarchive never asks for them). `Converter::new` returns `None` for them exactly where C would build no
+  converter without best-effort.
+* Win32 code pages (`MultiByteToWideChar`, `GetACP`, the `SCONV_*` code-page paths) are not ported; this platform is glibc.
+  `SCONV_UTF8_LIBARCHIVE_2` handling is the no-op glibc takes (`__STDC_ISO_10646__`), and the Apple NFD default for UTF-8-MAC
+  is not applied. The locale is UTF-8 or C (`Locale`), as PORTING.md rule 8 allows.
+* `Converter::convert` appends to a `Vec<u8>` and does not NUL-terminate; its only error is allocation failure.
+* The dead `CP932` -> `SJIS` retry after a failed `iconv_open` is not ported (CP932 is implemented).
+* C bugs deliberately not reproduced (the Rust side never reads or writes out of bounds):
+  (1) `iconv_strncat_in_locale` writes a `?` substitution into the one spare byte and underflows `avail` when the substitution
+  lands exactly on a full output buffer (reachable with UTF-32/UCS-4 targets), after which iconv writes past the buffer; the
+  oracle shim pre-sizes the output buffer so this cannot trigger (results do not depend on buffer size otherwise);
+  (2) UHC input containing the sequence A2 E8 near the end of the input makes glibc report an error after consuming the last
+  bytes and the C loop underflows `remaining`; the harness skips those inputs (`ub_uhc`).
+* glibc behaviours reproduced because C observes them: BOM sniffing/emission tied to glibc's per-step invocation counter
+  (a failed first call does not consume the BOM state; a decode error does), lax UTF-8 decoding up to 6 bytes feeding UCS-4
+  and rejection by narrower targets, Big5-HKSCS held U+00CA/U+00EA and the pending second character of a two-character code,
+  CP1255/CP1258 combining state, glibc's error position after an unrepresentable character (the last input unit that produced
+  output), UHC/UCS-2 tag-character quirks.
+* Pairs where glibc's gconv chain is not modelled (legacy charset on both sides): any two of EUC-CN, GBK and Big5 (glibc converts
+  EUC-CN -> GBK as a byte copy that buffers a trailing lead byte and treats the pairs differently from a decode/encode round
+  trip), and CP1255/CP1258 combined with another legacy charset. They are skipped in `random_cross_charsets`
+  (`known_pair_divergence`); no UTF-8, US-ASCII or UTF-16/32 side is affected, which are the only locales libarchive's readers and
+  writers use.
