@@ -259,7 +259,13 @@ pub fn rs_read_archive(bytes: &[u8], opts: &ReadOptions) -> ReadReport {
         chk!("support_filter all", r);
     }
     for f in &opts.filters {
-        panic!("rs_read_archive: filter {f} unsupported by the helper");
+        let r = match f.as_str() {
+            "none" => archive::read::filter::none::support(&mut ar),
+            "gzip" => archive::read::filter::gzip::support(&mut ar),
+            "bzip2" => archive::read::filter::bzip2::support(&mut ar),
+            other => panic!("rs_read_archive: filter {other} unsupported by the helper"),
+        };
+        chk!(format!("support_filter {f}"), r);
     }
     if opts.formats.is_empty() {
         let r = ar.support_format_all();

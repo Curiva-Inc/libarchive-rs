@@ -1111,7 +1111,7 @@ fn parse_keyword(
     let key = &key_all[..eq];
     let val = &key_all[eq + 1..];
 
-    match key[0] {
+    match g(key, 0) {
         b'c' => {
             if key == b"content" || key == b"contents" {
                 mtree.contents_name = parse_escapes(val, false).0;
