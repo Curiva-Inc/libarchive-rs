@@ -8,7 +8,6 @@ use rs_lzma::common::types::{
     LZMA_FILTER_LZMA2, LZMA_LC_DEFAULT, LZMA_LP_DEFAULT, LZMA_PB_DEFAULT,
 };
 
-use crate::check_magic::*;
 use crate::error::*;
 use crate::util::*;
 use crate::write::{ArchiveWrite, FilterCtx, FilterWriter};

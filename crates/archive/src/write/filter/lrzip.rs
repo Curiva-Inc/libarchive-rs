@@ -2,7 +2,6 @@
 //!
 //! Always an external `lrzip` program (as in the C, which warns about it).
 
-use crate::check_magic::*;
 use crate::error::*;
 use crate::util::*;
 use crate::write::filter::program::ProgramData;

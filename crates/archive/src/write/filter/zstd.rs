@@ -7,7 +7,6 @@ use rs_zstd::enc::params::{
 };
 use rs_zstd::enc::stream::{cstream_out_size, ResetDirective};
 
-use crate::check_magic::*;
 use crate::error::*;
 use crate::util::*;
 use crate::write::{ArchiveWrite, FilterCtx, FilterWriter};

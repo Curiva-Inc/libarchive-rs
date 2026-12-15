@@ -5,7 +5,6 @@ use rs_bzip2::{
     BZ_RUN_OK, BZ_STREAM_END,
 };
 
-use crate::check_magic::*;
 use crate::error::*;
 use crate::util::*;
 use crate::write::{ArchiveWrite, FilterCtx, FilterWriter};

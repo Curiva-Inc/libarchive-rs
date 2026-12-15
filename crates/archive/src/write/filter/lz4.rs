@@ -7,7 +7,6 @@ use rs_lz4::block::{compress_default, Stream};
 use rs_lz4::hc::{compress_hc, StreamHc};
 use rs_lz4::xxh32::{xxh32, Xxh32State};
 
-use crate::check_magic::*;
 use crate::error::*;
 use crate::util::*;
 use crate::write::{ArchiveWrite, FilterCtx, FilterWriter};

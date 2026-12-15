@@ -7,7 +7,6 @@ use rs_zlib::{
     Z_NO_FLUSH, Z_OK, Z_STREAM_END, Z_STREAM_ERROR, Z_VERSION_ERROR,
 };
 
-use crate::check_magic::*;
 use crate::error::*;
 use crate::util::*;
 use crate::write::{ArchiveWrite, FilterCtx, FilterWriter};

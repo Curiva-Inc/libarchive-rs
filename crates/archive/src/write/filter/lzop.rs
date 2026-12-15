@@ -5,7 +5,6 @@
 // DEVIATION: the in-process liblzo branch of the C (HAVE_LZO_LZOCONF_H) is
 // not ported: liblzo is a non-Rust dependency and is OFF in the reference build.
 
-use crate::check_magic::*;
 use crate::error::*;
 use crate::util::*;
 use crate::write::filter::program::ProgramData;

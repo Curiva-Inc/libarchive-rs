@@ -20,7 +20,6 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::thread::JoinHandle;
 
-use crate::check_magic::*;
 use crate::cmdline::ArchiveCmdline;
 use crate::error::*;
 use crate::util::*;

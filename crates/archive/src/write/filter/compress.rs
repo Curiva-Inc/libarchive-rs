@@ -2,7 +2,6 @@
 //!
 //! The in-tree LZW (`compress(1)`) encoder.
 
-use crate::check_magic::*;
 use crate::error::*;
 use crate::util::*;
 use crate::write::{ArchiveWrite, FilterCtx, FilterWriter};

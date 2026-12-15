@@ -1,6 +1,5 @@
 //! C: libarchive/archive_write_add_filter_uuencode.c
 
-use crate::check_magic::*;
 use crate::error::*;
 use crate::util::*;
 use crate::write::{ArchiveWrite, FilterCtx, FilterWriter};
