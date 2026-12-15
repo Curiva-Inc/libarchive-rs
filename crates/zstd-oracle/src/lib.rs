@@ -193,6 +193,18 @@ extern "C" {
     ) -> usize;
     pub fn ZSTD_CStreamInSize() -> usize;
     pub fn ZSTD_CStreamOutSize() -> usize;
+    pub fn ZSTD_findDecompressedSize(src: *const c_void, size: usize) -> c_ulonglong;
+    pub fn ZSTD_DCtx_getParameter(d: *mut ZSTD_DCtx, p: c_int, v: *mut c_int) -> usize;
+
+    // dictionary training (libzstd.so bundles ZDICT)
+    pub fn ZDICT_trainFromBuffer(
+        dict: *mut c_void,
+        cap: usize,
+        samples: *const c_void,
+        sizes: *const usize,
+        nb: c_uint,
+    ) -> usize;
+    pub fn ZDICT_isError(code: usize) -> c_uint;
 }
 
 /// Name of a `size_t` result as the C library reports it.
@@ -204,3 +216,5 @@ pub fn error_name(code: usize) -> String {
             .into_owned()
     }
 }
+
+pub mod safe;

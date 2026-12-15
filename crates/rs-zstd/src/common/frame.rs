@@ -27,7 +27,7 @@ pub struct FrameHeader {
     pub block_size_max: u32,
     pub frame_type: FrameType,
     pub header_size: u32,
-    /// For skippable frames, the magic variant (low nibble).
+    /// Dictionary id from the frame header (0 when absent or for skippable frames).
     pub dict_id: u32,
     pub checksum_flag: bool,
 }

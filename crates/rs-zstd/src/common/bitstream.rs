@@ -179,6 +179,18 @@ impl<'a> BitDStream<'a> {
         Ok(d)
     }
 
+    /// Build a stream from explicit state (used by the Huffman fast-loop hand-over, where the
+    /// window start is the beginning of `src`).
+    pub fn from_raw(src: &'a [u8], ptr: usize, bit_container: u64, bits_consumed: u32) -> Self {
+        BitDStream {
+            bit_container,
+            bits_consumed,
+            src,
+            ptr,
+            limit_ptr: 8,
+        }
+    }
+
     /// C: `BIT_getUpperBits`.
     #[inline]
     pub fn get_upper_bits(bit_container: u64, start: u32) -> u64 {
