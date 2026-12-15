@@ -2,9 +2,10 @@
 //! object (`-p`); the C code calls the generic `archive_*` entry points on it.  This enum is
 //! the Rust spelling of that polymorphism.
 
+use crate::fe::ArchiveWriteDisk;
 use archive::entry::Entry;
+use archive::virtual_::ArchiveObject;
 use archive::{ArchiveWrite, Status};
-use libarchive_fe::api::ArchiveWriteDisk;
 
 pub enum OutArchive {
     Write(Box<ArchiveWrite>),
@@ -32,7 +33,7 @@ impl OutArchive {
     pub fn errno(&self) -> i32 {
         match self {
             OutArchive::Write(a) => a.errno(),
-            OutArchive::Disk(a) => a.errno(),
+            OutArchive::Disk(a) => a.archive.errno(),
         }
     }
 
@@ -40,7 +41,7 @@ impl OutArchive {
     pub fn error_string(&self) -> Option<String> {
         match self {
             OutArchive::Write(a) => a.error_string().map(|s| s.to_string()),
-            OutArchive::Disk(a) => a.error_string(),
+            OutArchive::Disk(a) => a.archive.error_string().map(|s| s.to_string()),
         }
     }
 
@@ -56,7 +57,7 @@ impl OutArchive {
     pub fn filter_bytes(&self, n: i32) -> i64 {
         match self {
             OutArchive::Write(a) => a.filter_bytes(n),
-            OutArchive::Disk(a) => a.filter_bytes(n),
+            OutArchive::Disk(a) => ArchiveObject::filter_bytes(&**a, n),
         }
     }
 }

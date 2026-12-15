@@ -3,8 +3,8 @@
 //! C: cpio/cpio.h
 
 use crate::archive_out::OutArchive;
+use crate::fe::{ArchiveMatch, ArchiveReadDisk};
 use archive::entry::link_resolver::LinkResolver;
-use libarchive_fe::api::{ArchiveMatch, ArchiveReadDisk};
 
 /// Fixed size of the uname/gname caches (`name_cache_size`).
 pub const NAME_CACHE_SIZE: usize = 101;

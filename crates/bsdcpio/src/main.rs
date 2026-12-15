@@ -5,14 +5,16 @@
 mod archive_out;
 mod cmdline;
 mod cpio;
+mod fe;
 mod sys;
 
 use archive::entry::{Entry, AE_IFBLK, AE_IFCHR, AE_IFDIR, AE_IFREG};
+use archive::util::*;
 use archive::{ArchiveRead, ArchiveWrite, Status};
 use archive_out::OutArchive;
 use cmdline::{cpio_getopt, owner_parse};
 use cpio::*;
-use libarchive_fe::api::*;
+use fe::{ArchiveMatch, ArchiveReadDisk, ArchiveWriteDisk};
 use libarchive_fe::err;
 use libarchive_fe::line_reader::LineReader;
 use libarchive_fe::{lafe_errc, lafe_warnc, lossy};
@@ -156,19 +158,29 @@ fn main() {
             O_D => cpio.extract_flags &= !ARCHIVE_EXTRACT_NO_AUTODIR, // POSIX 1997
             O_UE => {
                 // NetBSD/OpenBSD
-                let arg = bytes_to_str(&cpio.argument.clone().unwrap_or_default());
+                let arg = cpio.argument.clone().unwrap_or_default();
                 let m = cpio.matching.as_mut().expect("matching");
                 if m.include_pattern_from_file(&arg, cpio.option_null) != Status::Ok {
-                    lafe_errc!(1, 0, "Error : {}", es(m.error_string()));
+                    lafe_errc!(
+                        1,
+                        0,
+                        "Error : {}",
+                        es(m.archive.error_string().map(str::to_string))
+                    );
                 }
             }
             O_UF => cpio.filename = cpio.argument.clone(), // NetBSD/OpenBSD/GNU cpio
             O_F => {
                 // POSIX 1997
-                let arg = bytes_to_str(&cpio.argument.clone().unwrap_or_default());
+                let arg = cpio.argument.clone().unwrap_or_default();
                 let m = cpio.matching.as_mut().expect("matching");
-                if m.exclude_pattern(&arg) != Status::Ok {
-                    lafe_errc!(1, 0, "Error : {}", es(m.error_string()));
+                if m.exclude_pattern(&arg[..]) != Status::Ok {
+                    lafe_errc!(
+                        1,
+                        0,
+                        "Error : {}",
+                        es(m.archive.error_string().map(str::to_string))
+                    );
                 }
             }
             OPTION_GRZIP => cpio.compress = opt,
@@ -294,8 +306,13 @@ fn main() {
         b'i' => {
             while let Some(a) = cpio.argv.get(cpio.argv_pos).cloned() {
                 let m = cpio.matching.as_mut().expect("matching");
-                if m.include_pattern(&bytes_to_str(&a)) != Status::Ok {
-                    lafe_errc!(1, 0, "Error : {}", es(m.error_string()));
+                if m.include_pattern(&a[..]) != Status::Ok {
+                    lafe_errc!(
+                        1,
+                        0,
+                        "Error : {}",
+                        es(m.archive.error_string().map(str::to_string))
+                    );
                 }
                 cpio.argv_pos += 1;
             }
@@ -762,7 +779,12 @@ fn mode_in(cpio: &mut Cpio) -> ! {
     let mut ext = ArchiveWriteDisk::new();
     let r = ext.set_options(cpio.extract_flags);
     if r != Status::Ok {
-        lafe_errc!(1, 0, "{}", es(ext.error_string()));
+        lafe_errc!(
+            1,
+            0,
+            "{}",
+            es(ext.archive.error_string().map(str::to_string))
+        );
     }
     let mut a = ArchiveRead::new();
     a.support_filter_all();
@@ -796,7 +818,8 @@ fn mode_in(cpio: &mut Cpio) -> ! {
             .matching
             .as_mut()
             .expect("matching")
-            .path_excluded(&mut entry)
+            .path_excluded(Some(&entry))
+            != 0
         {
             continue;
         }
@@ -835,7 +858,7 @@ fn mode_in(cpio: &mut Cpio) -> ! {
         if r != Status::Ok {
             let mut l = or_null(entry.pathname()).to_vec();
             l.extend_from_slice(b": ");
-            l.extend_from_slice(es(ext.error_string()).as_bytes());
+            l.extend_from_slice(es(ext.archive.error_string().map(str::to_string)).as_bytes());
             l.push(b'\n');
             eprint_b(&l);
             cpio.return_value = 1;
@@ -855,7 +878,12 @@ fn mode_in(cpio: &mut Cpio) -> ! {
     }
     let r = ext.close();
     if r != Status::Ok {
-        lafe_errc!(1, 0, "{}", es(ext.error_string()));
+        lafe_errc!(
+            1,
+            0,
+            "{}",
+            es(ext.archive.error_string().map(str::to_string))
+        );
     }
     if cpio.quiet == 0 {
         report_blocks(a.filter_bytes(0));
@@ -880,7 +908,11 @@ fn extract_data(ar: &mut ArchiveRead, aw: &mut ArchiveWriteDisk) -> i32 {
         }
         let r = aw.write_data_block(block, offset) as i32;
         if r != 0 {
-            lafe_warnc!(aw.errno(), "{}", es(aw.error_string()));
+            lafe_warnc!(
+                aw.archive.errno(),
+                "{}",
+                es(aw.archive.error_string().map(str::to_string))
+            );
             return r;
         }
     }
@@ -920,7 +952,8 @@ fn mode_list(cpio: &mut Cpio) -> ! {
             .matching
             .as_mut()
             .expect("matching")
-            .path_excluded(&mut entry)
+            .path_excluded(Some(&entry))
+            != 0
         {
             continue;
         }
@@ -1061,7 +1094,7 @@ fn mode_pass(cpio: &mut Cpio, destdir: &[u8]) {
     let mut a = ArchiveWriteDisk::new();
     let r = a.set_options(cpio.extract_flags);
     if r != Status::Ok {
-        lafe_errc!(1, 0, "{}", es(a.error_string()));
+        lafe_errc!(1, 0, "{}", es(a.archive.error_string().map(str::to_string)));
     }
     cpio.linkresolver = Some(archive::entry::link_resolver::LinkResolver::new());
     a.set_standard_lookup();
