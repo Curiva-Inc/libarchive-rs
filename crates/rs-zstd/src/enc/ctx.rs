@@ -12,7 +12,10 @@ use super::{Res, Strategy, ZErr};
 use crate::common::buffer::{InBuffer, OutBuffer};
 use crate::common::consts::*;
 use crate::common::xxhash64::Xxh64;
-use std::rc::Rc;
+use std::sync::Arc;
+
+pub const ZSTD_USE_CDICT_PARAMS_SRCSIZE_CUTOFF: u64 = 128 << 10;
+pub const ZSTD_USE_CDICT_PARAMS_DICTSIZE_MULTIPLIER: u64 = 6;
 
 pub const MIN_SEQUENCES_BLOCK_SPLITTING: usize = 300;
 pub const ZSTD_MAX_NB_BLOCK_SPLITS: usize = 196;
@@ -161,6 +164,24 @@ fn reduce_index(ms: &mut MatchState, params: &AppliedParams, reducer_value: u32)
     }
 }
 
+/// C: ZSTD_overflowCorrectIfNeeded (index form; `ip_idx`/`iend_idx` are window indexes).
+pub(crate) fn overflow_correct_ms(ms: &mut MatchState, params: &AppliedParams, ip_idx: u32, iend_idx: u32) {
+    let c = params.c_params;
+    let cycle = cycle_log(c.chain_log, c.strategy);
+    let max_dist = 1u32 << c.window_log;
+    if ms.window.need_overflow_correction(iend_idx) {
+        let correction = ms.window.correct_overflow(cycle, max_dist, ip_idx);
+        reduce_index(ms, params, correction);
+        if ms.next_to_update < correction {
+            ms.next_to_update = 0;
+        } else {
+            ms.next_to_update -= correction;
+        }
+        ms.loaded_dict_end = 0;
+        ms.dict_match_state = None;
+    }
+}
+
 /// Simulated repcode state (C: repcodes_t).
 type Rep = [u32; 3];
 
@@ -298,43 +319,44 @@ fn compress_seq_store_single_block(
 pub struct CCtx {
     pub requested: CCtxParams,
     pub applied: AppliedParams,
-    stage: CompressionStage,
+    pub(crate) stage: CompressionStage,
     pub dict_id: u32,
     pub dict_content_size: usize,
-    block_size: usize,
-    pledged_src_size_plus_one: u64,
-    consumed_src_size: u64,
-    produced_csize: u64,
-    xxh: Xxh64,
-    is_first_block: bool,
-    initialized: bool,
-    seq_store: SeqStore,
-    ms: MatchState,
-    prev_cblock: CBlockState,
-    next_cblock: CBlockState,
+    pub(crate) block_size: usize,
+    pub(crate) pledged_src_size_plus_one: u64,
+    pub(crate) consumed_src_size: u64,
+    pub(crate) produced_csize: u64,
+    pub(crate) xxh: Xxh64,
+    pub(crate) is_first_block: bool,
+    pub(crate) initialized: bool,
+    pub(crate) seq_store: SeqStore,
+    pub(crate) ms: MatchState,
+    pub(crate) prev_cblock: CBlockState,
+    pub(crate) next_cblock: CBlockState,
     // streaming
-    buffered_policy: BufferedPolicy,
-    in_buff: Vec<u8>,
-    in_buff_size: usize,
-    in_to_compress: usize,
-    in_buff_pos: usize,
-    in_buff_target: usize,
-    out_buff: Vec<u8>,
-    out_buff_size: usize,
-    out_buff_content_size: usize,
-    out_buff_flushed_size: usize,
-    stream_stage: StreamStage,
-    frame_ended: bool,
-    expected_in_buffer_addr: usize,
-    expected_in_buffer_pos: usize,
-    expected_in_buffer_size: usize,
-    stable_in_not_consumed: usize,
-    expected_out_buffer_size: usize,
+    pub(crate) buffered_policy: BufferedPolicy,
+    pub(crate) in_buff: Vec<u8>,
+    pub(crate) in_buff_size: usize,
+    pub(crate) in_to_compress: usize,
+    pub(crate) in_buff_pos: usize,
+    pub(crate) in_buff_target: usize,
+    pub(crate) out_buff: Vec<u8>,
+    pub(crate) out_buff_size: usize,
+    pub(crate) out_buff_content_size: usize,
+    pub(crate) out_buff_flushed_size: usize,
+    pub(crate) stream_stage: StreamStage,
+    pub(crate) frame_ended: bool,
+    pub(crate) expected_in_buffer_addr: usize,
+    pub(crate) expected_in_buffer_pos: usize,
+    pub(crate) expected_in_buffer_size: usize,
+    pub(crate) stable_in_not_consumed: usize,
+    pub(crate) expected_out_buffer_size: usize,
     // dictionaries
-    local_dict: Option<(Vec<u8>, DictContentType)>,
-    local_cdict: Option<Rc<CDict>>,
-    cdict: Option<Rc<CDict>>,
-    prefix_dict: Option<(Vec<u8>, DictContentType)>,
+    pub(crate) local_dict: Option<(Vec<u8>, DictContentType)>,
+    pub(crate) local_cdict: Option<Arc<CDict>>,
+    pub(crate) cdict: Option<Arc<CDict>>,
+    pub(crate) prefix_dict: Option<(Vec<u8>, DictContentType)>,
+    pub(crate) c_params_changed: bool,
 }
 
 impl Default for CCtx {
@@ -386,52 +408,12 @@ impl CCtx {
             local_cdict: None,
             cdict: None,
             prefix_dict: None,
+            c_params_changed: false,
         }
     }
 
     // -----------------------------------------------------------------
     // reset
-
-    /// C: ZSTD_reset_matchState (CCtx flavour)
-    fn reset_match_state(&mut self, params: &AppliedParams) {
-        let c = &params.c_params;
-        let chain_size = if allocate_chain_table(c.strategy, params.use_row_match_finder, false) {
-            1usize << c.chain_log
-        } else {
-            0
-        };
-        let h_size = 1usize << c.hash_log;
-        let hash_log3 = if c.min_match == 3 { c.window_log.min(17) } else { 0 };
-        let h3_size = if hash_log3 != 0 { 1usize << hash_log3 } else { 0 };
-        let ms = &mut self.ms;
-        ms.window = Window::new();
-        ms.hash_log3 = hash_log3;
-        ms.lazy_skipping = false;
-        // ZSTD_invalidateMatchState
-        ms.window.clear();
-        ms.next_to_update = ms.window.dict_limit;
-        ms.loaded_dict_end = 0;
-        ms.opt.lit_length_sum = 0;
-        ms.dict_match_state = None;
-        ms.hash_table = vec![0u32; h_size];
-        ms.chain_table = vec![0u32; chain_size];
-        ms.hash_table3 = vec![0u32; h3_size];
-        if row_match_finder_used(c.strategy, params.use_row_match_finder) {
-            ms.tag_table = vec![0u8; h_size];
-            // ZSTD_advanceHashSalt
-            ms.hash_salt = bitmix(ms.hash_salt, 8) ^ bitmix(ms.hash_salt_entropy as u64, 4);
-            let row_log = c.search_log.clamp(4, 6);
-            ms.row_hash_log = c.hash_log - row_log;
-        }
-        if c.strategy >= Strategy::BtOpt {
-            ms.opt.lit_freq = vec![0; 1 << LIT_BITS];
-            ms.opt.lit_length_freq = vec![0; MAX_LL + 1];
-            ms.opt.match_length_freq = vec![0; MAX_ML + 1];
-            ms.opt.off_code_freq = vec![0; MAX_OFF + 1];
-        }
-        ms.c_params = Some(*c);
-        ms.dedicated_dict_search = false;
-    }
 
     /// C: ZSTD_resetCCtx_internal
     fn reset_cctx_internal(&mut self, params: &AppliedParams, pledged_src_size: u64, _loaded_dict_size: usize, zbuff: BufferedPolicy) -> Res<()> {
@@ -466,8 +448,8 @@ impl CCtx {
         self.dict_id = 0;
         self.dict_content_size = 0;
         self.prev_cblock.reset();
-        let params2 = self.applied.clone();
-        self.reset_match_state(&params2);
+        let (c2, row2) = (self.applied.c_params, self.applied.use_row_match_finder);
+        super::dict::reset_match_state(&mut self.ms, &c2, row2, super::dict::ResetTarget::CCtx);
         self.seq_store = SeqStore::new(max_nb_seq, block_size);
         self.buffered_policy = zbuff;
         self.in_buff_size = buff_in_size;
@@ -488,24 +470,10 @@ impl CCtx {
 
     /// C: ZSTD_overflowCorrectIfNeeded
     fn overflow_correct_if_needed(&mut self, ip_addr: usize, iend_addr: usize) {
-        let c = self.applied.c_params;
-        let cycle = cycle_log(c.chain_log, c.strategy);
-        let max_dist = 1u32 << c.window_log;
+        let ip_idx = self.addr_idx(ip_addr);
         let iend_idx = self.addr_idx(iend_addr);
-        if self.ms.window.need_overflow_correction(iend_idx) {
-            let ip_idx = self.addr_idx(ip_addr);
-            let correction = self.ms.window.correct_overflow(cycle, max_dist, ip_idx);
-            let params = self.applied.clone();
-            reduce_index(&mut self.ms, &params, correction);
-            if self.ms.next_to_update < correction {
-                self.ms.next_to_update = 0;
-            } else {
-                self.ms.next_to_update -= correction;
-            }
-            self.ms.loaded_dict_end = 0;
-            self.ms.dict_match_state = None;
-        }
-        let _ = cycle;
+        let params = self.applied.clone();
+        overflow_correct_ms(&mut self.ms, &params, ip_idx, iend_idx);
     }
 
     /// C: ZSTD_buildSeqStore. Returns true if the block should be compressed.
@@ -921,20 +889,131 @@ impl CCtx {
         Ok(c_size + end)
     }
 
-    /// C: ZSTD_compressBegin_internal (without dictionaries for now)
-    fn compress_begin_internal(
+    /// C: ZSTD_compressBegin_internal
+    pub(crate) fn compress_begin_internal(
         &mut self,
         dict: Option<(&[u8], DictContentType)>,
-        cdict: Option<Rc<CDict>>,
+        dtlm: Dtlm,
+        cdict: Option<Arc<CDict>>,
         params: &AppliedParams,
         pledged_src_size: u64,
         zbuff: BufferedPolicy,
     ) -> Res<()> {
         check_cparams(&params.c_params)?;
-        if dict.is_some() || cdict.is_some() {
-            return Err(ZErr::ParameterUnsupported); // TODO(dict)
+        let dict_content_size = match (&cdict, &dict) {
+            (Some(cd), _) => cd.dict_content_size,
+            (None, Some((d, _))) => d.len(),
+            _ => 0,
+        };
+        if let Some(cd) = &cdict {
+            if cd.dict_content_size > 0
+                && (pledged_src_size < ZSTD_USE_CDICT_PARAMS_SRCSIZE_CUTOFF
+                    || pledged_src_size < (cd.dict_content_size as u64).wrapping_mul(ZSTD_USE_CDICT_PARAMS_DICTSIZE_MULTIPLIER)
+                    || pledged_src_size == ZSTD_CONTENTSIZE_UNKNOWN
+                    || cd.compression_level == 0)
+                && params.attach_dict_pref != DictAttachPref::ForceLoad
+            {
+                return self.reset_cctx_using_cdict(cd.clone(), params, pledged_src_size, zbuff);
+            }
         }
-        self.reset_cctx_internal(params, pledged_src_size, 0, zbuff)
+        self.reset_cctx_internal(params, pledged_src_size, dict_content_size, zbuff)?;
+        let applied = self.applied.clone();
+        let dict_id = if let Some(cd) = &cdict {
+            super::dict::compress_insert_dictionary(
+                &mut self.prev_cblock,
+                &mut self.ms,
+                &applied,
+                &cd.dict_content,
+                cd.dict_content_type,
+                dtlm,
+                TableFillPurpose::ForCCtx,
+            )?
+        } else if let Some((d, t)) = dict {
+            super::dict::compress_insert_dictionary(&mut self.prev_cblock, &mut self.ms, &applied, d, t, dtlm, TableFillPurpose::ForCCtx)?
+        } else {
+            0
+        };
+        self.dict_id = dict_id;
+        self.dict_content_size = dict_content_size;
+        Ok(())
+    }
+
+    /// C: ZSTD_resetCCtx_usingCDict
+    fn reset_cctx_using_cdict(&mut self, cdict: Arc<CDict>, params: &AppliedParams, pledged: u64, zbuff: BufferedPolicy) -> Res<()> {
+        if should_attach_dict(&cdict, params, pledged) {
+            self.reset_cctx_by_attaching_cdict(cdict, params.clone(), pledged, zbuff)
+        } else {
+            self.reset_cctx_by_copying_cdict(cdict, params.clone(), pledged, zbuff)
+        }
+    }
+
+    /// C: ZSTD_resetCCtx_byAttachingCDict
+    fn reset_cctx_by_attaching_cdict(&mut self, cdict: Arc<CDict>, mut params: AppliedParams, pledged: u64, zbuff: BufferedPolicy) -> Res<()> {
+        let window_log = params.c_params.window_log;
+        params.c_params = adjust_cparams_internal(
+            *cdict.ms.cp(),
+            pledged,
+            cdict.dict_content_size,
+            CParamMode::AttachDict,
+            params.use_row_match_finder,
+        );
+        params.c_params.window_log = window_log;
+        params.use_row_match_finder = cdict.use_row_match_finder;
+        self.reset_cctx_internal(&params, pledged, 0, zbuff)?;
+        let cdict_end = cdict.ms.window.end_index();
+        let cdict_len = cdict_end - cdict.ms.window.dict_limit;
+        if cdict_len != 0 {
+            self.ms.dict_match_state = Some(cdict.clone());
+            if self.ms.window.dict_limit < cdict_end {
+                self.ms.window.next_src = self.ms.window.base.wrapping_add(cdict_end as usize);
+                self.ms.window.clear();
+            }
+            self.ms.loaded_dict_end = self.ms.window.dict_limit;
+        }
+        self.dict_id = cdict.dict_id;
+        self.dict_content_size = cdict.dict_content_size;
+        self.prev_cblock = cdict.c_block_state.clone();
+        Ok(())
+    }
+
+    /// C: ZSTD_resetCCtx_byCopyingCDict
+    fn reset_cctx_by_copying_cdict(&mut self, cdict: Arc<CDict>, mut params: AppliedParams, pledged: u64, zbuff: BufferedPolicy) -> Res<()> {
+        let cdict_cp = *cdict.ms.cp();
+        let window_log = params.c_params.window_log;
+        params.c_params = cdict_cp;
+        params.c_params.window_log = window_log;
+        params.use_row_match_finder = cdict.use_row_match_finder;
+        self.reset_cctx_internal(&params, pledged, 0, zbuff)?;
+        let tagged = cdict_indices_are_tagged(&cdict_cp);
+        let copy = |dst: &mut [u32], src: &[u32]| {
+            for (d, s) in dst.iter_mut().zip(src.iter()) {
+                *d = if tagged { *s >> SHORT_CACHE_TAG_BITS } else { *s };
+            }
+        };
+        let h_size = 1usize << cdict_cp.hash_log;
+        copy(&mut self.ms.hash_table[..h_size], &cdict.ms.hash_table[..h_size]);
+        if allocate_chain_table(self.applied.c_params.strategy, self.applied.use_row_match_finder, false) {
+            let chain_size = if allocate_chain_table(cdict_cp.strategy, cdict.use_row_match_finder, false) {
+                1usize << cdict_cp.chain_log
+            } else {
+                0
+            };
+            copy(&mut self.ms.chain_table[..chain_size], &cdict.ms.chain_table[..chain_size]);
+        }
+        if row_match_finder_used(cdict_cp.strategy, cdict.use_row_match_finder) {
+            self.ms.tag_table[..h_size].copy_from_slice(&cdict.ms.tag_table[..h_size]);
+            self.ms.hash_salt = cdict.ms.hash_salt;
+        }
+        for v in self.ms.hash_table3.iter_mut() {
+            *v = 0;
+        }
+        self.ms.window = cdict.ms.window.clone();
+        self.ms.next_to_update = cdict.ms.next_to_update;
+        self.ms.loaded_dict_end = cdict.ms.loaded_dict_end;
+        self.dict_id = cdict.dict_id;
+        self.dict_content_size = cdict.dict_content_size;
+        self.prev_cblock = cdict.c_block_state.clone();
+        Ok(())
     }
 
     // -----------------------------------------------------------------
@@ -946,7 +1025,61 @@ impl CCtx {
         let base = CCtxParams::new(0);
         let lvl = if level == 0 { ZSTD_CLEVEL_DEFAULT } else { level };
         let params = resolve_params(&base, cparams, lvl);
-        self.compress_begin_internal(None, None, &params, ZSTD_CONTENTSIZE_UNKNOWN, BufferedPolicy::NotBuffered)
+        self.compress_begin_internal(None, Dtlm::Fast, None, &params, ZSTD_CONTENTSIZE_UNKNOWN, BufferedPolicy::NotBuffered)
+    }
+
+    /// C: ZSTD_compressBegin_usingDict
+    pub fn compress_begin_using_dict(&mut self, dict: &[u8], level: i32) -> Res<()> {
+        let cparams = get_cparams_internal(level, ZSTD_CONTENTSIZE_UNKNOWN, dict.len(), CParamMode::NoAttachDict);
+        let base = CCtxParams::new(0);
+        let lvl = if level == 0 { ZSTD_CLEVEL_DEFAULT } else { level };
+        let params = resolve_params(&base, cparams, lvl);
+        self.compress_begin_internal(Some((dict, DictContentType::Auto)), Dtlm::Fast, None, &params, ZSTD_CONTENTSIZE_UNKNOWN, BufferedPolicy::NotBuffered)
+    }
+
+    /// C: ZSTD_compress_usingDict
+    pub fn compress_using_dict(&mut self, dst: &mut [u8], src: &[u8], dict: &[u8], level: i32) -> Res<usize> {
+        let cparams = get_cparams_internal(level, src.len() as u64, dict.len(), CParamMode::NoAttachDict);
+        let base = CCtxParams::new(0);
+        let lvl = if level == 0 { ZSTD_CLEVEL_DEFAULT } else { level };
+        let params = resolve_params(&base, cparams, lvl);
+        self.compress_begin_internal(Some((dict, DictContentType::Auto)), Dtlm::Fast, None, &params, src.len() as u64, BufferedPolicy::NotBuffered)?;
+        self.compress_end(dst, src)
+    }
+
+    /// C: ZSTD_compressBegin_usingCDict (default fParams: no content size, no checksum).
+    pub fn compress_begin_using_cdict(&mut self, cdict: &Arc<CDict>) -> Res<()> {
+        let f = FParams { content_size_flag: false, checksum_flag: false, no_dict_id_flag: false };
+        self.compress_begin_using_cdict_internal(cdict, f, ZSTD_CONTENTSIZE_UNKNOWN)
+    }
+
+    /// C: ZSTD_compress_usingCDict
+    pub fn compress_using_cdict(&mut self, dst: &mut [u8], src: &[u8], cdict: &Arc<CDict>) -> Res<usize> {
+        let f = FParams { content_size_flag: true, checksum_flag: false, no_dict_id_flag: false };
+        self.compress_begin_using_cdict_internal(cdict, f, src.len() as u64)?;
+        self.compress_end(dst, src)
+    }
+
+    /// C: ZSTD_compressBegin_usingCDict_internal
+    pub fn compress_begin_using_cdict_internal(&mut self, cdict: &Arc<CDict>, f: FParams, pledged: u64) -> Res<()> {
+        let mut c = if pledged < ZSTD_USE_CDICT_PARAMS_SRCSIZE_CUTOFF
+            || pledged < (cdict.dict_content_size as u64).wrapping_mul(ZSTD_USE_CDICT_PARAMS_DICTSIZE_MULTIPLIER)
+            || pledged == ZSTD_CONTENTSIZE_UNKNOWN
+            || cdict.compression_level == 0
+        {
+            *cdict.ms.cp()
+        } else {
+            get_cparams(cdict.compression_level, pledged, cdict.dict_content_size)
+        };
+        if pledged != ZSTD_CONTENTSIZE_UNKNOWN {
+            let limited_src_size = pledged.min(1 << 19) as u32;
+            let limited_src_log = if limited_src_size > 1 { highbit32(limited_src_size - 1) + 1 } else { 1 };
+            c.window_log = c.window_log.max(limited_src_log);
+        }
+        let mut base = CCtxParams::new(cdict.compression_level);
+        base.f_params = f;
+        let params = resolve_params(&base, c, cdict.compression_level);
+        self.compress_begin_internal(None, Dtlm::Fast, Some(cdict.clone()), &params, pledged, BufferedPolicy::NotBuffered)
     }
 
     /// C: ZSTD_compressCCtx / ZSTD_compress
@@ -955,7 +1088,7 @@ impl CCtx {
         let base = CCtxParams::new(0);
         let lvl = if level == 0 { ZSTD_CLEVEL_DEFAULT } else { level };
         let params = resolve_params(&base, cparams, lvl);
-        self.compress_begin_internal(None, None, &params, src.len() as u64, BufferedPolicy::NotBuffered)?;
+        self.compress_begin_internal(None, Dtlm::Fast, None, &params, src.len() as u64, BufferedPolicy::NotBuffered)?;
         self.compress_end(dst, src)
     }
 }
@@ -1004,3 +1137,20 @@ pub fn compress(dst: &mut [u8], src: &[u8], level: i32) -> Res<usize> {
 
 #[allow(unused)]
 fn _unused(_: SeqDef) {}
+
+/// C: attachDictSizeCutoffs / ZSTD_shouldAttachDict
+pub(crate) fn should_attach_dict_pub(cdict: &CDict, params: &AppliedParams, pledged: u64) -> bool {
+    should_attach_dict(cdict, params, pledged)
+}
+
+fn should_attach_dict(cdict: &CDict, params: &AppliedParams, pledged: u64) -> bool {
+    let cutoff: u64 = match cdict.ms.cp().strategy {
+        Strategy::Fast => 8 << 10,
+        Strategy::DFast => 16 << 10,
+        Strategy::Greedy | Strategy::Lazy | Strategy::Lazy2 | Strategy::BtLazy2 | Strategy::BtOpt => 32 << 10,
+        Strategy::BtUltra | Strategy::BtUltra2 => 8 << 10,
+    };
+    (pledged <= cutoff || pledged == ZSTD_CONTENTSIZE_UNKNOWN || params.attach_dict_pref == DictAttachPref::ForceAttach)
+        && params.attach_dict_pref != DictAttachPref::ForceCopy
+        && !params.force_window
+}

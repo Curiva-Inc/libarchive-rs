@@ -9,7 +9,7 @@
 use super::params::*;
 use super::util::*;
 use super::Strategy;
-use std::rc::Rc;
+use std::sync::Arc;
 
 pub const WINDOW_START_INDEX: u32 = 2;
 pub const HASH_READ_SIZE: usize = 8;
@@ -272,7 +272,7 @@ pub struct MatchState {
     pub force_non_contiguous: bool,
     pub dedicated_dict_search: bool,
     pub opt: OptState,
-    pub dict_match_state: Option<Rc<super::cdict::CDict>>,
+    pub dict_match_state: Option<Arc<super::cdict::CDict>>,
     pub c_params: Option<CParams>,
     pub ldm_seq_store: Option<RawSeqStore>,
     pub prefetch_cdict_tables: bool,
