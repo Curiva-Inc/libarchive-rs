@@ -141,6 +141,23 @@ impl Window {
         contiguous
     }
 
+    /// Releases history bytes that can no longer be referenced (below `dict_limit` in the prefix
+    /// buffer, and the whole ext-dict buffer once no ext dict is active). Amortised O(1) per byte.
+    pub fn trim(&mut self) {
+        if !self.has_ext_dict() && !self.ext.is_empty() {
+            self.ext = Vec::new();
+            self.ext_start = self.dict_limit as i64;
+        }
+        let dropable = self.dict_limit as i64 - self.prefix_start;
+        if dropable > 0 {
+            let drop = dropable as usize;
+            if drop <= self.prefix.len() && drop >= (1usize << 23).max(self.prefix.len() - drop) {
+                self.prefix.drain(..drop);
+                self.prefix_start = self.dict_limit as i64;
+            }
+        }
+    }
+
     /// C: ZSTD_window_correctOverflow. `src_idx` = index of `src` (curr).
     pub fn correct_overflow(&mut self, cycle_log: u32, max_dist: u32, src_idx: u32) -> u32 {
         let cycle_size = 1u32 << cycle_log;

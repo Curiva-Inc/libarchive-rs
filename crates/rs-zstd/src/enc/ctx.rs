@@ -739,6 +739,7 @@ impl CCtx {
             remaining -= block_size;
             op += c_size;
             self.is_first_block = false;
+            self.ms.window.trim();
         }
         if last_frame_chunk && op > 0 {
             self.stage = CompressionStage::Ending;
