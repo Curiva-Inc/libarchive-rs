@@ -103,8 +103,7 @@ fn add_pattern(list: &mut Vec<Vec<u8>>, pattern: &[u8]) {
 
 fn match_pattern(o: &Opts, list: &[Vec<u8>], st: &[u8]) -> bool {
     // C: libarchive/unzip/bsdunzip.c:312
-    list.iter()
-        .any(|p| fnmatch::fnmatch(p, st, o.cap_c_opt))
+    list.iter().any(|p| fnmatch::fnmatch(p, st, o.cap_c_opt))
 }
 
 fn accept_pathname(o: &Opts, pathname: &[u8]) -> bool {
@@ -186,7 +185,7 @@ fn extract_dir(a: &mut ArchiveRead, e: &Entry, path: &[u8]) {
     ac(a, r);
 }
 
-const SPINNER: [u8; 4] = [b'|', b'/', b'-', b'\\'];
+const SPINNER: &[u8; 4] = b"|/-\\";
 
 fn read_stdin_fgets(n: usize) -> Option<Vec<u8>> {
     // fgets(buf, n, stdin): at most n-1 bytes, stopping after a newline.
@@ -337,7 +336,7 @@ fn extract2fd(o: &Opts, a: &mut ArchiveRead, pathname: &[u8], mut fd: Fd<'_>) ->
 
     let mut n: usize = 0;
     loop {
-        if !is_stdout && o.tty && n % 4 == 0 {
+        if !is_stdout && o.tty && n.is_multiple_of(4) {
             info(&[b' ', SPINNER[(n / 4) % SPINNER.len()], 8, 8], false);
         }
 
@@ -468,7 +467,10 @@ fn extract_file(o: &mut Opts, a: &mut ArchiveRead, e: &Entry, path: &mut Vec<u8>
         if let Err(er) = std::os::unix::fs::symlink(os(linkname), os(path)) {
             error(&cat(&[b"symlink('", path, b"')"]), errno_of(&er));
         }
-        info(&cat(&[b" extracting: ", path, b" -> ", linkname, b"\n"]), true);
+        info(
+            &cat(&[b" extracting: ", path, b" -> ", linkname, b"\n"]),
+            true,
+        );
         if let Err(er) = sys::lchmod(path, mode) {
             warning(&cat(&[b"Cannot set mode for '", path, b"'"]), er);
         }
@@ -671,11 +673,7 @@ fn test(a: &mut ArchiveRead, e: &Entry) -> u64 {
     }
     if len < 0 {
         info(
-            &cat(&[
-                b" ",
-                a.error_string().unwrap_or("(null)").as_bytes(),
-                b"\n",
-            ]),
+            &cat(&[b" ", a.error_string().unwrap_or("(null)").as_bytes(), b"\n"]),
             true,
         );
         error_count += 1;
@@ -792,8 +790,10 @@ fn unzip(o: &mut Opts, fname: Option<&[u8]>) {
                 b"-------\n",
             ]));
             printf(&cat(&[
-                format!("{total_size:>8}          {total_size:>7}   0%                            ")
-                    .as_bytes(),
+                format!(
+                    "{total_size:>8}          {total_size:>7}   0%                            "
+                )
+                .as_bytes(),
                 y,
                 format!("{file_count} file").as_bytes(),
                 plural,
@@ -903,13 +903,13 @@ fn getopts(o: &mut Opts, argv: &[Vec<u8>]) -> usize {
 
 fn main() {
     // C: libarchive/unzip/bsdunzip.c:1263
-    let argv: Vec<Vec<u8>> = std::env::args_os()
-        .map(|a| a.as_bytes().to_vec())
-        .collect();
+    let argv: Vec<Vec<u8>> = std::env::args_os().map(|a| a.as_bytes().to_vec()).collect();
     let argc = argv.len();
     // SIGCHLD is left at its default disposition by Rust's runtime.
 
-    let arg0 = argv.first().map(|a| String::from_utf8_lossy(a).into_owned());
+    let arg0 = argv
+        .first()
+        .map(|a| String::from_utf8_lossy(a).into_owned());
     setprogname(arg0.as_deref(), "bsdunzip");
     let _ = getprogname;
 

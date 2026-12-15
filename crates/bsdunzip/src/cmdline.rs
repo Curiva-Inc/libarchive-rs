@@ -18,13 +18,11 @@ struct BsdunzipOption {
 }
 
 // C: libarchive/unzip/cmdline.c:41
-const BSDUNZIP_LONGOPTS: &[BsdunzipOption] = &[
-    BsdunzipOption {
-        name: b"version",
-        required: false,
-        equivalent: OPTION_VERSION,
-    },
-];
+const BSDUNZIP_LONGOPTS: &[BsdunzipOption] = &[BsdunzipOption {
+    name: b"version",
+    required: false,
+    equivalent: OPTION_VERSION,
+}];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum State {
@@ -61,6 +59,7 @@ impl Bsdunzip {
     }
 
     /// The remaining (non-option) arguments (`*bsdunzip->argv` onwards).
+    #[cfg(test)]
     pub fn rest(&self) -> &[Vec<u8>] {
         &self.argv[self.pos.min(self.argv.len())..]
     }
@@ -100,13 +99,13 @@ impl Bsdunzip {
                 // "--" marks end of options; consume it and return.
                 if w.as_slice() == b"--" {
                     self.pos += 1;
- self.optind += 1;
+                    self.optind += 1;
                     return -1;
                 }
                 // Get next word for parsing.
                 let mut word = w.clone();
                 self.pos += 1;
- self.optind += 1;
+                self.optind += 1;
                 // word[1] may be the NUL terminator in C.
                 if word.get(1) == Some(&b'-') {
                     self.state = State::Long;
@@ -147,7 +146,7 @@ impl Bsdunzip {
                             Some(w) => {
                                 self.word = w.clone();
                                 self.pos += 1;
- self.optind += 1;
+                                self.optind += 1;
                             }
                         }
                     }
@@ -231,7 +230,7 @@ impl Bsdunzip {
                             Some(w) => {
                                 self.argument = Some(w.clone());
                                 self.pos += 1;
- self.optind += 1;
+                                self.optind += 1;
                             }
                         }
                     }
@@ -253,3 +252,101 @@ impl Bsdunzip {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// (option codes, arguments, optind, remaining words)
+    fn parse(args: &[&str]) -> (Vec<i32>, Vec<Option<String>>, usize, Vec<String>) {
+        let mut argv: Vec<Vec<u8>> = vec![b"bsdunzip".to_vec()];
+        argv.extend(args.iter().map(|a| a.as_bytes().to_vec()));
+        let mut b = Bsdunzip::new(argv);
+        let (mut codes, mut args_) = (Vec::new(), Vec::new());
+        loop {
+            let c = b.getopt();
+            if c == -1 {
+                break;
+            }
+            codes.push(c);
+            args_.push(
+                b.argument
+                    .as_ref()
+                    .map(|a| String::from_utf8_lossy(a).into_owned()),
+            );
+        }
+        let rest = b
+            .rest()
+            .iter()
+            .map(|a| String::from_utf8_lossy(a).into_owned())
+            .collect();
+        (codes, args_, b.optind, rest)
+    }
+
+    const Q: i32 = b'?' as i32;
+
+    #[test]
+    #[allow(clippy::type_complexity)]
+    fn table() {
+        let c = |s: &str| s.as_bytes()[0] as i32;
+        let cases: Vec<(&[&str], Vec<i32>, Vec<Option<&str>>, usize, Vec<&str>)> = vec![
+            (&[], vec![], vec![], 1, vec![]),
+            (&["a.zip"], vec![], vec![], 1, vec!["a.zip"]),
+            (&["-l", "a.zip"], vec![c("l")], vec![None], 2, vec!["a.zip"]),
+            (
+                &["-lv", "a.zip"],
+                vec![c("l"), c("v")],
+                vec![None, None],
+                2,
+                vec!["a.zip"],
+            ),
+            (
+                &["-d", "out", "a.zip"],
+                vec![c("d")],
+                vec![Some("out")],
+                3,
+                vec!["a.zip"],
+            ),
+            (
+                &["-dout", "a.zip"],
+                vec![c("d")],
+                vec![Some("out")],
+                2,
+                vec!["a.zip"],
+            ),
+            (
+                &["-Z1", "a.zip"],
+                vec![c("Z")],
+                vec![Some("1")],
+                2,
+                vec!["a.zip"],
+            ),
+            (&["-Z", "1"], vec![c("Z")], vec![Some("1")], 3, vec![]),
+            (
+                &["-lx", "p", "a.zip"],
+                vec![c("l"), c("x")],
+                vec![None, Some("p")],
+                3,
+                vec!["a.zip"],
+            ),
+            (&["--version"], vec![OPTION_VERSION], vec![None], 2, vec![]),
+            (&["--v"], vec![OPTION_VERSION], vec![None], 2, vec![]),
+            (&["--", "-l"], vec![], vec![], 2, vec!["-l"]),
+            (&["a.zip", "-l"], vec![], vec![], 1, vec!["a.zip", "-l"]),
+            (&["-d"], vec![Q], vec![None], 2, vec![]),
+            (&["-z"], vec![Q], vec![None], 2, vec![]),
+            (&["--bogus"], vec![Q], vec![None], 2, vec![]),
+            (&["--version=1"], vec![Q], vec![Some("1")], 2, vec![]),
+            (&["-"], vec![], vec![], 2, vec![]),
+            (&["-", "a.zip"], vec![], vec![], 2, vec!["a.zip"]),
+        ];
+        for (args, codes, optargs, optind, rest) in cases {
+            let (gc, ga, go, gr) = parse(args);
+            assert_eq!(gc, codes, "codes for {args:?}");
+            let want: Vec<Option<String>> =
+                optargs.iter().map(|o| o.map(|s| s.to_string())).collect();
+            assert_eq!(ga, want, "arguments for {args:?}");
+            assert_eq!(go, optind, "optind for {args:?}");
+            assert_eq!(gr, rest, "rest for {args:?}");
+        }
+    }
+}

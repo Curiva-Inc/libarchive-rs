@@ -42,6 +42,8 @@ fn at(s: &[u8], i: usize) -> u8 {
     s.get(i).copied().unwrap_or(0)
 }
 
+// The exclusive upper bound b'z' reproduces a glibc quirk (class names cannot contain 'z').
+#[allow(clippy::almost_complete_range)]
 /// `internal_fnmatch` (fnmatch_loop.c) for the flag set above.
 fn matches(p: &[u8], mut pi: usize, n: &[u8], mut ni: usize, cf: bool) -> bool {
     loop {
@@ -93,10 +95,8 @@ fn matches(p: &[u8], mut pi: usize, n: &[u8], mut ni: usize, cf: bool) -> bool {
                 pi -= 1;
                 let mut k = ni;
                 while k < n.len() {
-                    if c == b'[' || fold(n[k], cf) == c1 {
-                        if matches(p, pi, n, k, cf) {
-                            return true;
-                        }
+                    if (c == b'[' || fold(n[k], cf) == c1) && matches(p, pi, n, k, cf) {
+                        return true;
                     }
                     k += 1;
                 }
@@ -140,7 +140,7 @@ fn matches(p: &[u8], mut pi: usize, n: &[u8], mut ni: usize, cf: bool) -> bool {
                                 pi += 2;
                                 break;
                             }
-                            if cc < b'a' || cc >= b'z' {
+                            if !(b'a'..b'z').contains(&cc) {
                                 pi = startp;
                                 c = b'[';
                                 fallback = true;
@@ -214,7 +214,8 @@ fn matches(p: &[u8], mut pi: usize, n: &[u8], mut ni: usize, cf: bool) -> bool {
                         go_normal = true;
                     }
                     if go_normal {
-                        let is_range = at(p, pi) == b'-' && at(p, pi + 1) != 0 && at(p, pi + 1) != b']';
+                        let is_range =
+                            at(p, pi) == b'-' && at(p, pi + 1) != 0 && at(p, pi + 1) != b']';
                         if !skip_eq && !is_range && c == fn_ {
                             matched = true;
                             break;
@@ -281,12 +282,12 @@ fn matches(p: &[u8], mut pi: usize, n: &[u8], mut ni: usize, cf: bool) -> bool {
                                 if cc == b':' && at(p, pi + 1) == b']' {
                                     break;
                                 }
-                                if cc < b'a' || cc >= b'z' {
+                                if !(b'a'..b'z').contains(&cc) {
                                     pi = startp;
                                     break;
                                 }
                             }
-                            if !(cc < b'a' || cc >= b'z') {
+                            if (b'a'..b'z').contains(&cc) {
                                 pi += 2;
                             }
                         } else if c == b'[' && at(p, pi) == b'=' {
@@ -368,14 +369,66 @@ mod tests {
     fn table_against_libc() {
         setup();
         let pats: &[&[u8]] = &[
-            b"*", b"*.txt", b"a*", b"a?c", b"[abc]", b"[!abc]", b"[^abc]", b"[a-c]x", b"[]]", b"[!]]",
-            b"\\*", b"\\", b"[", b"[a", b"[[:alpha:]]", b"[[:digit:]]*", b"[[:foo:]]", b"[[:]", b"[[.a.]]",
-            b"[[=a=]]", b"a/*", b"*/b", b"**", b"*?*", b"[a-]", b"[-a]", b"[a-\\]]", b"x[[:upper:]]",
-            b"", b"?", b"dir/*", b"*/", b".*", b"[[:space:]]", b"[\\a]", b"[a\\", b"[!a-c]*",
+            b"*",
+            b"*.txt",
+            b"a*",
+            b"a?c",
+            b"[abc]",
+            b"[!abc]",
+            b"[^abc]",
+            b"[a-c]x",
+            b"[]]",
+            b"[!]]",
+            b"\\*",
+            b"\\",
+            b"[",
+            b"[a",
+            b"[[:alpha:]]",
+            b"[[:digit:]]*",
+            b"[[:foo:]]",
+            b"[[:]",
+            b"[[.a.]]",
+            b"[[=a=]]",
+            b"a/*",
+            b"*/b",
+            b"**",
+            b"*?*",
+            b"[a-]",
+            b"[-a]",
+            b"[a-\\]]",
+            b"x[[:upper:]]",
+            b"",
+            b"?",
+            b"dir/*",
+            b"*/",
+            b".*",
+            b"[[:space:]]",
+            b"[\\a]",
+            b"[a\\",
+            b"[!a-c]*",
         ];
         let strs: &[&[u8]] = &[
-            b"", b"a", b"b", b"abc", b"a/b", b"dir/file.txt", b"x.txt", b".hidden", b"A", b"xA", b"x1",
-            b"]", b"[", b"^", b"!", b"*", b"-", b"a/", b" ", b"\\", b"axc",
+            b"",
+            b"a",
+            b"b",
+            b"abc",
+            b"a/b",
+            b"dir/file.txt",
+            b"x.txt",
+            b".hidden",
+            b"A",
+            b"xA",
+            b"x1",
+            b"]",
+            b"[",
+            b"^",
+            b"!",
+            b"*",
+            b"-",
+            b"a/",
+            b" ",
+            b"\\",
+            b"axc",
         ];
         for p in pats {
             for s in strs {
@@ -397,10 +450,13 @@ mod tests {
     fn fuzz_against_libc() {
         setup();
         let pa: &[&[u8]] = &[
-            b"a", b"b", b"A", b"B", b"/", b".", b"*", b"?", b"[", b"]", b"!", b"^", b"\\", b"-", b":",
-            b"=", b"[:", b":]", b"[=", b"=]", b"[.", b".]", b"alpha", b"upper", b"digit", b"x", b"1",
+            b"a", b"b", b"A", b"B", b"/", b".", b"*", b"?", b"[", b"]", b"!", b"^", b"\\", b"-",
+            b":", b"=", b"[:", b":]", b"[=", b"=]", b"[.", b".]", b"alpha", b"upper", b"digit",
+            b"x", b"1",
         ];
-        let sa: &[&[u8]] = &[b"a", b"b", b"A", b"B", b"/", b".", b"x", b"1", b"]", b"-", b"!", b"^"];
+        let sa: &[&[u8]] = &[
+            b"a", b"b", b"A", b"B", b"/", b".", b"x", b"1", b"]", b"-", b"!", b"^",
+        ];
         let mut seed = 0x9e3779b97f4a7c15u64;
         let mut rnd = |n: usize| {
             seed ^= seed << 13;
