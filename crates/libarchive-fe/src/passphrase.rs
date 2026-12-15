@@ -16,7 +16,11 @@ pub fn readpassphrase(prompt: &str, bufsiz: usize) -> Option<Vec<u8>> {
         crate::lafe_errc!(1, libc::EINVAL, "Couldn't read passphrase");
     }
     // Read and write /dev/tty if available, else stdin/stderr.
-    let tty = OpenOptions::new().read(true).write(true).open("/dev/tty").ok();
+    let tty = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/tty")
+        .ok();
     let mut saved: Option<libc::termios> = None;
     if let Some(t) = &tty {
         // SAFETY: `termios` is plain data; tcgetattr fills it for a valid tty fd.
