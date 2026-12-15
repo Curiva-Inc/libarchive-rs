@@ -54,7 +54,12 @@ fn opts_variants() -> Vec<ReadOptions> {
         ..Default::default()
     };
     let mut v = vec![base.clone()];
-    for o in ["iso9660:joliet=off", "iso9660:rockridge=off", "iso9660:!rockridge", "iso9660:joliet"] {
+    for o in [
+        "iso9660:joliet=off",
+        "iso9660:rockridge=off",
+        "iso9660:!rockridge",
+        "iso9660:joliet",
+    ] {
         let mut b = base.clone();
         b.options = vec![o.to_string()];
         v.push(b);
@@ -92,8 +97,18 @@ fn reference_images_match_c() {
             fails.push(format!("{name} all-formats: {d}"));
         }
     }
-    println!("reference images: {} images, {} comparisons", imgs.len(), total);
-    assert!(fails.is_empty(), "{} of {} differ; first:\n{}", fails.len(), total, fails[0]);
+    println!(
+        "reference images: {} images, {} comparisons",
+        imgs.len(),
+        total
+    );
+    assert!(
+        fails.is_empty(),
+        "{} of {} differ; first:\n{}",
+        fails.len(),
+        total,
+        fails[0]
+    );
 }
 
 #[test]
@@ -102,12 +117,21 @@ fn reference_images_sanity() {
     for (name, bytes) in ref_isos() {
         let c = archive_oracle::read_archive(
             &bytes,
-            &ReadOptions { formats: vec!["iso9660".into()], ..Default::default() },
+            &ReadOptions {
+                formats: vec!["iso9660".into()],
+                ..Default::default()
+            },
         );
-        assert!(!c.entries.is_empty() || name.contains("fuzz"), "{name}: no entries");
+        assert!(
+            !c.entries.is_empty() || name.contains("fuzz"),
+            "{name}: no entries"
+        );
         let r = rs_read_archive(
             &bytes,
-            &ReadOptions { formats: vec!["iso9660".into()], ..Default::default() },
+            &ReadOptions {
+                formats: vec!["iso9660".into()],
+                ..Default::default()
+            },
         );
         assert_eq!(c.entries.len(), r.entries.len(), "{name}");
     }
@@ -119,17 +143,24 @@ fn mutate_iso(data: &[u8], rng: &mut Rng) -> Vec<u8> {
     if d.len() < 2048 * 20 {
         return mutate(data, rng);
     }
-    let nsec = d.len() / 2048;
     let n = 1 + rng.below(3);
     for _ in 0..n {
+        let nsec = d.len() / 2048;
+        if nsec < 20 {
+            break;
+        }
         // pick a sector: 70% a descriptor or an early non-empty sector, else anywhere
         let sec = if rng.below(10) < 7 {
             let mut s;
             let mut tries = 0;
             loop {
-                s = 16 + rng.below(nsec.saturating_sub(16).min(80).max(1));
+                s = 16 + rng.below(nsec.saturating_sub(16).clamp(1, 80));
                 tries += 1;
-                if tries > 8 || d[s * 2048..(s * 2048 + 2048).min(d.len())].iter().any(|&b| b != 0) {
+                if tries > 8
+                    || d[s * 2048..(s * 2048 + 2048).min(d.len())]
+                        .iter()
+                        .any(|&b| b != 0)
+                {
                     break;
                 }
             }
@@ -138,7 +169,11 @@ fn mutate_iso(data: &[u8], rng: &mut Rng) -> Vec<u8> {
             rng.below(nsec)
         };
         let base = sec * 2048;
-        let off = if rng.below(2) == 0 { rng.below(256) } else { rng.below(2048) };
+        let off = if rng.below(2) == 0 {
+            rng.below(256)
+        } else {
+            rng.below(2048)
+        };
         let i = (base + off).min(d.len() - 1);
         match rng.below(6) {
             0 | 1 => d[i] ^= 1 << rng.below(8),
@@ -168,8 +203,12 @@ fn mutated_reference_images_match_c() {
     let mut rng = Rng(0x1509_6609_dead_beef);
     let mut fails = Vec::new();
     let mut total = 0usize;
+    let mut stats: std::collections::BTreeMap<String, usize> = Default::default();
     let per = 2400 / imgs.len() + 1;
-    let o = ReadOptions { formats: vec!["iso9660".into()], ..Default::default() };
+    let o = ReadOptions {
+        formats: vec!["iso9660".into()],
+        ..Default::default()
+    };
     let mut o_nodata = o.clone();
     o_nodata.data_mode = DataMode::Blocks;
     for (name, bytes) in &imgs {
@@ -187,6 +226,43 @@ fn mutated_reference_images_match_c() {
             } else {
                 o_nodata.clone()
             };
+            {
+                let c = archive_oracle::read_archive(&m, &opt);
+                let mut keys: Vec<String> = vec![format!(
+                    "end={} {}",
+                    c.end.code,
+                    c.end
+                        .message
+                        .as_ref()
+                        .map(|b| b.lossy())
+                        .unwrap_or_default()
+                )];
+                for e in &c.entries {
+                    if e.header.code != 0 {
+                        keys.push(format!(
+                            "hdr={} {}",
+                            e.header.code,
+                            e.header
+                                .message
+                                .as_ref()
+                                .map(|b| b.lossy())
+                                .unwrap_or_default()
+                        ));
+                    }
+                    if let Some(de) = &e.data_error {
+                        keys.push(format!(
+                            "data={} {}",
+                            de.code,
+                            de.message.as_ref().map(|b| b.lossy()).unwrap_or_default()
+                        ));
+                    }
+                }
+                for k2 in keys {
+                    // strip numbers so that e.g. offsets do not split the buckets
+                    let k2: String = k2.chars().filter(|c| !c.is_ascii_digit()).collect();
+                    *stats.entry(k2).or_insert(0usize) += 1;
+                }
+            }
             if let Some(d) = diff_read(&m, &opt) {
                 fails.push(format!("{name} mutation {k}: {d}"));
                 if fails.len() > 5 {
@@ -196,20 +272,42 @@ fn mutated_reference_images_match_c() {
         }
     }
     println!("mutation comparisons: {total}");
+    println!(
+        "distinct C outcomes among mutations (end/header messages): {}",
+        stats.len()
+    );
+    for (k, v) in &stats {
+        println!("  {v:5}  {k}");
+    }
     assert!(total >= 2000);
-    assert!(fails.is_empty(), "{} differ; first:\n{}", fails.len(), fails[0]);
+    assert!(
+        fails.is_empty(),
+        "{} differ; first:\n{}",
+        fails.len(),
+        fails[0]
+    );
 }
 
 fn tree_entries(seed: u64) -> Vec<EntrySpec> {
     let mut rng = Rng(seed);
     let mut v: Vec<EntrySpec> = Vec::new();
-    let mtime = Some(Timespec { sec: 1_600_000_000, nsec: 0 });
+    let mtime = Some(Timespec {
+        sec: 1_600_000_000,
+        nsec: 0,
+    });
     let mut dirs = vec![String::new()];
-    let names = ["alpha", "beta", "gamma", "delta", "Epsilon", "zeta.txt", "eta-1", "theta_2", "iota", "kappa"];
+    let names = [
+        "alpha", "beta", "gamma", "delta", "Epsilon", "zeta.txt", "eta-1", "theta_2", "iota",
+        "kappa",
+    ];
     for i in 0..30 {
         let parent = dirs[rng.below(dirs.len())].clone();
         let nm = format!("{}{}", names[rng.below(names.len())], i);
-        let path = if parent.is_empty() { nm.clone() } else { format!("{parent}/{nm}") };
+        let path = if parent.is_empty() {
+            nm.clone()
+        } else {
+            format!("{parent}/{nm}")
+        };
         let depth = path.matches('/').count();
         match rng.below(6) {
             0 if depth < 5 => {
@@ -219,7 +317,8 @@ fn tree_entries(seed: u64) -> Vec<EntrySpec> {
                 dirs.push(path);
             }
             1 => {
-                let mut e = EntrySpec::symlink(&path, &format!("../{}", names[rng.below(names.len())]));
+                let mut e =
+                    EntrySpec::symlink(&path, &format!("../{}", names[rng.below(names.len())]));
                 e.mtime = mtime;
                 v.push(e);
             }
@@ -270,7 +369,11 @@ fn gen_sets() -> Vec<(String, Vec<EntrySpec>, Vec<&'static str>)> {
     e.push(EntrySpec::hardlink("hl_b", "hl_a"));
     e.push(EntrySpec::hardlink("hl_c", "hl_a"));
     out.push(("hardlinks".into(), e.clone(), vec!["iso9660:rockridge"]));
-    out.push(("hardlinks-joliet".into(), e, vec!["iso9660:rockridge", "iso9660:joliet"]));
+    out.push((
+        "hardlinks-joliet".into(),
+        e,
+        vec!["iso9660:rockridge", "iso9660:joliet"],
+    ));
     // Unicode names (joliet) and long names.
     let mut e = vec![
         EntrySpec::file("caf\u{e9}.txt", b"unicode"),
@@ -280,9 +383,20 @@ fn gen_sets() -> Vec<(String, Vec<EntrySpec>, Vec<&'static str>)> {
         EntrySpec::file("d\u{e9}pt/f", b"in dir"),
     ];
     for x in &mut e {
-        x.mtime = Some(Timespec { sec: 1_500_000_000, nsec: 0 });
+        x.mtime = Some(Timespec {
+            sec: 1_500_000_000,
+            nsec: 0,
+        });
     }
-    out.push(("unicode".into(), e, vec!["iso9660:joliet", "iso9660:rockridge", "iso9660:allow-lowercase"]));
+    out.push((
+        "unicode".into(),
+        e,
+        vec![
+            "iso9660:joliet",
+            "iso9660:rockridge",
+            "iso9660:allow-lowercase",
+        ],
+    ));
     out
 }
 
@@ -313,12 +427,24 @@ fn c_written_images_match_c_reader() {
             }
         }
     }
-    println!("c-written images: {} images, {} comparisons", images.len(), total);
-    assert!(fails.is_empty(), "{} differ; first:\n{}", fails.len(), fails[0]);
+    println!(
+        "c-written images: {} images, {} comparisons",
+        images.len(),
+        total
+    );
+    assert!(
+        fails.is_empty(),
+        "{} differ; first:\n{}",
+        fails.len(),
+        fails[0]
+    );
 
     // Mutations of the generated images.
     let mut rng = Rng(0xfeed_f00d_1234);
-    let o = ReadOptions { formats: vec!["iso9660".into()], ..Default::default() };
+    let o = ReadOptions {
+        formats: vec!["iso9660".into()],
+        ..Default::default()
+    };
     let mut mtotal = 0;
     for (name, bytes) in &images {
         for k in 0..60 {
@@ -330,5 +456,84 @@ fn c_written_images_match_c_reader() {
         }
     }
     println!("mutations of c-written images: {mtotal}");
-    assert!(fails.is_empty(), "{} differ; first:\n{}", fails.len(), fails[0]);
+    assert!(
+        fails.is_empty(),
+        "{} differ; first:\n{}",
+        fails.len(),
+        fails[0]
+    );
+}
+
+/// Mutations confined to the directory / path-table sectors (not the descriptors), so that the
+/// parsing of directory records, SUSP entries and CE blocks is reached far more often.
+#[test]
+fn mutated_directory_sectors_match_c() {
+    let mut imgs = ref_isos();
+    // plus a few C-written images with Rock Ridge / Joliet / zisofs
+    for (name, entries, opts) in gen_sets() {
+        let mut wo = WriteOptions::new("iso9660");
+        for o in &opts {
+            wo = wo.option(o);
+        }
+        let rep = archive_oracle::write_archive(&entries, &wo);
+        if !rep.bytes.is_empty() {
+            imgs.push((name, rep.bytes));
+        }
+    }
+    let mut rng = Rng(0x0d1c_7004_5eed);
+    let o = ReadOptions {
+        formats: vec!["iso9660".into()],
+        ..Default::default()
+    };
+    let mut total = 0usize;
+    let mut fails = Vec::new();
+    let mut errs = 0usize;
+    for (name, bytes) in &imgs {
+        let nsec = bytes.len() / 2048;
+        let cand: Vec<usize> = (19..nsec.min(400))
+            .filter(|s| bytes[s * 2048..s * 2048 + 2048].iter().any(|&b| b != 0))
+            .filter(|s| bytes[s * 2048] != 0 || bytes[s * 2048 + 1] != 0)
+            .collect();
+        if cand.is_empty() {
+            continue;
+        }
+        for k in 0..70 {
+            let mut m = bytes.clone();
+            for _ in 0..1 + rng.below(3) {
+                let s = cand[rng.below(cand.len())];
+                let lim = if rng.below(2) == 0 { 160 } else { 2048 };
+                let i = s * 2048 + rng.below(lim);
+                match rng.below(5) {
+                    0 => m[i] ^= 1 << rng.below(8),
+                    1 => m[i] = rng.next() as u8,
+                    2 => m[i] = [0u8, 0xff, 0x80, 0x7f, 1, 2, 34][rng.below(7)],
+                    3 => m[i] = m[i].wrapping_add(1),
+                    _ => m[i] = m[i].wrapping_sub(1),
+                }
+            }
+            total += 1;
+            let c = archive_oracle::read_archive(&m, &o);
+            if c.end.code != 1 {
+                errs += 1;
+            }
+            let r = rs_read_archive(&m, &o);
+            if c != r {
+                fails.push(format!(
+                    "{name} dir-mutation {k}: {}",
+                    first_report_diff(&c, &r)
+                ));
+                if fails.len() > 3 {
+                    break;
+                }
+            }
+        }
+    }
+    println!("directory mutations: {total} ({errs} ended in an error in C)");
+    assert!(total >= 1000, "total {total}");
+    assert!(
+        fails.is_empty(),
+        "{} differ; first:\n{}",
+        fails.len(),
+        fails[0]
+    );
 }

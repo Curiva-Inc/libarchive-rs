@@ -591,10 +591,7 @@ impl Iso9660 {
                 off += LOGICAL_BLOCK_SIZE;
                 continue;
             }
-            if is_boot_record(p)
-                || is_evd(p) != 0
-                || is_svd(p) != 0
-                || self.is_volume_partition(p)
+            if is_boot_record(p) || is_evd(p) != 0 || is_svd(p) != 0 || self.is_volume_partition(p)
             {
                 bytes_read -= LOGICAL_BLOCK_SIZE as isize;
                 off += LOGICAL_BLOCK_SIZE;
@@ -619,16 +616,11 @@ impl Iso9660 {
     // C: archive_read_format_iso9660_options
     fn options_impl(&mut self, key: &str, val: Option<&str>) -> Status {
         if key == "joliet" {
-            if val.is_none()
+            self.opt_support_joliet = !(val.is_none()
                 || val == Some("off")
                 || val == Some("ignore")
                 || val == Some("disable")
-                || val == Some("0")
-            {
-                self.opt_support_joliet = false;
-            } else {
-                self.opt_support_joliet = true;
-            }
+                || val == Some("0"));
             return Status::Ok;
         }
         if key == "rockridge" || key == "Rockridge" {
@@ -848,11 +840,7 @@ impl Iso9660 {
             b += lbs;
             step = step.wrapping_sub(lbs);
             // for (; *p != 0 && p + DR_name_offset < b && p + *p <= b; p += *p)
-            while p < b
-                && buf[p] != 0
-                && p + DR_NAME_OFFSET < b
-                && p + buf[p] as usize <= b
-            {
+            while p < b && buf[p] != 0 && p + DR_NAME_OFFSET < b && p + buf[p] as usize <= b {
                 // N.B.: these special directory identifiers are 8 bit "values" even on a Joliet
                 // CD with UCS-2 (16bit) encoding.
                 let reclen_p = buf[p] as usize;
@@ -889,7 +877,8 @@ impl Iso9660 {
                     if m == child {
                         self.add_entry(child);
                     } else {
-                        self.files[m].size = self.files[m].size.wrapping_add(self.files[child].size);
+                        self.files[m].size =
+                            self.files[m].size.wrapping_add(self.files[child].size);
                         if !self.files[child].multi_extent {
                             multi = None;
                         }
@@ -961,8 +950,8 @@ impl Iso9660 {
         if vd_is_primary && !self.seen_rockridge && self.seen_joliet != 0 {
             // Switch reading data from primary to joliet.
             vd = self.joliet;
-            let skipsize = LOGICAL_BLOCK_SIZE as i64 * vd.location as i64
-                - self.current_position as i64;
+            let skipsize =
+                LOGICAL_BLOCK_SIZE as i64 * vd.location as i64 - self.current_position as i64;
             let skipsize = ar.read_consume(skipsize);
             if skipsize < 0 {
                 return Status::from_code(skipsize as i32);
@@ -991,8 +980,9 @@ impl Iso9660 {
         self.add_entry(file);
         if self.seen_rockridge {
             ar.archive.archive_format = ARCHIVE_FORMAT_ISO9660_ROCKRIDGE;
-            ar.archive.archive_format_name =
-                Some(std::borrow::Cow::Borrowed("ISO9660 with Rockridge extensions"));
+            ar.archive.archive_format_name = Some(std::borrow::Cow::Borrowed(
+                "ISO9660 with Rockridge extensions",
+            ));
         }
 
         Status::Ok
@@ -1066,11 +1056,7 @@ impl Iso9660 {
         // Offset for sparse-file-aware clients.
         self.entry_sparse_offset = 0;
 
-        if self.files[file]
-            .offset
-            .wrapping_add(self.files[file].size)
-            > self.volume_size
-        {
+        if self.files[file].offset.wrapping_add(self.files[file].size) > self.volume_size {
             let m = format!(
                 "File is beyond end-of-media: {}",
                 entry
@@ -1190,7 +1176,11 @@ impl Iso9660 {
             self.utf16be_previous_path
                 .extend_from_slice(&self.utf16be_path);
         } else {
-            let p = self.pathname.c_str().map(|b| b.to_vec()).unwrap_or_default();
+            let p = self
+                .pathname
+                .c_str()
+                .map(|b| b.to_vec())
+                .unwrap_or_default();
             self.previous_pathname.strncpy(&p, p.len());
         }
 
@@ -1292,7 +1282,9 @@ impl Iso9660 {
                 if avail < xsize {
                     xsize = avail;
                 }
-                zisofs.block_pointers.extend_from_slice(&p[pos..pos + xsize]);
+                zisofs
+                    .block_pointers
+                    .extend_from_slice(&p[pos..pos + xsize]);
                 zisofs.block_pointers_avail += xsize;
                 avail -= xsize;
                 pos += xsize;
@@ -1322,7 +1314,7 @@ impl Iso9660 {
                 }
                 let bst = archive_le32dec(&zisofs.block_pointers[zisofs.block_off..]);
                 if bst as u64 != (zisofs.pz_offset as u64).wrapping_add((bytes_read - avail) as u64)
-                    // C: `bst != pz_offset + (bytes_read - avail)` is evaluated in size_t
+                // C: `bst != pz_offset + (bytes_read - avail)` is evaluated in size_t
                 {
                     // TODO: Should we seek offset of current file by bst ?
                     return Err((
@@ -1399,16 +1391,16 @@ impl Iso9660 {
         let res = {
             let a = ar.read_ahead(1);
             let bytes_read = a.avail;
-            if bytes_read <= 0 || a.data.is_none() {
-                None
-            } else {
-                let mut bytes_read = bytes_read as i64;
-                if bytes_read > self.entry_bytes_remaining {
-                    bytes_read = self.entry_bytes_remaining;
+            match a.data {
+                Some(d) if bytes_read > 0 => {
+                    let mut bytes_read = bytes_read as i64;
+                    if bytes_read > self.entry_bytes_remaining {
+                        bytes_read = self.entry_bytes_remaining;
+                    }
+                    let p = &d[..bytes_read.max(0) as usize];
+                    Some(self.zisofs_process(p).map(|(n, av)| (bytes_read, n, av)))
                 }
-                let d = a.data.unwrap();
-                let p = &d[..bytes_read.max(0) as usize];
-                Some(self.zisofs_process(p).map(|(n, av)| (bytes_read, n, av)))
+                _ => None,
             }
         };
         let (bytes_read, uncompressed_size, avail) = match res {
@@ -1564,7 +1556,10 @@ impl Iso9660 {
         let mut filep = parent;
         while let Some(fi) = filep {
             if self.files[fi].offset == offset {
-                ar.set_error(ARCHIVE_ERRNO_FILE_FORMAT, "Directory structure contains loop");
+                ar.set_error(
+                    ARCHIVE_ERRNO_FILE_FORMAT,
+                    "Directory structure contains loop",
+                );
                 return None;
             }
             filep = self.files[fi].parent;
@@ -1701,7 +1696,7 @@ impl Iso9660 {
         }
 
         self.files[idx].nlinks = 1; // Reset nlink. we'll calculate it later.
-        // Tell file's parent how many children that parent has.
+                                    // Tell file's parent how many children that parent has.
         if let Some(pa) = parent {
             if flags & 0x02 != 0 {
                 self.files[pa].subdirs += 1;
@@ -1903,10 +1898,8 @@ impl Iso9660 {
                         self.seen_rockridge = true;
                     }
                 }
-                b'Z' => {
-                    if buf[p + 1] == b'F' && version == 1 {
-                        parse_rockridge_zf1(&mut self.files[file], d);
-                    }
+                b'Z' if buf[p + 1] == b'F' && version == 1 => {
+                    parse_rockridge_zf1(&mut self.files[file], d);
                 }
                 _ => {}
             }
@@ -2400,7 +2393,8 @@ impl Iso9660 {
         if self.files[file].name.strlen() == 0 {
             self.pathname.strcat(".");
         } else {
-            let n = self.files[file].name.s.as_ref().unwrap()[..self.files[file].name.length].to_vec();
+            let n =
+                self.files[file].name.s.as_ref().unwrap()[..self.files[file].name.length].to_vec();
             self.pathname.append(&n);
         }
         true
@@ -2475,6 +2469,9 @@ fn parse_rockridge_nm1(file: &mut FileInfo, data: &[u8]) {
 }
 
 // C: parse_rockridge_TF1
+type TimeValid = fn(&[u8]) -> bool;
+type TimeConv = fn(&[u8]) -> i64;
+
 fn parse_rockridge_tf1(file: &mut FileInfo, data: &[u8]) {
     // TF extension comprises: one byte flag, create time (optional), modify time (optional),
     // access time (optional), attribute time (optional). Time format and presence of fields is
@@ -2484,7 +2481,7 @@ fn parse_rockridge_tf1(file: &mut FileInfo, data: &[u8]) {
     }
     let flag = data[0] as i8;
     let mut data = &data[1..];
-    let (w, valid, conv): (usize, fn(&[u8]) -> bool, fn(&[u8]) -> i64) = if flag & (0x80u8 as i8) != 0 {
+    let (w, valid, conv): (usize, TimeValid, TimeConv) = if flag & (0x80u8 as i8) != 0 {
         // Use 17-byte time format.
         (17, isodate17_valid, isodate17)
     } else {
@@ -2579,7 +2576,7 @@ fn parse_rockridge_sl1(file: &mut FileInfo, data: &[u8]) {
                 file.symlink.strcat("ROOT");
             }
             0x20 => file.symlink.strcat("hostname"), // Undefined (historically "hostname")
-            _ => return,                              // TODO: issue a warning ?
+            _ => return,                             // TODO: issue a warning ?
         }
         // C: `data += nlen; data_length -= nlen;` (nlen > remaining only for the flag values
         // that do not read the name: the loop then ends).
@@ -2627,7 +2624,13 @@ fn isodate7_valid(v: &[u8]) -> bool {
     let gmt_off = v[6] as i8 as i32;
 
     // ECMA-119 9.1.5 "If all seven values are zero, it shall mean that the date is unspecified"
-    if year == 0 && month == 0 && day == 0 && hour == 0 && minute == 0 && second == 0 && gmt_off == 0
+    if year == 0
+        && month == 0
+        && day == 0
+        && hour == 0
+        && minute == 0
+        && second == 0
+        && gmt_off == 0
     {
         return false;
     }
@@ -2666,7 +2669,14 @@ fn isodate7(v: &[u8]) -> i64 {
         hour -= (offset / 4) as i64;
         min -= ((offset % 4) * 15) as i64;
     }
-    let t = time_from_tm(v[0] as i64, v[1] as i64 - 1, v[2] as i64, hour, min, v[5] as i64);
+    let t = time_from_tm(
+        v[0] as i64,
+        v[1] as i64 - 1,
+        v[2] as i64,
+        hour,
+        min,
+        v[5] as i64,
+    );
     if t == -1 {
         return 0;
     }
