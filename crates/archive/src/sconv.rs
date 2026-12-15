@@ -5,8 +5,9 @@
 //! C: libarchive/archive_string.c (`archive_string_conversion_*`, `archive_strncat_l`, the
 //! `*_strncat_*` converters, `archive_string_normalize_C/D`), libarchive/archive_string_composition.h.
 //!
-//! iconv is replaced by the [`Codec`] abstraction.  Built in: UTF-8, US-ASCII, ISO-8859-1,
-//! UTF-16LE/BE; every other charset is resolved through [`lookup_codec`] (wired to `rs-charset`).
+//! iconv is replaced by `rs-charset`: every conversion that needs an iconv object is run by
+//! `rs_charset::Converter` (the whole `archive_strncat_l` pipeline); conversions between the
+//! native Unicode forms (UTF-8, UTF-16LE/BE), the same-charset and best-effort fallbacks are done here.
 //!
 //! DEVIATION: windows code-page paths (`SCONV_WIN_CP`) are not ported; `best_effort_strncat_in_locale`
 //! never reads past the supplied slice (the C reads up to the next NUL).
@@ -16,7 +17,7 @@ mod composition;
 
 use crate::string::{locale, locale_charset, mbrtowc, wcrtomb, ArchiveString, Locale, Mbr};
 use composition::*;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 pub const SCONV_TO_CHARSET: u32 = 1;
 pub const SCONV_FROM_CHARSET: u32 = 1 << 1;
@@ -53,225 +54,6 @@ pub struct SconvError {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Codec layer (replacement for iconv)
-// ---------------------------------------------------------------------------------------------
-
-/// Result of decoding one character.
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
-pub enum Decoded {
-    /// A character (Unicode scalar value / code point) and the number of input bytes used.
-    Char(u32, usize),
-    /// Invalid sequence (`EILSEQ`).
-    Invalid,
-    /// Incomplete sequence at the end of the input (`EINVAL`).
-    Incomplete,
-}
-
-/// A single-character charset codec.  `iconv(from -> to)` is `from.decode` followed by
-/// `to.encode`.
-pub trait Codec: Send + Sync {
-    /// Decode the first character of the non-empty `input`.
-    fn decode(&self, input: &[u8]) -> Decoded;
-    /// Append the encoding of `cp`; `false` when `cp` cannot be represented (`EILSEQ`).
-    fn encode(&self, cp: u32, out: &mut Vec<u8>) -> bool;
-}
-
-struct AsciiCodec;
-struct Latin1Codec;
-struct Utf8Codec;
-struct Utf16Codec {
-    be: bool,
-}
-
-impl Codec for AsciiCodec {
-    fn decode(&self, input: &[u8]) -> Decoded {
-        if input[0] < 0x80 {
-            Decoded::Char(input[0] as u32, 1)
-        } else {
-            Decoded::Invalid
-        }
-    }
-    fn encode(&self, cp: u32, out: &mut Vec<u8>) -> bool {
-        if cp < 0x80 {
-            out.push(cp as u8);
-            true
-        } else {
-            false
-        }
-    }
-}
-
-impl Codec for Latin1Codec {
-    fn decode(&self, input: &[u8]) -> Decoded {
-        Decoded::Char(input[0] as u32, 1)
-    }
-    fn encode(&self, cp: u32, out: &mut Vec<u8>) -> bool {
-        if cp < 0x100 {
-            out.push(cp as u8);
-            true
-        } else {
-            false
-        }
-    }
-}
-
-impl Codec for Utf8Codec {
-    fn decode(&self, input: &[u8]) -> Decoded {
-        // Same character classes as glibc's UTF-8 decoder.
-        let saved = crate::string::locale();
-        let _ = saved;
-        match utf8_decode_glibc(input) {
-            Mbr::Ok(wc, n) => Decoded::Char(wc, n.max(1)),
-            Mbr::Invalid => Decoded::Invalid,
-            Mbr::Incomplete => Decoded::Incomplete,
-        }
-    }
-    fn encode(&self, cp: u32, out: &mut Vec<u8>) -> bool {
-        if cp > 0x7FFF_FFFF || (0xD800..=0xDFFF).contains(&cp) {
-            return false;
-        }
-        let mut b = [0u8; 8];
-        let n = utf8_encode_any(cp, &mut b);
-        out.extend_from_slice(&b[..n]);
-        true
-    }
-}
-
-impl Codec for Utf16Codec {
-    fn decode(&self, input: &[u8]) -> Decoded {
-        if input.len() < 2 {
-            return Decoded::Incomplete;
-        }
-        let rd = |i: usize| -> u32 {
-            if self.be {
-                u16::from_be_bytes([input[i], input[i + 1]]) as u32
-            } else {
-                u16::from_le_bytes([input[i], input[i + 1]]) as u32
-            }
-        };
-        let u = rd(0);
-        if (0xD800..=0xDBFF).contains(&u) {
-            if input.len() < 4 {
-                return Decoded::Incomplete;
-            }
-            let u2 = rd(2);
-            if (0xDC00..=0xDFFF).contains(&u2) {
-                return Decoded::Char(combine_surrogate_pair(u, u2), 4);
-            }
-            return Decoded::Invalid;
-        }
-        if (0xDC00..=0xDFFF).contains(&u) {
-            return Decoded::Invalid;
-        }
-        Decoded::Char(u, 2)
-    }
-    fn encode(&self, cp: u32, out: &mut Vec<u8>) -> bool {
-        if cp > UNICODE_MAX || (0xD800..=0xDFFF).contains(&cp) {
-            return false;
-        }
-        if self.be {
-            unicode_to_utf16be(out, cp);
-        } else {
-            unicode_to_utf16le(out, cp);
-        }
-        true
-    }
-}
-
-/// glibc-compatible UTF-8 decoding of the first character (6-byte forms, no overlongs, no
-/// surrogates); independent of the locale model.
-fn utf8_decode_glibc(s: &[u8]) -> Mbr {
-    let b0 = s[0];
-    if b0 < 0x80 {
-        return Mbr::Ok(b0 as u32, 1);
-    }
-    let (cnt, mut wc) = match b0 {
-        0xC2..=0xDF => (2usize, (b0 & 0x1F) as u32),
-        0xE0..=0xEF => (3, (b0 & 0x0F) as u32),
-        0xF0..=0xF7 => (4, (b0 & 0x07) as u32),
-        0xF8..=0xFB => (5, (b0 & 0x03) as u32),
-        0xFC..=0xFD => (6, (b0 & 0x01) as u32),
-        _ => return Mbr::Invalid,
-    };
-    for i in 1..cnt {
-        if i >= s.len() {
-            return Mbr::Incomplete;
-        }
-        if s[i] & 0xC0 != 0x80 {
-            return Mbr::Invalid;
-        }
-        wc = (wc << 6) | (s[i] & 0x3F) as u32;
-    }
-    let min = match cnt {
-        2 => 0x80,
-        3 => 0x800,
-        4 => 0x1_0000,
-        5 => 0x20_0000,
-        _ => 0x400_0000,
-    };
-    if wc < min || (0xD800..=0xDFFF).contains(&wc) {
-        return Mbr::Invalid;
-    }
-    Mbr::Ok(wc, cnt)
-}
-
-fn utf8_encode_any(wc: u32, out: &mut [u8; 8]) -> usize {
-    if wc < 0x80 {
-        out[0] = wc as u8;
-        return 1;
-    }
-    let (n, lead): (usize, u8) = if wc < 0x800 {
-        (2, 0xC0)
-    } else if wc < 0x1_0000 {
-        (3, 0xE0)
-    } else if wc < 0x20_0000 {
-        (4, 0xF0)
-    } else if wc < 0x400_0000 {
-        (5, 0xF8)
-    } else {
-        (6, 0xFC)
-    };
-    for i in 0..n {
-        let shift = 6 * (n - 1 - i);
-        out[i] = if i == 0 {
-            lead | (wc >> shift) as u8
-        } else {
-            0x80 | ((wc >> shift) & 0x3F) as u8
-        };
-    }
-    n
-}
-
-/// Uppercased charset name without any `//SUFFIX`.
-fn norm_name(name: &str) -> String {
-    let base = name.split("//").next().unwrap_or("");
-    base.to_ascii_uppercase()
-}
-
-/// Resolve a charset name to a codec (iconv_open replacement).
-///
-/// TODO(charset): `rs-charset` is consulted here for every charset that is not built in.
-pub fn lookup_codec(name: &str) -> Option<Arc<dyn Codec>> {
-    let n = norm_name(name);
-    let c: Arc<dyn Codec> = match n.as_str() {
-        "UTF-8" | "UTF8" => Arc::new(Utf8Codec),
-        "UTF-16LE" | "UTF16LE" => Arc::new(Utf16Codec { be: false }),
-        "UTF-16BE" | "UTF16BE" => Arc::new(Utf16Codec { be: true }),
-        "US-ASCII" | "ASCII" | "ANSI_X3.4-1968" | "ANSI_X3.4-1986" | "US" | "ISO646-US"
-        | "ISO_646.IRV:1991" | "CP367" | "IBM367" | "ISO-IR-6" | "646" => Arc::new(AsciiCodec),
-        "ISO-8859-1" | "ISO8859-1" | "ISO_8859-1" | "LATIN1" | "L1" | "IBM819" | "CP819"
-        | "ISO-IR-100" | "ISO_8859-1:1987" | "8859_1" => Arc::new(Latin1Codec),
-        _ => return charset_codec(&n),
-    };
-    Some(c)
-}
-
-/// Hook for the full charset set (`rs-charset`); `None` until wired.
-fn charset_codec(_upper_name: &str) -> Option<Arc<dyn Codec>> {
-    None
-}
-
-// ---------------------------------------------------------------------------------------------
 // StringConv
 // ---------------------------------------------------------------------------------------------
 
@@ -300,8 +82,9 @@ pub struct StringConv {
     /// Set if from_charset and to_charset are the same.
     same: bool,
     flag: u32,
-    from_codec: Option<Arc<dyn Codec>>,
-    to_codec: Option<Arc<dyn Codec>>,
+    /// The full iconv-backed converter (`rs-charset`), present whenever the conversion needs
+    /// an "iconv" object; it then performs the whole `archive_strncat_l` pipeline.
+    rs: Option<Arc<Mutex<rs_charset::Converter>>>,
     converter: Vec<Conv>,
 }
 
@@ -355,26 +138,19 @@ impl StringConv {
             flag |= SCONV_NORMALIZATION_C;
         }
         // Create the "iconv" objects.
-        let (mut from_codec, mut to_codec) = (None, None);
         let use_iconv = !((flag & (SCONV_TO_UTF8 | SCONV_TO_UTF16)) != 0
             && (flag & (SCONV_FROM_UTF8 | SCONV_FROM_UTF16)) != 0)
             && (flag & SCONV_WIN_CP) == 0;
-        if use_iconv {
-            from_codec = lookup_codec(fc);
-            to_codec = lookup_codec(tc);
-            if (from_codec.is_none() || to_codec.is_none()) && (flag & SCONV_BEST_EFFORT) != 0 {
-                // all iconv implementations do not support "CP932", use "SJIS" instead.
-                if tc == "CP932" {
-                    to_codec = lookup_codec("SJIS");
-                } else if fc == "CP932" {
-                    from_codec = lookup_codec("SJIS");
-                }
-            }
-            if from_codec.is_none() || to_codec.is_none() {
-                from_codec = None;
-                to_codec = None;
-            }
-        }
+        let rs = if use_iconv {
+            let loc = match locale() {
+                Locale::Utf8 => rs_charset::Locale::Utf8,
+                Locale::C => rs_charset::Locale::Ascii,
+            };
+            let rflags = flag & (SCONV_TO_CHARSET | SCONV_FROM_CHARSET | SCONV_BEST_EFFORT);
+            rs_charset::Converter::with_locale(fc, tc, rflags, loc).map(|c| Arc::new(Mutex::new(c)))
+        } else {
+            None
+        };
         let mut sc = StringConv {
             from_charset: fc.to_string(),
             to_charset: tc.to_string(),
@@ -382,16 +158,17 @@ impl StringConv {
             to_cp,
             same,
             flag,
-            from_codec,
-            to_codec,
+            rs,
             converter: Vec::new(),
         };
         sc.setup_converter();
         sc
     }
 
+    /// An "iconv" object exists (`sc->cd != (iconv_t)-1`); here `setup_converter` returns early
+    /// for those, so the generic chain below never sees one.
     fn has_iconv(&self) -> bool {
-        self.from_codec.is_some() && self.to_codec.is_some()
+        false
     }
 
     fn add_converter(&mut self, c: Conv) {
@@ -403,6 +180,11 @@ impl StringConv {
     fn setup_converter(&mut self) {
         let flag = self.flag;
         self.converter.clear();
+        if self.rs.is_some() {
+            // `rs-charset` owns the converter chain for every iconv-backed conversion.
+            self.converter.push(Conv::Iconv);
+            return;
+        }
         // Perform special sequence for the incorrect UTF-8 filenames made by libarchive2.x.
         if flag & SCONV_UTF8_LIBARCHIVE_2 != 0 {
             self.add_converter(Conv::FromUtf8Libarchive2);
@@ -544,6 +326,11 @@ impl StringConv {
 
     /// `archive_string_conversion_set_opt`.
     pub fn set_opt(&mut self, opt: i32) {
+        if let Some(rs) = &self.rs {
+            if opt > 0 {
+                rs.lock().unwrap_or_else(|e| e.into_inner()).set_opt(opt as u32);
+            }
+        }
         match opt {
             SCONV_SET_OPT_UTF8_LIBARCHIVE2X => {
                 // DEVIATION: the C skips this when `__STDC_ISO_10646__` is defined (glibc defines
@@ -674,6 +461,18 @@ pub fn archive_strncat_l(as_: &mut ArchiveString, p: &[u8], n: usize, sc: Option
         }
         Some(sc) => sc,
     };
+    if let Some(rs) = &sc.rs {
+        let mut out = Vec::new();
+        let st = rs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .convert(&p[..length], &mut out);
+        as_.append(&out);
+        return match st {
+            Ok(rs_charset::ConvStatus::Complete) => 0,
+            _ => -1,
+        };
+    }
     let mut r = 0;
     let mut s: &[u8] = &p[..length];
     let mut tmp = ArchiveString::new();
@@ -703,71 +502,17 @@ fn run_converter(c: Conv, as_: &mut ArchiveString, p: &[u8], sc: &StringConv) ->
         Conv::NormalizeC => archive_string_normalize_c(as_, p, sc),
         Conv::NormalizeD => archive_string_normalize_d(as_, p, sc),
         Conv::Utf8ToUtf8 => strncat_from_utf8_to_utf8(as_, p),
-        Conv::Iconv => iconv_strncat_in_locale(as_, p, sc),
+        Conv::Iconv => {
+            // Handled by `rs-charset` in `archive_strncat_l`; never part of a native chain.
+            let _ = (as_, p, sc);
+            -1
+        }
         Conv::BestEffortFromUtf16Be => best_effort_strncat_from_utf16(as_, p, true),
         Conv::BestEffortFromUtf16Le => best_effort_strncat_from_utf16(as_, p, false),
         Conv::BestEffortToUtf16Be => best_effort_strncat_to_utf16(as_, p, true),
         Conv::BestEffortToUtf16Le => best_effort_strncat_to_utf16(as_, p, false),
         Conv::BestEffortInLocale => best_effort_strncat_in_locale(as_, p, sc),
     }
-}
-
-/// C: `iconv_strncat_in_locale`.
-fn iconv_strncat_in_locale(as_: &mut ArchiveString, p: &[u8], sc: &StringConv) -> i32 {
-    let to_size = if sc.flag & SCONV_TO_UTF16 != 0 { 2 } else { 1 };
-    let from_size = if sc.flag & SCONV_FROM_UTF16 != 0 { 2 } else { 1 };
-    let (from, to) = match (&sc.from_codec, &sc.to_codec) {
-        (Some(f), Some(t)) => (f, t),
-        _ => return -1,
-    };
-    let _ = to_size;
-    let mut ret = 0;
-    let mut out: Vec<u8> = Vec::with_capacity(p.len() * 2);
-    let mut pos = 0usize;
-    let mut remaining = p.len();
-    while remaining >= from_size {
-        // One iconv() call: convert as much as possible.
-        let mut err = false;
-        while pos < p.len() {
-            match from.decode(&p[pos..]) {
-                Decoded::Char(cp, n) => {
-                    let mark = out.len();
-                    if !to.encode(cp, &mut out) {
-                        out.truncate(mark);
-                        err = true;
-                        break;
-                    }
-                    pos += n;
-                    remaining -= n;
-                }
-                Decoded::Invalid | Decoded::Incomplete => {
-                    err = true;
-                    break;
-                }
-            }
-        }
-        if !err {
-            break; // Conversion completed.
-        }
-        // If an output charset is UTF-8 or UTF-16BE/LE, unknown character should be U+FFFD.
-        if sc.flag & (SCONV_TO_UTF8 | SCONV_TO_UTF16) != 0 {
-            if sc.flag & SCONV_TO_UTF8 != 0 {
-                out.extend_from_slice(&UTF8_REPLACEMENT_CHAR);
-            } else if sc.flag & SCONV_TO_UTF16BE != 0 {
-                out.extend_from_slice(&(UNICODE_R_CHAR as u16).to_be_bytes());
-            } else {
-                out.extend_from_slice(&(UNICODE_R_CHAR as u16).to_le_bytes());
-            }
-        } else {
-            // Skip the illegal input bytes.
-            out.push(b'?');
-        }
-        pos += from_size;
-        remaining = remaining.saturating_sub(from_size);
-        ret = -1;
-    }
-    as_.append(&out);
-    ret
 }
 
 /// C: `invalid_mbs` (non-Windows).
