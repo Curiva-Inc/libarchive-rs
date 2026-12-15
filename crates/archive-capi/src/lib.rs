@@ -15,6 +15,7 @@
 //!
 //! `unsafe` is confined to this crate (the ABI boundary); each block has a `// SAFETY:` note.
 #![allow(
+    unused_unsafe,
     non_camel_case_types,
     non_snake_case,
     clippy::missing_safety_doc,

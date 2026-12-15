@@ -21,14 +21,14 @@ pub unsafe extern "C" fn archive_set_error(
         unsafe {
             let msg = match cstr(fmt) {
                 None => None,
-                Some(f) => Some(format_va(f, &mut args)),
+                Some(f) => Some(String::from_utf8_lossy(&format_va(f, &mut args)).into_owned()),
             };
             set_error_on(a, error_number, msg);
         }
     })
 }
 
-unsafe fn format_va(fmt: &[u8], args: &mut std::ffi::VaList<'_>) -> String {
+pub(crate) unsafe fn format_va(fmt: &[u8], args: &mut std::ffi::VaList<'_>) -> Vec<u8> {
     // First pass: decode the conversions and pull the arguments out of the va_list.
     enum Raw {
         Int(i64),
@@ -100,5 +100,5 @@ unsafe fn format_va(fmt: &[u8], args: &mut std::ffi::VaList<'_>) -> String {
         .collect();
     let mut s = ArchiveString::new();
     s.sprintf(fmt, &fargs);
-    String::from_utf8_lossy(s.as_bytes()).into_owned()
+    s.as_bytes().to_vec()
 }
