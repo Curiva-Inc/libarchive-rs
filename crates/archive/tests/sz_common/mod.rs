@@ -176,8 +176,10 @@ fn sf(m: Option<&[u8]>, u: Option<&[u8]>, w: Option<&[u32]>) -> archive_oracle::
 }
 
 pub fn entry_record(e: &mut Entry) -> archive_oracle::EntryRecord {
-    let mut r = archive_oracle::EntryRecord::default();
-    r.pathname = sf(e.pathname(), e.pathname_utf8(), e.pathname_w());
+    let mut r = archive_oracle::EntryRecord {
+        pathname: sf(e.pathname(), e.pathname_utf8(), e.pathname_w()),
+        ..Default::default()
+    };
     r.sourcepath = archive_oracle::StrField {
         mbs: b(e.sourcepath()),
         utf8: None,
@@ -311,16 +313,13 @@ pub fn rs_read_archive(bytes: &[u8], opts: &ReadOptions) -> ReadReport {
                 };
                 break;
             }
-            let rc;
-            let rec;
-            if opts.header2 {
-                rc = ar.next_header2(&mut shared);
-                rec = Some(entry_record(&mut shared));
+            let (rc, rec) = if opts.header2 {
+                let rc = ar.next_header2(&mut shared);
+                (rc, Some(entry_record(&mut shared)))
             } else {
                 let (r, e) = ar.next_header();
-                rc = r;
-                rec = Some(entry_record(e));
-            }
+                (r, Some(entry_record(e)))
+            };
             if rc == PStatus::Eof || rc == PStatus::Fatal {
                 rep.end = st(&ar, rc);
                 break;

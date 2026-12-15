@@ -9,4 +9,6 @@ description = "Differential tests of the tar-family reader/writers (port vs the 
 [dependencies]
 archive = { path = "../archive" }
 archive-oracle = { path = "../archive-oracle" }
+
+[dev-dependencies]
 archive-difftest = { path = "../archive-difftest" }

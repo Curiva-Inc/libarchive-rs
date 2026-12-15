@@ -7,6 +7,8 @@ publish = false
 description = "Differential tests of the disk layer (write_disk, read_disk, match) against the C oracle"
 
 [dependencies]
+libc = "0.2"
+
+[dev-dependencies]
 archive = { path = "../archive" }
 archive-oracle = { path = "../archive-oracle" }
-libc = "0.2"

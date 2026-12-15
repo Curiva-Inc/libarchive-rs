@@ -11,7 +11,9 @@ use archive_tar_difftest::*;
 /// are not comparable.
 fn has_old_gnu_sparse(bytes: &[u8]) -> bool {
     bytes
-        .chunks_exact(512)
+        .as_chunks::<512>()
+        .0
+        .iter()
         .any(|b| &b[257..265] == b"ustar  \0" && b[386] != 0)
 }
 

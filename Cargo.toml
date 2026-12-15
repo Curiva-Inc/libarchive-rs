@@ -6,7 +6,6 @@ members = ["crates/rs-zlib", "crates/rs-digest", "crates/digest-oracle", "crates
 version = "0.1.0"
 edition = "2021"
 license = "BSD-2-Clause"
-repository = "https://github.com/Curiva-Inc/libarchive-rs"
 
 [profile.release]
 opt-level = 3
