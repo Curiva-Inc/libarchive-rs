@@ -122,3 +122,10 @@ differential test compares byte-for-byte including the return code, over persist
   (ASCII only). Not modelled: stateful locale charsets (ISO-2022-JP), a locale whose `mbrtowc` yields two wide characters
   for one multibyte character (BIG5-HKSCS), `uselocale`/per-thread locales, and `LC_CTYPE` read by the Rust tools
   (they stay UTF-8 unless they call `set_locale`). `archive_entry_copy_bhfi` (Windows) is not ported.
+
+## 7zip: `a->entry` flags set while reading data (C-ABI layer)
+
+When a 7zip crypto coder is met, the C marks `a->entry` data+metadata encrypted. The port does this exactly during
+`read_header` (the entry passed in, applied on return). While reading data it marks the archive's own `ArchiveRead`
+entry; the C-ABI layer keeps its own `a->entry`, which is not reachable from a format callback, so for archives opened
+through `archive-capi` that data-phase flagging is not visible. No upstream test observes it.

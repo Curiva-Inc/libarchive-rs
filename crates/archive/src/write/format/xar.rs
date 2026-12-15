@@ -1287,7 +1287,8 @@ impl XarWriter {
 
     /// C: `save_xattrs`
     fn save_xattrs(&mut self, ar: &mut ArchiveWrite, f: usize) -> Status {
-        let mut ent = self.files[f].entry.clone();
+        // C iterates `file->entry` itself; `Entry::clone` reverses the xattr list, so do not clone.
+        let ent = &mut self.files[f].entry;
         let count = ent.xattr_reset();
         if count == 0 {
             return Status::Ok;
@@ -1592,10 +1593,15 @@ impl XarWriter {
         }
 
         // Make extended attribute entries, "<ea>".
-        ent.xattr_reset();
+        // The names come from `file->entry` itself (the clone `ent` has the reversed xattr order).
+        self.files[f].entry.xattr_reset();
+        let mut names: Vec<Option<Vec<u8>>> = Vec::new();
+        for _ in 0..self.files[f].xattr.len() {
+            let fe = &mut self.files[f].entry;
+            names.push(fe.xattr_next().map(|(n, _)| n.to_vec()));
+        }
         let heaps = self.files[f].xattr.clone();
-        for heap in &heaps {
-            let name: Option<Vec<u8>> = ent.xattr_next().map(|(n, _)| n.to_vec());
+        for (heap, name) in heaps.iter().zip(names) {
             x_start(ar, w, "ea")?;
             x_attrf(ar, w, "id", &heap.id.to_string())?;
             xmlwrite_heap(ar, w, heap)?;

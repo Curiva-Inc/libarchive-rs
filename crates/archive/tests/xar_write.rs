@@ -278,6 +278,13 @@ fn upstream_write_format_xar() {
             .iter()
             .map(|(a, b)| (a.0.clone(), b.0.clone()))
             .collect();
+        // The upstream test reads them back as data2, data1 (not sorted: the order is the C's).
+        let order: Vec<&[u8]> = x.iter().map(|(n, _)| n.as_slice()).collect();
+        assert_eq!(
+            order,
+            vec![&b"user.data2"[..], &b"user.data1"[..]],
+            "{what}: xattr order"
+        );
         x.sort();
         assert_eq!(
             x,

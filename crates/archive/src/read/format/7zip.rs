@@ -5,9 +5,11 @@
 //! BCJ and BCJ2), empty streams, attributes, CRCs.
 //!
 //! DEVIATIONS:
-//! * `a->entry` (the archive's own entry, modified by the C when a crypto coder is met while
-//!   *reading data*) is not reachable from a format callback; the flags are applied to the entry
-//!   passed to `read_header` only (the header phase), which is where the C tests observe them.
+//! * `a->entry` (the archive's own entry, modified by the C when a crypto coder is met) is
+//!   reached through `ArchiveRead::entry` while reading data, and through a pending flag that
+//!   `read_header` applies to the entry it was given (taken out of the archive during that call).
+//!   The C-ABI layer keeps its own `a->entry`, so a crypto coder met while reading *data* only
+//!   flags the Rust-owned entry there (header-phase detection, which the C tests observe, is exact).
 //! * Where the C indexes arrays out of range on malformed input (undefined behaviour) the port
 //!   fails with the nearest ordinary error instead.
 
@@ -364,6 +366,10 @@ pub struct SevenZip {
     sconv: Option<Arc<StringConv>>,
 
     has_encrypted_entries: i32,
+    /// C `a->entry` flags set while the entry passed to `read_header` is not reachable
+    /// (it is taken out of the archive for the duration of the call): applied on return.
+    pending_entry_encrypted: bool,
+    in_read_header: bool,
     enomem: bool,
 }
 
@@ -453,6 +459,8 @@ impl SevenZip {
             sconv: None,
             // Until enough data has been read, we cannot tell about any encrypted entries yet.
             has_encrypted_entries: ARCHIVE_READ_FORMAT_ENCRYPTION_DONT_KNOW,
+            pending_entry_encrypted: false,
+            in_read_header: false,
             enomem: false,
         }
     }
@@ -878,6 +886,157 @@ impl FormatReader for SevenZip {
 
     // C: archive_read_format_7zip_read_header
     fn read_header(&mut self, ar: &mut ArchiveRead, entry: &mut Entry) -> Status {
+        self.pending_entry_encrypted = false;
+        self.in_read_header = true;
+        let r = self.read_header_inner(ar, entry);
+        self.in_read_header = false;
+        if self.pending_entry_encrypted {
+            self.pending_entry_encrypted = false;
+            entry.set_is_metadata_encrypted(true);
+            entry.set_is_data_encrypted(true);
+        }
+        r
+    }
+
+    // C: archive_read_format_7zip_read_data
+    fn read_data(&mut self, ar: &mut ArchiveRead, block: &mut DataBlock) -> Status {
+        let mut ret = Status::Ok;
+
+        if self.has_encrypted_entries == ARCHIVE_READ_FORMAT_ENCRYPTION_DONT_KNOW {
+            self.has_encrypted_entries = 0;
+        }
+
+        if self.pack_stream_bytes_unconsumed != 0 {
+            self.read_consume(ar);
+        }
+
+        block.offset = self.entry_offset;
+        block.data.clear();
+        // If we hit end-of-entry last time, clean up and return ARCHIVE_EOF this time.
+        if self.end_of_entry {
+            return Status::Eof;
+        }
+
+        let mut bytes_to_read: usize = 16 * 1024 * 1024; // Don't try to read more than 16 MB at a time
+        if (bytes_to_read as u64) > self.entry_bytes_remaining {
+            bytes_to_read = self.entry_bytes_remaining as usize;
+        }
+        let mut buf: Vec<u8> = Vec::new();
+        let bytes = self.read_stream(ar, bytes_to_read, 0, &mut buf);
+        if bytes < 0 {
+            return status_of(bytes as i64);
+        }
+        if bytes == 0 {
+            archive_set_error!(ar, ARCHIVE_ERRNO_FILE_FORMAT, "Truncated 7-Zip file body");
+            return Status::Fatal;
+        }
+        let bytes = bytes as usize;
+        buf.truncate(bytes);
+        self.entry_bytes_remaining = self.entry_bytes_remaining.wrapping_sub(bytes as u64);
+        if self.entry_bytes_remaining == 0 {
+            self.end_of_entry = true;
+        }
+
+        // Update checksum
+        let cur = self
+            .entries
+            .as_ref()
+            .and_then(|e| e.get(self.entry))
+            .cloned()
+            .unwrap_or_default();
+        if (cur.flg & CRC32_IS_SET) != 0 && bytes != 0 {
+            self.entry_crc32 = crc32(self.entry_crc32, &buf);
+        }
+
+        // If we hit the end, swallow any end-of-data marker.
+        if self.end_of_entry {
+            // Check computed CRC against file contents.
+            let want = self
+                .si
+                .ss
+                .digests
+                .get(cur.ss_index as usize)
+                .copied()
+                .unwrap_or(0);
+            if (cur.flg & CRC32_IS_SET) != 0 && want != self.entry_crc32 {
+                archive_set_error!(
+                    ar,
+                    ARCHIVE_ERRNO_MISC,
+                    "7-Zip bad CRC: 0x{:x} should be 0x{:x}",
+                    self.entry_crc32,
+                    want
+                );
+                ret = Status::Warn;
+            }
+        }
+
+        block.offset = self.entry_offset;
+        self.entry_offset += bytes as i64;
+        block.data = buf;
+        ret
+    }
+
+    // C: archive_read_format_7zip_read_data_skip
+    fn read_data_skip(&mut self, ar: &mut ArchiveRead) -> Status {
+        if self.pack_stream_bytes_unconsumed != 0 {
+            self.read_consume(ar);
+        }
+
+        // If we've already read to end of data, we're done.
+        if self.end_of_entry {
+            return Status::Ok;
+        }
+
+        // If the length is at the beginning, we can skip the compressed data much more quickly.
+        let bytes_skipped = self.skip_stream(ar, self.entry_bytes_remaining as usize);
+        if bytes_skipped < 0 {
+            return Status::Fatal;
+        }
+        self.entry_bytes_remaining = 0;
+
+        // This entry is finished and done.
+        self.end_of_entry = true;
+        Status::Ok
+    }
+
+    // C: archive_read_format_7zip_cleanup
+    fn cleanup(&mut self, _ar: &mut ArchiveRead) -> Status {
+        self.si = StreamInfo::default();
+        self.entries = None;
+        self.entry_names = Vec::new();
+        self.free_decompression();
+        self.uncompressed_buffer = Vec::new();
+        self.sub_stream_buff = [Vec::new(), Vec::new(), Vec::new()];
+        self.tmp_stream_buff = Vec::new();
+        Status::Ok
+    }
+
+    // C: archive_read_support_format_7zip_capabilities
+    fn format_capabilities(&mut self, _ar: &mut ArchiveRead) -> i32 {
+        ARCHIVE_READ_FORMAT_CAPS_ENCRYPT_DATA | ARCHIVE_READ_FORMAT_CAPS_ENCRYPT_METADATA
+    }
+
+    // C: archive_read_format_7zip_has_encrypted_entries
+    fn has_encrypted_entries(&mut self, _ar: &mut ArchiveRead) -> i32 {
+        self.has_encrypted_entries
+    }
+}
+
+impl SevenZip {
+    /// C: `archive_entry_set_is_{metadata,data}_encrypted(a->entry, 1)`. During `read_header`
+    /// the archive's own entry is the one passed in, so the flags are parked and applied there.
+    fn mark_archive_entry_encrypted(&mut self, ar: &mut ArchiveRead) {
+        if self.in_read_header {
+            self.pending_entry_encrypted = true;
+            return;
+        }
+        if let Some(e) = ar.entry.as_mut() {
+            e.set_is_metadata_encrypted(true);
+            e.set_is_data_encrypted(true);
+        }
+    }
+
+    fn read_header_inner(&mut self, ar: &mut ArchiveRead, entry: &mut Entry) -> Status {
         let mut ret = Status::Ok;
 
         // It should be sufficient to call archive_read_next_header() for a reader to determine if
@@ -1043,131 +1202,6 @@ impl FormatReader for SevenZip {
         ret
     }
 
-    // C: archive_read_format_7zip_read_data
-    fn read_data(&mut self, ar: &mut ArchiveRead, block: &mut DataBlock) -> Status {
-        let mut ret = Status::Ok;
-
-        if self.has_encrypted_entries == ARCHIVE_READ_FORMAT_ENCRYPTION_DONT_KNOW {
-            self.has_encrypted_entries = 0;
-        }
-
-        if self.pack_stream_bytes_unconsumed != 0 {
-            self.read_consume(ar);
-        }
-
-        block.offset = self.entry_offset;
-        block.data.clear();
-        // If we hit end-of-entry last time, clean up and return ARCHIVE_EOF this time.
-        if self.end_of_entry {
-            return Status::Eof;
-        }
-
-        let mut bytes_to_read: usize = 16 * 1024 * 1024; // Don't try to read more than 16 MB at a time
-        if (bytes_to_read as u64) > self.entry_bytes_remaining {
-            bytes_to_read = self.entry_bytes_remaining as usize;
-        }
-        let mut buf: Vec<u8> = Vec::new();
-        let bytes = self.read_stream(ar, bytes_to_read, 0, &mut buf);
-        if bytes < 0 {
-            return status_of(bytes as i64);
-        }
-        if bytes == 0 {
-            archive_set_error!(ar, ARCHIVE_ERRNO_FILE_FORMAT, "Truncated 7-Zip file body");
-            return Status::Fatal;
-        }
-        let bytes = bytes as usize;
-        buf.truncate(bytes);
-        self.entry_bytes_remaining = self.entry_bytes_remaining.wrapping_sub(bytes as u64);
-        if self.entry_bytes_remaining == 0 {
-            self.end_of_entry = true;
-        }
-
-        // Update checksum
-        let cur = self
-            .entries
-            .as_ref()
-            .and_then(|e| e.get(self.entry))
-            .cloned()
-            .unwrap_or_default();
-        if (cur.flg & CRC32_IS_SET) != 0 && bytes != 0 {
-            self.entry_crc32 = crc32(self.entry_crc32, &buf);
-        }
-
-        // If we hit the end, swallow any end-of-data marker.
-        if self.end_of_entry {
-            // Check computed CRC against file contents.
-            let want = self
-                .si
-                .ss
-                .digests
-                .get(cur.ss_index as usize)
-                .copied()
-                .unwrap_or(0);
-            if (cur.flg & CRC32_IS_SET) != 0 && want != self.entry_crc32 {
-                archive_set_error!(
-                    ar,
-                    ARCHIVE_ERRNO_MISC,
-                    "7-Zip bad CRC: 0x{:x} should be 0x{:x}",
-                    self.entry_crc32,
-                    want
-                );
-                ret = Status::Warn;
-            }
-        }
-
-        block.offset = self.entry_offset;
-        self.entry_offset += bytes as i64;
-        block.data = buf;
-        ret
-    }
-
-    // C: archive_read_format_7zip_read_data_skip
-    fn read_data_skip(&mut self, ar: &mut ArchiveRead) -> Status {
-        if self.pack_stream_bytes_unconsumed != 0 {
-            self.read_consume(ar);
-        }
-
-        // If we've already read to end of data, we're done.
-        if self.end_of_entry {
-            return Status::Ok;
-        }
-
-        // If the length is at the beginning, we can skip the compressed data much more quickly.
-        let bytes_skipped = self.skip_stream(ar, self.entry_bytes_remaining as usize);
-        if bytes_skipped < 0 {
-            return Status::Fatal;
-        }
-        self.entry_bytes_remaining = 0;
-
-        // This entry is finished and done.
-        self.end_of_entry = true;
-        Status::Ok
-    }
-
-    // C: archive_read_format_7zip_cleanup
-    fn cleanup(&mut self, _ar: &mut ArchiveRead) -> Status {
-        self.si = StreamInfo::default();
-        self.entries = None;
-        self.entry_names = Vec::new();
-        self.free_decompression();
-        self.uncompressed_buffer = Vec::new();
-        self.sub_stream_buff = [Vec::new(), Vec::new(), Vec::new()];
-        self.tmp_stream_buff = Vec::new();
-        Status::Ok
-    }
-
-    // C: archive_read_support_format_7zip_capabilities
-    fn format_capabilities(&mut self, _ar: &mut ArchiveRead) -> i32 {
-        ARCHIVE_READ_FORMAT_CAPS_ENCRYPT_DATA | ARCHIVE_READ_FORMAT_CAPS_ENCRYPT_METADATA
-    }
-
-    // C: archive_read_format_7zip_has_encrypted_entries
-    fn has_encrypted_entries(&mut self, _ar: &mut ArchiveRead) -> i32 {
-        self.has_encrypted_entries
-    }
-}
-
-impl SevenZip {
     // C: read_consume
     fn read_consume(&mut self, ar: &mut ArchiveRead) {
         if self.pack_stream_bytes_unconsumed != 0 {
@@ -1464,7 +1498,7 @@ impl SevenZip {
                 return Status::Failed;
             }
             Z_CRYPTO_MAIN_ZIP | Z_CRYPTO_RAR_29 | Z_CRYPTO_AES_256_SHA_256 => {
-                // DEVIATION: a->entry flags cannot be set from here (see module docs).
+                self.mark_archive_entry_encrypted(ar);
                 self.has_encrypted_entries = 1;
                 archive_set_error!(
                     ar,
@@ -3462,7 +3496,8 @@ impl SevenZip {
             match folder.coders[i].codec {
                 Z_CRYPTO_MAIN_ZIP | Z_CRYPTO_RAR_29 | Z_CRYPTO_AES_256_SHA_256 => {
                     // For entry that is associated with this folder, mark it as encrypted
-                    // (data+metadata). DEVIATION: a->entry is not reachable (see module docs).
+                    // (data+metadata).
+                    self.mark_archive_entry_encrypted(ar);
                     self.has_encrypted_entries = 1;
                     archive_set_error!(
                         ar,
