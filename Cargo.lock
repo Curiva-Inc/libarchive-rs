@@ -80,6 +80,14 @@ name = "lzma-oracle"
 version = "0.1.0"
 
 [[package]]
+name = "rfilters-difftest"
+version = "0.1.0"
+dependencies = [
+ "archive",
+ "archive-oracle",
+]
+
+[[package]]
 name = "rs-bzip2"
 version = "0.1.0"
 
