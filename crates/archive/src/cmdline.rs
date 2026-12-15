@@ -48,7 +48,11 @@ impl AStr {
     /// `as.s` read as a C string (empty for a never-written string, where
     /// the C would dereference NULL; unreachable for a non-empty path).
     fn cstr(&self) -> &[u8] {
-        let n = self.data.iter().position(|&b| b == 0).unwrap_or(self.data.len());
+        let n = self
+            .data
+            .iter()
+            .position(|&b| b == 0)
+            .unwrap_or(self.data.len());
         &self.data[..n]
     }
 }
