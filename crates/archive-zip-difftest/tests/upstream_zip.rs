@@ -54,8 +54,14 @@ fn finish_encrypted(a: &mut ArchiveRead, count: i32) {
 #[test]
 fn read_format_zip_encryption_data() {
     // Password protected, headers not encrypted. Password is "12345678".
-    let mut a = open_all(reference_file("test_read_format_zip_encryption_data.zip"), &[]);
-    assert_eq!(a.has_encrypted_entries(), ARCHIVE_READ_FORMAT_ENCRYPTION_DONT_KNOW);
+    let mut a = open_all(
+        reference_file("test_read_format_zip_encryption_data.zip"),
+        &[],
+    );
+    assert_eq!(
+        a.has_encrypted_entries(),
+        ARCHIVE_READ_FORMAT_ENCRYPTION_DONT_KNOW
+    );
     for name in ["bar.txt", "foo.txt"] {
         let (r, h) = next(&mut a);
         assert_eq!(r, Status::Ok);
@@ -77,11 +83,17 @@ fn read_format_zip_traditional_encryption_data() {
     let name = "test_read_format_zip_traditional_encryption_data.zip";
     // Without a password.
     let mut a = open_all(reference_file(name), &[]);
-    assert_eq!(a.has_encrypted_entries(), ARCHIVE_READ_FORMAT_ENCRYPTION_DONT_KNOW);
+    assert_eq!(
+        a.has_encrypted_entries(),
+        ARCHIVE_READ_FORMAT_ENCRYPTION_DONT_KNOW
+    );
     for n in ["bar.txt", "foo.txt"] {
         let (r, h) = next(&mut a);
         assert_eq!(r, Status::Ok);
-        assert_eq!((h.mode, h.name.as_str(), h.size), (AE_IFREG | 0o644, n, 495));
+        assert_eq!(
+            (h.mode, h.name.as_str(), h.size),
+            (AE_IFREG | 0o644, n, 495)
+        );
         assert!(h.data_enc && !h.meta_enc);
         assert_eq!(a.has_encrypted_entries(), 1);
         let mut buff = [0u8; 512];
@@ -90,12 +102,21 @@ fn read_format_zip_traditional_encryption_data() {
     finish_encrypted(&mut a, 2);
 
     // With three passphrases, the last one valid.
-    let mut a = open_all(reference_file(name), &["invalid_pass", "invalid_phrase", "12345678"]);
-    assert_eq!(a.has_encrypted_entries(), ARCHIVE_READ_FORMAT_ENCRYPTION_DONT_KNOW);
+    let mut a = open_all(
+        reference_file(name),
+        &["invalid_pass", "invalid_phrase", "12345678"],
+    );
+    assert_eq!(
+        a.has_encrypted_entries(),
+        ARCHIVE_READ_FORMAT_ENCRYPTION_DONT_KNOW
+    );
     for n in ["bar.txt", "foo.txt"] {
         let (r, h) = next(&mut a);
         assert_eq!(r, Status::Ok);
-        assert_eq!((h.mode, h.name.as_str(), h.size), (AE_IFREG | 0o644, n, 495));
+        assert_eq!(
+            (h.mode, h.name.as_str(), h.size),
+            (AE_IFREG | 0o644, n, 495)
+        );
         assert!(h.data_enc && !h.meta_enc);
         assert_eq!(a.has_encrypted_entries(), 1);
         let mut buff = [0u8; 512];
@@ -113,20 +134,32 @@ fn read_format_zip_winzip_aes() {
         "test_read_format_zip_winzip_aes256_stored.zip",
     ] {
         let mut a = open_all(reference_file(name), &[]);
-        assert_eq!(a.has_encrypted_entries(), ARCHIVE_READ_FORMAT_ENCRYPTION_DONT_KNOW);
+        assert_eq!(
+            a.has_encrypted_entries(),
+            ARCHIVE_READ_FORMAT_ENCRYPTION_DONT_KNOW
+        );
         let (r, h) = next(&mut a);
         assert_eq!(r, Status::Ok);
-        assert_eq!((h.mode, h.name.as_str(), h.size), (AE_IFREG | 0o644, "README", 6818));
+        assert_eq!(
+            (h.mode, h.name.as_str(), h.size),
+            (AE_IFREG | 0o644, "README", 6818)
+        );
         assert!(h.data_enc && !h.meta_enc);
         assert_eq!(a.has_encrypted_entries(), 1);
         let mut buff = [0u8; 512];
         assert_eq!(a.read_data(&mut buff), ARCHIVE_FAILED as isize, "{name}");
         finish_encrypted(&mut a, 1);
 
-        let mut a = open_all(reference_file(name), &["invalid_pass", "invalid_phrase", "password"]);
+        let mut a = open_all(
+            reference_file(name),
+            &["invalid_pass", "invalid_phrase", "password"],
+        );
         let (r, h) = next(&mut a);
         assert_eq!(r, Status::Ok);
-        assert_eq!((h.mode, h.name.as_str(), h.size), (AE_IFREG | 0o644, "README", 6818));
+        assert_eq!(
+            (h.mode, h.name.as_str(), h.size),
+            (AE_IFREG | 0o644, "README", 6818)
+        );
         assert_eq!(a.read_data(&mut buff), 512, "{name}");
         finish_encrypted(&mut a, 1);
     }
@@ -135,7 +168,10 @@ fn read_format_zip_winzip_aes() {
 // C: test_read_format_zip_comment_stored.c
 #[test]
 fn read_format_zip_comment_stored() {
-    for name in ["test_read_format_zip_comment_stored_1.zip", "test_read_format_zip_comment_stored_2.zip"] {
+    for name in [
+        "test_read_format_zip_comment_stored_1.zip",
+        "test_read_format_zip_comment_stored_2.zip",
+    ] {
         let mut a = ArchiveRead::new();
         assert_eq!(zip::support(&mut a), Status::Ok);
         assert_eq!(a.open_memory2(reference_file(name), 1), Status::Ok);
@@ -145,7 +181,10 @@ fn read_format_zip_comment_stored() {
         assert_eq!(a.has_encrypted_entries(), 0);
         let (r, h) = next(&mut a);
         assert_eq!(r, Status::Ok);
-        assert_eq!((h.name.as_str(), h.mode, h.size), ("build.sh", AE_IFREG | 0o755, 23));
+        assert_eq!(
+            (h.name.as_str(), h.mode, h.size),
+            ("build.sh", AE_IFREG | 0o755, 23)
+        );
         assert_eq!(a.has_encrypted_entries(), 0);
         assert_eq!(a.next_header().0, Status::Eof);
         assert_eq!(a.has_encrypted_entries(), 0);
@@ -153,7 +192,10 @@ fn read_format_zip_comment_stored() {
     }
 }
 
-fn write_to_memory(setup: impl FnOnce(&mut ArchiveWrite), f: impl FnOnce(&mut ArchiveWrite)) -> Vec<u8> {
+fn write_to_memory(
+    setup: impl FnOnce(&mut ArchiveWrite),
+    f: impl FnOnce(&mut ArchiveWrite),
+) -> Vec<u8> {
     let mut a = ArchiveWrite::new();
     assert_eq!(wzip::set_format(&mut a), Status::Ok);
     assert_eq!(a.set_bytes_per_block(1), Status::Ok);
@@ -230,7 +272,10 @@ fn write_format_zip_entry_size_unset() {
     assert_eq!(r.read_data(&mut data), 10);
     assert_eq!(&data[..10], b"abcdefghij");
     let (st, h) = next(&mut r);
-    assert_eq!((st, h.name.as_str(), h.mode), (Status::Ok, "folder/", AE_IFDIR | 0o755));
+    assert_eq!(
+        (st, h.name.as_str(), h.mode),
+        (Status::Ok, "folder/", AE_IFDIR | 0o755)
+    );
 }
 
 // C: test_write_format_zip_compression_store.c (store: no compression, sizes known)

@@ -9,7 +9,10 @@ publish = false
 [dependencies]
 archive = { path = "../archive" }
 archive-oracle = { path = "../archive-oracle" }
-archive-difftest = { path = "../archive-difftest" }
+
 
 [lib]
 path = "src/lib.rs"
+
+[dev-dependencies]
+archive-difftest = { path = "../archive-difftest" }

@@ -1,3 +1,4 @@
+#![allow(clippy::field_reassign_with_default)]
 //! READ side: the Rust zip reader against the C oracle.
 
 use archive_oracle::{read_archive, DataMode, EntrySpec, ReadOptions, WriteOptions};
@@ -6,9 +7,14 @@ use std::path::PathBuf;
 
 fn fixture_dir() -> PathBuf {
     for base in [
-        std::env::var("LIBARCHIVE_RS_ORACLE_SRC").ok().map(PathBuf::from),
+        std::env::var("LIBARCHIVE_RS_ORACLE_SRC")
+            .ok()
+            .map(PathBuf::from),
         Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../oracle/libarchive")),
-        Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../libarchive-rs/oracle/libarchive")),
+        Some(
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../libarchive-rs/oracle/libarchive"),
+        ),
         dirs_home().map(|h| h.join("curiva/libarchive-rs/oracle/libarchive")),
     ]
     .into_iter()
@@ -121,14 +127,29 @@ fn sample_entries() -> Vec<EntrySpec> {
     let mut f1 = EntrySpec::file("dir/a.txt", &text);
     f1.uid = 1000;
     f1.gid = 100;
-    f1.mtime = Some(archive_oracle::Timespec { sec: 1_700_000_000, nsec: 0 });
-    f1.atime = Some(archive_oracle::Timespec { sec: 1_700_000_100, nsec: 0 });
-    f1.ctime = Some(archive_oracle::Timespec { sec: 1_700_000_200, nsec: 0 });
+    f1.mtime = Some(archive_oracle::Timespec {
+        sec: 1_700_000_000,
+        nsec: 0,
+    });
+    f1.atime = Some(archive_oracle::Timespec {
+        sec: 1_700_000_100,
+        nsec: 0,
+    });
+    f1.ctime = Some(archive_oracle::Timespec {
+        sec: 1_700_000_200,
+        nsec: 0,
+    });
     let mut f2 = EntrySpec::file("big.bin", &big);
-    f2.mtime = Some(archive_oracle::Timespec { sec: 1_500_000_000, nsec: 0 });
+    f2.mtime = Some(archive_oracle::Timespec {
+        sec: 1_500_000_000,
+        nsec: 0,
+    });
     let mut f3 = EntrySpec::file("exe", b"#!/bin/sh\necho\n");
     f3.perm = 0o755;
-    f3.mtime = Some(archive_oracle::Timespec { sec: 1_400_000_000, nsec: 0 });
+    f3.mtime = Some(archive_oracle::Timespec {
+        sec: 1_400_000_000,
+        nsec: 0,
+    });
     vec![
         EntrySpec::dir("dir/"),
         f1,
@@ -147,7 +168,11 @@ fn oracle_zip(entries: &[EntrySpec], options: &[&str], pass: Option<&str>) -> Ve
     }
     w.passphrase = pass.map(|s| s.to_string());
     let rep = archive_oracle::write_archive(entries, &w);
-    assert!(rep.errors.iter().all(|e| e.2.code == -20), "oracle write {options:?}: {:?}", rep.errors);
+    assert!(
+        rep.errors.iter().all(|e| e.2.code == -20),
+        "oracle write {options:?}: {:?}",
+        rep.errors
+    );
     rep.bytes
 }
 
@@ -202,7 +227,10 @@ fn mutations() {
             bases.push((n, b));
         }
     }
-    let total: usize = std::env::var("ZIP_MUTATIONS").ok().and_then(|s| s.parse().ok()).unwrap_or(2400);
+    let total: usize = std::env::var("ZIP_MUTATIONS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(2400);
     let mut rng = Rng(0x5eed_1234_abcd_0001);
     let mut tally = std::collections::BTreeMap::new();
     let mut data_errs = 0usize;
@@ -214,8 +242,14 @@ fn mutations() {
         let m = mutate(base, &mut rng);
         let o = if i % 5 == 4 { &pw } else { &sets[i % 3] };
         let (c, r) = both(&m, o);
-        archive_difftest::assert_reports_equal(&format!("mutation {i} of {name} [{:?}]", o.formats), &c, &r);
-        *tally.entry((c.end.code, c.entries.len().min(1))).or_insert(0usize) += 1;
+        archive_difftest::assert_reports_equal(
+            &format!("mutation {i} of {name} [{:?}]", o.formats),
+            &c,
+            &r,
+        );
+        *tally
+            .entry((c.end.code, c.entries.len().min(1)))
+            .or_insert(0usize) += 1;
         if c.entries.iter().any(|e| e.data_error.is_some()) {
             data_errs += 1;
         }

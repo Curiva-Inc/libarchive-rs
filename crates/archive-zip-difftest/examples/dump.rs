@@ -1,3 +1,4 @@
+#![allow(clippy::field_reassign_with_default)]
 //! dump <file.uu|file.zip> [format] : condensed side-by-side of oracle and Rust reads.
 use archive_oracle::*;
 use archive_zip_difftest::*;
@@ -10,7 +11,10 @@ fn brief(r: &ReadReport) -> String {
             e.entry.size, e.entry.mtime, e.entry.uid, e.data.len(), e.data_error, e.format_name
         );
     }
-    s += &format!("end={:?}\nclose={:?}\nfmt={:?} setup={:?}\n", r.end, r.close, r.format_name, r.setup_errors);
+    s += &format!(
+        "end={:?}\nclose={:?}\nfmt={:?} setup={:?}\n",
+        r.end, r.close, r.format_name, r.setup_errors
+    );
     s
 }
 fn main() {
@@ -24,7 +28,11 @@ fn main() {
     o.formats = vec![fmt];
     o.filters = vec!["none".into()];
     for p in a.iter().skip(3) {
-        if let Some(x) = p.strip_prefix("pw=") { o.passphrases.push(x.into()); } else { o.options.push(p.clone()); }
+        if let Some(x) = p.strip_prefix("pw=") {
+            o.passphrases.push(x.into());
+        } else {
+            o.options.push(p.clone());
+        }
     }
     let mut c = read_archive(&b, &o);
     normalize(&mut c);

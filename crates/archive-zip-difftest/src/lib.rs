@@ -2,9 +2,9 @@
 //! `ReadReport`, a uudecoder for the upstream `.uu` fixtures and a fixed-seed mutator.
 
 use archive::entry::Entry;
-use archive::ArchiveObject;
 use archive::error::Status as RStatus;
 use archive::read::ArchiveRead;
+use archive::ArchiveObject;
 use archive_oracle::{
     Bytes, DataMode, EntryRecord, EntrySpec, ReadEntry, ReadOptions, ReadReport, Status, StrField,
     Timespec, WriteOptions, WriteReport,
@@ -159,7 +159,10 @@ pub fn rust_read(bytes: &[u8], opts: &ReadOptions) -> ReadReport {
                 header,
                 entry,
                 format_code: ar.archive_mut().format(),
-                format_name: ar.archive_mut().format_name().map(|n| Bytes(n.as_bytes().to_vec())),
+                format_name: ar
+                    .archive_mut()
+                    .format_name()
+                    .map(|n| Bytes(n.as_bytes().to_vec())),
                 ..Default::default()
             };
             read_data(&mut ar, opts.data_mode, &mut re);
@@ -171,10 +174,17 @@ pub fn rust_read(bytes: &[u8], opts: &ReadOptions) -> ReadReport {
             }
         }
         rep.format_code = ar.archive_mut().format();
-        rep.format_name = ar.archive_mut().format_name().map(|n| Bytes(n.as_bytes().to_vec()));
+        rep.format_name = ar
+            .archive_mut()
+            .format_name()
+            .map(|n| Bytes(n.as_bytes().to_vec()));
         rep.file_count = ar.archive_mut().file_count();
     } else {
-        rep.end = rep.setup_errors.last().map(|(_, s)| s.clone()).unwrap_or_default();
+        rep.end = rep
+            .setup_errors
+            .last()
+            .map(|(_, s)| s.clone())
+            .unwrap_or_default();
     }
     let crc = ar.close();
     rep.close = st(&mut ar, crc);
@@ -228,7 +238,11 @@ pub fn uudecode(text: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut started = false;
     for line in text.split(|&b| b == b'\n') {
-        let line = if line.last() == Some(&b'\r') { &line[..line.len() - 1] } else { line };
+        let line = if line.last() == Some(&b'\r') {
+            &line[..line.len() - 1]
+        } else {
+            line
+        };
         if !started {
             started = line.starts_with(b"begin");
             continue;
@@ -260,7 +274,7 @@ pub fn uudecode(text: &[u8]) -> Vec<u8> {
 /// Deterministic xorshift64* generator.
 pub struct Rng(pub u64);
 impl Rng {
-    pub fn next(&mut self) -> u64 {
+    pub fn next_u64(&mut self) -> u64 {
         let mut x = self.0;
         x ^= x >> 12;
         x ^= x << 25;
@@ -269,7 +283,7 @@ impl Rng {
         x.wrapping_mul(0x2545_F491_4F6C_DD1D)
     }
     pub fn below(&mut self, n: usize) -> usize {
-        (self.next() % n.max(1) as u64) as usize
+        (self.next_u64() % n.max(1) as u64) as usize
     }
 }
 
@@ -288,7 +302,7 @@ pub fn mutate(base: &[u8], rng: &mut Rng) -> Vec<u8> {
             }
             1 => {
                 let i = rng.below(v.len());
-                v[i] = rng.next() as u8;
+                v[i] = rng.next_u64() as u8;
             }
             2 => {
                 let l = rng.below(v.len());
@@ -314,13 +328,13 @@ pub fn mutate(base: &[u8], rng: &mut Rng) -> Vec<u8> {
                 if !sigs.is_empty() {
                     let s = sigs[rng.below(sigs.len())];
                     let i = (s + 4 + rng.below(42)).min(v.len() - 1);
-                    v[i] = rng.next() as u8;
+                    v[i] = rng.next_u64() as u8;
                 }
             }
             _ => {
                 let i = rng.below(v.len());
                 let l = 1 + rng.below(16);
-                let ins: Vec<u8> = (0..l).map(|_| rng.next() as u8).collect();
+                let ins: Vec<u8> = (0..l).map(|_| rng.next_u64() as u8).collect();
                 v.splice(i..i, ins);
             }
         }
@@ -405,7 +419,11 @@ pub fn rust_write(entries: &[EntrySpec], opts: &WriteOptions) -> WriteReport {
         chk!("set_bytes_per_block", None, ar.set_bytes_per_block(n));
     }
     if let Some(n) = opts.bytes_in_last_block {
-        chk!("set_bytes_in_last_block", None, ar.set_bytes_in_last_block(n));
+        chk!(
+            "set_bytes_in_last_block",
+            None,
+            ar.set_bytes_in_last_block(n)
+        );
     }
     let out = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let opened = chk!("open", None, ar.open(Box::new(VecSink(out.clone())))) == RStatus::Ok;
@@ -457,7 +475,9 @@ pub fn fixture_dir() -> std::path::PathBuf {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let home = std::env::var("HOME").ok().map(PathBuf::from);
     for base in [
-        std::env::var("LIBARCHIVE_RS_ORACLE_SRC").ok().map(PathBuf::from),
+        std::env::var("LIBARCHIVE_RS_ORACLE_SRC")
+            .ok()
+            .map(PathBuf::from),
         Some(manifest.join("../../oracle/libarchive")),
         home.map(|h| h.join("curiva/libarchive-rs/oracle/libarchive")),
     ]

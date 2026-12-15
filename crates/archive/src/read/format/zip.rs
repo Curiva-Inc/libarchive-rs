@@ -5,6 +5,14 @@
 //! format by its module name, so both readers live in one [`Zip`] object that
 //! bids twice (streamable first, seekable second, exactly as the C bidders are
 //! called in registration order) and remembers which one won.
+// These mirror the C control flow one-to-one; keep it that way.
+#![allow(
+    clippy::collapsible_if,
+    clippy::manual_range_patterns,
+    clippy::while_let_loop,
+    clippy::if_same_then_else
+)]
+
 //
 // DEVIATION: `support_streamable()` followed by a separate `support_seekable()`
 // call registers only the first one (the framework rejects a second format named
@@ -46,7 +54,6 @@ const LA_FROM_CENTRAL_DIRECTORY: u8 = 1 << 1;
 
 const WINZIP_AES_ENCRYPTION: u8 = 99;
 const AUTH_CODE_SIZE: usize = 10;
-const AES_VENDOR_AE_1: u32 = 0x0001;
 const AES_VENDOR_AE_2: u32 = 0x0002;
 
 /// `struct zip_entry`.
@@ -132,7 +139,11 @@ const fn make_crc_table() -> [u32; 256] {
         let mut c = n as u32;
         let mut k = 0;
         while k < 8 {
-            c = if c & 1 != 0 { 0xedb8_8320 ^ (c >> 1) } else { c >> 1 };
+            c = if c & 1 != 0 {
+                0xedb8_8320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
             k += 1;
         }
         t[n] = c;
@@ -432,16 +443,6 @@ impl Zip {
         self.entry.unwrap_or(0)
     }
 
-    /// `zip->entry->...` accessor.
-    fn ze(&self) -> &ZipEntry {
-        &self.zip_entries[self.ei()]
-    }
-
-    fn ze_mut(&mut self) -> &mut ZipEntry {
-        let i = self.ei();
-        &mut self.zip_entries[i]
-    }
-
     fn drop_crypto(&mut self) {
         self.cctx = None;
         self.hctx = None;
@@ -501,40 +502,61 @@ impl Zip {
                     // Zip64 extended information extra field.
                     zip_entry.flags |= LA_USED_ZIP64;
                     if zip_entry.uncompressed_size == 0xffff_ffff {
-                        let mut t = 0u64;
-                        if datasize < 8 || {
-                            t = archive_le64dec(&p[offset..]);
-                            t > i64::MAX as u64
-                        } {
-                            ar.set_error(ARCHIVE_ERRNO_FILE_FORMAT, "Malformed 64-bit uncompressed size");
-                            return Status::Failed;
-                        }
+                        let t = if datasize < 8 {
+                            None
+                        } else {
+                            Some(archive_le64dec(&p[offset..]))
+                        };
+                        let t = match t {
+                            Some(t) if t <= i64::MAX as u64 => t,
+                            _ => {
+                                ar.set_error(
+                                    ARCHIVE_ERRNO_FILE_FORMAT,
+                                    "Malformed 64-bit uncompressed size",
+                                );
+                                return Status::Failed;
+                            }
+                        };
                         zip_entry.uncompressed_size = t as i64;
                         offset += 8;
                         datasize -= 8;
                     }
                     if zip_entry.compressed_size == 0xffff_ffff {
-                        let mut t = 0u64;
-                        if datasize < 8 || {
-                            t = archive_le64dec(&p[offset..]);
-                            t > i64::MAX as u64
-                        } {
-                            ar.set_error(ARCHIVE_ERRNO_FILE_FORMAT, "Malformed 64-bit compressed size");
-                            return Status::Failed;
-                        }
+                        let t = if datasize < 8 {
+                            None
+                        } else {
+                            Some(archive_le64dec(&p[offset..]))
+                        };
+                        let t = match t {
+                            Some(t) if t <= i64::MAX as u64 => t,
+                            _ => {
+                                ar.set_error(
+                                    ARCHIVE_ERRNO_FILE_FORMAT,
+                                    "Malformed 64-bit compressed size",
+                                );
+                                return Status::Failed;
+                            }
+                        };
                         zip_entry.compressed_size = t as i64;
                         offset += 8;
                         datasize -= 8;
                     }
                     if zip_entry.local_header_offset == 0xffff_ffff {
-                        let mut t = 0u64;
-                        if datasize < 8 || {
-                            t = archive_le64dec(&p[offset..]);
-                            t > i64::MAX as u64
-                        } {
-                            ar.set_error(ARCHIVE_ERRNO_FILE_FORMAT, "Malformed 64-bit local header offset");
-                            return Status::Failed;
-                        }
+                        let t = if datasize < 8 {
+                            None
+                        } else {
+                            Some(archive_le64dec(&p[offset..]))
+                        };
+                        let t = match t {
+                            Some(t) if t <= i64::MAX as u64 => t,
+                            _ => {
+                                ar.set_error(
+                                    ARCHIVE_ERRNO_FILE_FORMAT,
+                                    "Malformed 64-bit local header offset",
+                                );
+                                return Status::Failed;
+                            }
+                        };
                         zip_entry.local_header_offset = t as i64;
                         offset += 8;
                         datasize -= 8;
@@ -994,7 +1016,9 @@ impl Zip {
             // directory.  If both have it, warn about mismatches.
             if self.zip_entries[ei].crc32 == 0 {
                 self.zip_entries[ei].crc32 = zip_entry_central_dir.crc32;
-            } else if !self.ignore_crc32 && self.zip_entries[ei].crc32 != zip_entry_central_dir.crc32 {
+            } else if !self.ignore_crc32
+                && self.zip_entries[ei].crc32 != zip_entry_central_dir.crc32
+            {
                 ar.set_error(ARCHIVE_ERRNO_FILE_FORMAT, "Inconsistent CRC32 values");
                 ret = Status::Warn;
             }
@@ -1132,7 +1156,10 @@ impl Zip {
             }
 
             if ar.read_consume(linkname_length as i64) < 0 {
-                ar.set_error(ARCHIVE_ERRNO_MISC, "Read error skipping symlink target name");
+                ar.set_error(
+                    ARCHIVE_ERRNO_MISC,
+                    "Read error skipping symlink target name",
+                );
                 return Status::Fatal;
             }
         } else if 0 == (self.zip_entries[ei].zip_flags & ZIP_LENGTH_AT_END)
@@ -1145,7 +1172,9 @@ impl Zip {
         self.entry_bytes_remaining = self.zip_entries[ei].compressed_size;
 
         // If there's no body, force read_data() to return EOF immediately.
-        if 0 == (self.zip_entries[ei].zip_flags & ZIP_LENGTH_AT_END) && self.entry_bytes_remaining < 1 {
+        if 0 == (self.zip_entries[ei].zip_flags & ZIP_LENGTH_AT_END)
+            && self.entry_bytes_remaining < 1
+        {
             self.end_of_entry = true;
         }
 
@@ -1162,7 +1191,11 @@ impl Zip {
     }
 
     // C: check_authentication_code
-    fn check_authentication_code(&mut self, ar: &mut ArchiveRead, given: Option<[u8; AUTH_CODE_SIZE]>) -> Status {
+    fn check_authentication_code(
+        &mut self,
+        ar: &mut ArchiveRead,
+        given: Option<[u8; AUTH_CODE_SIZE]>,
+    ) -> Status {
         // Check authentication code.
         if let Some(h) = self.hctx.as_mut() {
             let hmac = h.finalize();
@@ -1332,7 +1365,11 @@ impl Zip {
     // C: zip_read_data_none
     fn zip_read_data_none(&mut self, ar: &mut ArchiveRead, out: &mut Vec<u8>) -> Status {
         let ei = self.ei();
-        let trailing_extra: isize = if self.hctx.is_some() { AUTH_CODE_SIZE as isize } else { 0 };
+        let trailing_extra: isize = if self.hctx.is_some() {
+            AUTH_CODE_SIZE as isize
+        } else {
+            0
+        };
         let mut buff: Vec<u8>;
         let bytes_avail: isize;
 
@@ -1355,7 +1392,9 @@ impl Zip {
             let t = trailing_extra as usize;
             let aes2 = self.hctx.is_some() && self.zip_entries[ei].aes_vendor == AES_VENDOR_AE_2;
             if &b[t..t + 4] == b"PK\x07\x08"
-                && (archive_le32dec(&b[t + 4..]) == self.computed_crc32 || self.ignore_crc32 || aes2)
+                && (archive_le32dec(&b[t + 4..]) == self.computed_crc32
+                    || self.ignore_crc32
+                    || aes2)
             {
                 let given = if self.hctx.is_some() {
                     let mut c = [0u8; AUTH_CODE_SIZE];
@@ -1464,7 +1503,10 @@ impl Zip {
         let mut strm = rs_lzma::common::stream::Stream::new();
         let r = strm.stream_decoder(u64::MAX, 0);
         if r != rs_lzma::common::types::Ret::Ok {
-            ar.set_error(ARCHIVE_ERRNO_MISC, format!("xz initialization failed({})", r as i32));
+            ar.set_error(
+                ARCHIVE_ERRNO_MISC,
+                format!("xz initialization failed({})", r as i32),
+            );
             return Status::Failed;
         }
 
@@ -1487,7 +1529,10 @@ impl Zip {
         let mut strm = rs_lzma::common::stream::Stream::new();
         let r = strm.alone_decoder(u64::MAX);
         if r != Ret::Ok {
-            ar.set_error(ARCHIVE_ERRNO_MISC, format!("lzma initialization failed({})", r as i32));
+            ar.set_error(
+                ARCHIVE_ERRNO_MISC,
+                format!("lzma initialization failed({})", r as i32),
+            );
             return Status::Failed;
         }
 
@@ -1496,7 +1541,11 @@ impl Zip {
         self.lzma = Some(strm);
 
         // Read magic1,magic2,lzma_params from the ZIPX stream.
-        let p = if self.entry_bytes_remaining < 9 { None } else { peek(ar, 9) };
+        let p = if self.entry_bytes_remaining < 9 {
+            None
+        } else {
+            peek(ar, 9)
+        };
         let Some(p) = p else {
             ar.set_error(ARCHIVE_ERRNO_FILE_FORMAT, "Truncated lzma data");
             return Status::Fatal;
@@ -1576,7 +1625,10 @@ impl Zip {
         let mut end_of_entry = false;
         match lz_ret {
             Ret::DataError => {
-                ar.set_error(ARCHIVE_ERRNO_MISC, format!("xz data error (error {})", lz_ret as i32));
+                ar.set_error(
+                    ARCHIVE_ERRNO_MISC,
+                    format!("xz data error (error {})", lz_ret as i32),
+                );
                 return Status::Fatal;
             }
             Ret::NoCheck | Ret::Ok => {}
@@ -1589,7 +1641,10 @@ impl Zip {
                 end_of_entry = true;
             }
             _ => {
-                ar.set_error(ARCHIVE_ERRNO_MISC, format!("xz unknown error {}", lz_ret as i32));
+                ar.set_error(
+                    ARCHIVE_ERRNO_MISC,
+                    format!("xz unknown error {}", lz_ret as i32),
+                );
                 return Status::Fatal;
             }
         }
@@ -1653,7 +1708,10 @@ impl Zip {
         let (lz_ret, used_in, used_out) = strm.code(Action::Run, &input[..in_bytes], &mut out[..]);
         match lz_ret {
             Ret::DataError => {
-                ar.set_error(ARCHIVE_ERRNO_MISC, format!("lzma data error (error {})", lz_ret as i32));
+                ar.set_error(
+                    ARCHIVE_ERRNO_MISC,
+                    format!("lzma data error (error {})", lz_ret as i32),
+                );
                 return Status::Fatal;
             }
             // This case is optional in lzma alone format. It can happen, but most of
@@ -1667,7 +1725,10 @@ impl Zip {
             }
             Ret::Ok => {}
             _ => {
-                ar.set_error(ARCHIVE_ERRNO_MISC, format!("lzma unknown error {}", lz_ret as i32));
+                ar.set_error(
+                    ARCHIVE_ERRNO_MISC,
+                    format!("lzma unknown error {}", lz_ret as i32),
+                );
                 return Status::Fatal;
             }
         }
@@ -1711,7 +1772,10 @@ impl Zip {
 
         // Read Ppmd8 header (2 bytes).
         let Some(p) = peek(ar, 2) else {
-            ar.set_error(ARCHIVE_ERRNO_FILE_FORMAT, "Truncated file data in PPMd8 stream");
+            ar.set_error(
+                ARCHIVE_ERRNO_FILE_FORMAT,
+                "Truncated file data in PPMd8 stream",
+            );
             return Status::Fatal;
         };
         ar.read_consume(2);
@@ -1737,7 +1801,10 @@ impl Zip {
         if !self.ppmd8.alloc(mem << 20) {
             ar.set_error(
                 libc_enomem(),
-                format!("Unable to allocate memory for PPMd8 stream: {} bytes", mem << 20),
+                format!(
+                    "Unable to allocate memory for PPMd8 stream: {} bytes",
+                    mem << 20
+                ),
             );
             return Status::Fatal;
         }
@@ -1761,7 +1828,10 @@ impl Zip {
             ppmd8.range_dec_init(&mut inp)
         };
         if !ok {
-            ar.set_error(ARCHIVE_ERRNO_PROGRAMMER, "PPMd8 stream range decoder initialization error");
+            ar.set_error(
+                ARCHIVE_ERRNO_PROGRAMMER,
+                "PPMd8 stream range decoder initialization error",
+            );
             return Status::Fatal;
         }
 
@@ -1861,7 +1931,10 @@ impl Zip {
         match rs_bzip2::Decompressor::with_params(0, 1) {
             Ok(d) => self.bzstream = Some(d),
             Err(r) => {
-                ar.set_error(ARCHIVE_ERRNO_MISC, format!("bzip2 initialization failed({})", r));
+                ar.set_error(
+                    ARCHIVE_ERRNO_MISC,
+                    format!("bzip2 initialization failed({})", r),
+                );
                 return Status::Failed;
             }
         }
@@ -2088,12 +2161,14 @@ impl Zip {
                 }
 
                 if !length_at_end && self.entry_bytes_remaining > 0 {
-                    if (self.decrypted_bytes_remaining + buff_remaining) as i64 > self.entry_bytes_remaining {
+                    if (self.decrypted_bytes_remaining + buff_remaining) as i64
+                        > self.entry_bytes_remaining
+                    {
                         if self.entry_bytes_remaining < self.decrypted_bytes_remaining as i64 {
                             buff_remaining = 0;
                         } else {
-                            buff_remaining =
-                                self.entry_bytes_remaining as usize - self.decrypted_bytes_remaining;
+                            buff_remaining = self.entry_bytes_remaining as usize
+                                - self.decrypted_bytes_remaining;
                         }
                     }
                 }
@@ -2135,7 +2210,10 @@ impl Zip {
                 return Status::Fatal;
             }
             _ => {
-                ar.set_error(ARCHIVE_ERRNO_MISC, format!("ZIP decompression failed ({})", r));
+                ar.set_error(
+                    ARCHIVE_ERRNO_MISC,
+                    format!("ZIP decompression failed ({})", r),
+                );
                 return Status::Fatal;
             }
         }
@@ -2206,7 +2284,10 @@ impl Zip {
         if archive_le16dec(&p[4..]) != 3 {
             ar.set_error(
                 ARCHIVE_ERRNO_FILE_FORMAT,
-                format!("Unsupported encryption format version: {}", archive_le16dec(&p[4..])),
+                format!(
+                    "Unsupported encryption format version: {}",
+                    archive_le16dec(&p[4..])
+                ),
             );
             return Status::Failed;
         }
@@ -2214,8 +2295,8 @@ impl Zip {
         // Read an encryption algorithm field.
         self.alg_id = u32::from(archive_le16dec(&p[6..]));
         match self.alg_id {
-            0x6601 | 0x6602 | 0x6603 | 0x6609 | 0x660E | 0x660F | 0x6610 | 0x6702 | 0x6720 | 0x6721
-            | 0x6801 => {
+            0x6601 | 0x6602 | 0x6603 | 0x6609 | 0x660E | 0x660F | 0x6610 | 0x6702 | 0x6720
+            | 0x6721 | 0x6801 => {
                 // Supported encryption algorithm.
             }
             _ => {
@@ -2404,7 +2485,9 @@ impl Zip {
             3 => (16, 32),
             _ => corrupted!(),
         };
-        let Some(p) = peek(ar, salt_len + 2) else { truncated!() };
+        let Some(p) = peek(ar, salt_len + 2) else {
+            truncated!()
+        };
 
         let mut derived_key = [0u8; 66];
         let mut retry = 0;
@@ -2458,7 +2541,9 @@ impl Zip {
         self.hctx = Some(HmacSha1::new(&derived_key[key_len..key_len * 2]));
         ar.read_consume((salt_len + 2) as i64);
         self.entry_bytes_remaining -= (salt_len + 2 + AUTH_CODE_SIZE) as i64;
-        if 0 == (self.zip_entries[ei].zip_flags & ZIP_LENGTH_AT_END) && self.entry_bytes_remaining < 0 {
+        if 0 == (self.zip_entries[ei].zip_flags & ZIP_LENGTH_AT_END)
+            && self.entry_bytes_remaining < 0
+        {
             corrupted!();
         }
         self.entry_compressed_bytes_read += (salt_len + 2 + AUTH_CODE_SIZE) as i64;
@@ -2705,7 +2790,9 @@ impl Zip {
         let ei = self.ei();
 
         // So we know we're streaming...
-        if 0 == (self.zip_entries[ei].zip_flags & ZIP_LENGTH_AT_END) || self.zip_entries[ei].compressed_size > 0 {
+        if 0 == (self.zip_entries[ei].zip_flags & ZIP_LENGTH_AT_END)
+            || self.zip_entries[ei].compressed_size > 0
+        {
             // We know the compressed length, so we can just skip.
             bytes_skipped = ar.read_consume(self.entry_bytes_remaining);
             if bytes_skipped < 0 {
@@ -2766,7 +2853,11 @@ impl Zip {
                         p += 2;
                     } else if buff[u + 3] == 7 {
                         p += 1;
-                    } else if buff[u + 3] == 8 && buff[u + 2] == 7 && buff[u + 1] == b'K' && buff[u] == b'P' {
+                    } else if buff[u + 3] == 8
+                        && buff[u + 2] == 7
+                        && buff[u + 1] == b'K'
+                        && buff[u] == b'P'
+                    {
                         found = Some(u);
                         break;
                     } else {
@@ -3095,7 +3186,12 @@ impl Zip {
                 ar.set_error(ARCHIVE_ERRNO_FILE_FORMAT, "Truncated ZIP file header");
                 return Status::Fatal;
             };
-            let r = self.process_extra(ar, entry, &p[filename_length..filename_length + extra_length], &mut zip_entry);
+            let r = self.process_extra(
+                ar,
+                entry,
+                &p[filename_length..filename_length + extra_length],
+                &mut zip_entry,
+            );
             if Status::Ok != r {
                 return Status::Fatal;
             }
@@ -3179,11 +3275,21 @@ impl Zip {
     }
 
     // C: zip_read_mac_metadata
-    fn zip_read_mac_metadata(&mut self, ar: &mut ArchiveRead, entry: &mut Entry, rsrc: usize) -> Status {
+    fn zip_read_mac_metadata(
+        &mut self,
+        ar: &mut ArchiveRead,
+        entry: &mut Entry,
+        rsrc: usize,
+    ) -> Status {
         let offset = ar.filter_bytes(0);
         let (rsrc_compression, rsrc_usize, rsrc_csize, rsrc_lho) = {
             let r = &self.zip_entries[rsrc];
-            (r.compression, r.uncompressed_size, r.compressed_size, r.local_header_offset)
+            (
+                r.compression,
+                r.uncompressed_size,
+                r.compressed_size,
+                r.local_header_offset,
+            )
         };
 
         match rsrc_compression {
@@ -3218,14 +3324,20 @@ impl Zip {
         if rsrc_usize > i64::from(ZIP_MAX_METADATA) * 1_048_576 {
             ar.set_error(
                 ARCHIVE_ERRNO_FILE_FORMAT,
-                format!("Mac metadata is too large: {} > {} MiB", rsrc_usize, ZIP_MAX_METADATA),
+                format!(
+                    "Mac metadata is too large: {} > {} MiB",
+                    rsrc_usize, ZIP_MAX_METADATA
+                ),
             );
             return Status::Warn;
         }
         if rsrc_csize > i64::from(ZIP_MAX_METADATA) * 1_048_576 {
             ar.set_error(
                 ARCHIVE_ERRNO_FILE_FORMAT,
-                format!("Mac metadata is too large: {} > {} MiB", rsrc_csize, ZIP_MAX_METADATA),
+                format!(
+                    "Mac metadata is too large: {} > {} MiB",
+                    rsrc_csize, ZIP_MAX_METADATA
+                ),
             );
             return Status::Warn;
         }
@@ -3241,7 +3353,14 @@ impl Zip {
         let hsize = Self::zip_get_local_file_header_size(ar, 0);
         ar.read_consume(hsize);
 
-        let ret = self.mac_metadata_loop(ar, entry, rsrc_compression, rsrc_csize, rsrc_usize, &mut metadata);
+        let ret = self.mac_metadata_loop(
+            ar,
+            entry,
+            rsrc_compression,
+            rsrc_csize,
+            rsrc_usize,
+            &mut metadata,
+        );
 
         ar.read_seek(offset, SEEK_SET);
         self.decompress_init = false;
@@ -3297,8 +3416,11 @@ impl Zip {
                     let Some(inf) = self.inflater.as_mut() else {
                         return Status::Fatal;
                     };
-                    let (r, used_in, used_out) =
-                        inf.inflate(&input, &mut metadata[mp..mp + metadata_bytes], rs_zlib::Z_NO_FLUSH);
+                    let (r, used_in, used_out) = inf.inflate(
+                        &input,
+                        &mut metadata[mp..mp + metadata_bytes],
+                        rs_zlib::Z_NO_FLUSH,
+                    );
                     match r {
                         rs_zlib::Z_OK => {}
                         rs_zlib::Z_STREAM_END => eof = true,
@@ -3307,7 +3429,10 @@ impl Zip {
                             return Status::Fatal;
                         }
                         _ => {
-                            ar.set_error(ARCHIVE_ERRNO_MISC, format!("ZIP decompression failed ({})", r));
+                            ar.set_error(
+                                ARCHIVE_ERRNO_MISC,
+                                format!("ZIP decompression failed ({})", r),
+                            );
                             return Status::Fatal;
                         }
                     }
@@ -3322,7 +3447,9 @@ impl Zip {
             ar.read_consume(bytes_used as i64);
             remaining_bytes -= bytes_used;
         }
-        entry.copy_mac_metadata(Some(&metadata[..(uncompressed_size as usize) - metadata_bytes]));
+        entry.copy_mac_metadata(Some(
+            &metadata[..(uncompressed_size as usize) - metadata_bytes],
+        ));
         Status::Ok
     }
 
@@ -3360,7 +3487,10 @@ impl Zip {
         };
 
         let rsrc: Option<usize> = match &self.zip_entries[ei].rsrcname {
-            Some(name) => self.tree_rsrc.find_node(&name[..]).map(|n| self.tree_rsrc.get(n).idx),
+            Some(name) => self
+                .tree_rsrc
+                .find_node(&name[..])
+                .map(|n| self.tree_rsrc.get(n).idx),
             None => None,
         };
 
@@ -3525,7 +3655,12 @@ impl FormatReader for Zip {
 /// C: `archive_read_support_format_zip`
 pub fn support(ar: &mut ArchiveRead) -> Status {
     // C: streamable then seekable; both registered under the module name "zip".
-    check_magic!(ar, ARCHIVE_READ_MAGIC, ARCHIVE_STATE_NEW, "archive_read_support_format_zip");
+    check_magic!(
+        ar,
+        ARCHIVE_READ_MAGIC,
+        ARCHIVE_STATE_NEW,
+        "archive_read_support_format_zip"
+    );
     let _ = ar.register_format("zip", Box::new(Zip::new(true, true)));
     Status::Ok
 }

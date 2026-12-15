@@ -1,3 +1,4 @@
+#![allow(clippy::field_reassign_with_default)]
 //! WRITE side: the Rust zip writer against the C writer (byte-exact), and the C reader on the
 //! Rust output.
 
@@ -11,11 +12,18 @@ fn ts(sec: i64) -> Option<Timespec> {
 fn pseudo(n: usize, seed: u64) -> Vec<u8> {
     let mut r = Rng(seed);
     // Semi-compressible: runs of words from a small alphabet.
-    let words: [&[u8]; 6] = [b"alpha ", b"beta ", b"gamma\n", b"delta ", b"\x00\x01\x02", b"zz"];
+    let words: [&[u8]; 6] = [
+        b"alpha ",
+        b"beta ",
+        b"gamma\n",
+        b"delta ",
+        b"\x00\x01\x02",
+        b"zz",
+    ];
     let mut v = Vec::new();
     while v.len() < n {
         if r.below(7) == 0 {
-            v.push(r.next() as u8);
+            v.push(r.next_u64() as u8);
         } else {
             v.extend_from_slice(words[r.below(words.len())]);
         }
@@ -32,14 +40,23 @@ fn fixed(mut e: EntrySpec, t: i64) -> EntrySpec {
 }
 
 fn entry_sets() -> Vec<(&'static str, Vec<EntrySpec>)> {
-    let small = fixed(EntrySpec::file("a.txt", b"hello hello hello hello\n"), 1_600_000_000);
-    let mut sized = fixed(EntrySpec::file("dir/b.bin", &pseudo(70_000, 1)), 1_500_000_000);
+    let small = fixed(
+        EntrySpec::file("a.txt", b"hello hello hello hello\n"),
+        1_600_000_000,
+    );
+    let mut sized = fixed(
+        EntrySpec::file("dir/b.bin", &pseudo(70_000, 1)),
+        1_500_000_000,
+    );
     sized.atime = ts(1_500_000_100);
     sized.ctime = ts(1_500_000_200);
     let mut unsized_ = fixed(EntrySpec::file("c.dat", &pseudo(150_000, 2)), 1_450_000_000);
     unsized_.size = None;
     unsized_.write_mode = WriteMode::Chunked(777);
-    let mut chunked = fixed(EntrySpec::file("chunked", &pseudo(200_000, 3)), 1_400_000_000);
+    let mut chunked = fixed(
+        EntrySpec::file("chunked", &pseudo(200_000, 3)),
+        1_400_000_000,
+    );
     chunked.write_mode = WriteMode::Chunked(4096);
     let empty = fixed(EntrySpec::file("empty", b""), 1_300_000_000);
     let mut tiny = fixed(EntrySpec::file("tiny", b"0123456789"), 1_300_000_001);
@@ -55,7 +72,17 @@ fn entry_sets() -> Vec<(&'static str, Vec<EntrySpec>)> {
     huge_time.uid = -1;
     vec![
         ("simple", vec![small.clone()]),
-        ("mixed", vec![dir.clone(), small.clone(), sized.clone(), link.clone(), empty.clone(), dir2.clone()]),
+        (
+            "mixed",
+            vec![
+                dir.clone(),
+                small.clone(),
+                sized.clone(),
+                link.clone(),
+                empty.clone(),
+                dir2.clone(),
+            ],
+        ),
         ("unsized", vec![unsized_.clone(), tiny.clone()]),
         ("chunked", vec![chunked, tiny.clone()]),
         ("misc", vec![nouid, huge_time, tiny, empty]),
@@ -109,8 +136,15 @@ fn readback(what: &str, bytes: &[u8], pass: Option<&str>) {
         // The C streamable reader cannot always read its own output (e.g. bzip2 + data
         // descriptor, lzma); for store and deflate the seekable reader must succeed.
         if fmt == "zip_seekable" && (what.starts_with("store") || what.starts_with("deflate")) {
-            assert_eq!(c.end.code, 1, "{what} {fmt}: oracle failed to read back: {:?}", c.end);
-            assert!(c.entries.iter().all(|e| e.data_error.is_none()), "{what}: data error");
+            assert_eq!(
+                c.end.code, 1,
+                "{what} {fmt}: oracle failed to read back: {:?}",
+                c.end
+            );
+            assert!(
+                c.entries.iter().all(|e| e.data_error.is_none()),
+                "{what}: data error"
+            );
         }
     }
 }
@@ -119,7 +153,16 @@ fn readback(what: &str, bytes: &[u8], pass: Option<&str>) {
 fn compression_matrix() {
     let mut n = 0;
     for comp in ["store", "deflate", "bzip2", "lzma", "xz", "zstd"] {
-        for level in [None, Some(1), Some(2), Some(3), Some(5), Some(6), Some(8), Some(9)] {
+        for level in [
+            None,
+            Some(1),
+            Some(2),
+            Some(3),
+            Some(5),
+            Some(6),
+            Some(8),
+            Some(9),
+        ] {
             for extra in [None, Some("zip:zip64"), Some("zip:experimental")] {
                 let mut opts = vec![format!("zip:compression={comp}")];
                 if let Some(l) = level {
@@ -152,7 +195,6 @@ fn compression_matrix() {
 #[test]
 fn options_and_errors() {
     let sets = entry_sets();
-    let mixed = &sets[1].1;
     for opts in [
         vec!["zip:compression="],
         vec!["zip:compression=bogus"],
@@ -185,13 +227,20 @@ fn options_and_errors() {
     // Entries with non-ASCII names under several header charsets.
     let uni = vec![
         fixed(EntrySpec::file("caf\u{e9}.txt", b"data"), 1_000_000_000),
-        fixed(EntrySpec::file("\u{65e5}\u{672c}/x", b"data2"), 1_000_000_001),
+        fixed(
+            EntrySpec::file("\u{65e5}\u{672c}/x", b"data2"),
+            1_000_000_001,
+        ),
         fixed(EntrySpec::symlink("l\u{e9}", "t\u{e9}"), 1_000_000_002),
     ];
     for cs in ["UTF-8", "CP437", "ISO-8859-1", "CP932", "KOI8-R"] {
         let wo = base_opts(&[&format!("zip:hdrcharset={cs}")]);
         compare(&format!("hdrcharset={cs}"), &uni, &wo);
-        compare(&format!("hdrcharset={cs} store"), &uni, &base_opts(&[&format!("zip:hdrcharset={cs}"), "zip:compression=store"]));
+        compare(
+            &format!("hdrcharset={cs} store"),
+            &uni,
+            &base_opts(&[&format!("zip:hdrcharset={cs}"), "zip:compression=store"]),
+        );
     }
     compare("uni default", &uni, &base_opts(&[]));
 }
@@ -222,7 +271,10 @@ fn encrypted_roundtrip() {
     for enc in ["zipcrypt", "aes128", "aes256"] {
         for comp in ["store", "deflate", "bzip2", "lzma", "xz", "zstd"] {
             for (name, entries) in entry_sets() {
-                let mut wo = base_opts(&[&format!("zip:encryption={enc}"), &format!("zip:compression={comp}")]);
+                let mut wo = base_opts(&[
+                    &format!("zip:encryption={enc}"),
+                    &format!("zip:compression={comp}"),
+                ]);
                 wo.passphrase = Some("secret".into());
                 let c = write_archive(&entries, &wo);
                 let r = rust_write(&entries, &wo);
@@ -231,7 +283,11 @@ fn encrypted_roundtrip() {
                 assert_eq!(c.close, r.close);
                 eprintln!("{enc}/{comp}/{name}");
                 if !r.bytes.is_empty() && name != "fifo" && name != "empty-archive" {
-                    readback(&format!("{enc}/{comp}/{name} (rust bytes)"), &r.bytes, Some("secret"));
+                    readback(
+                        &format!("{enc}/{comp}/{name} (rust bytes)"),
+                        &r.bytes,
+                        Some("secret"),
+                    );
                 }
             }
         }

@@ -7,6 +7,8 @@
 //! the `threads` option asks for more than one thread (the C library then uses
 //! `lzma_stream_encoder_mt`, whose block layout differs).  Both produce valid xz streams.
 
+#![allow(clippy::large_enum_variant)]
+
 use crate::crc32::crc32;
 use crate::endian::*;
 use crate::entry::*;
@@ -23,7 +25,7 @@ use rs_lzma::common::types::{
     Action, Check, Filter, FilterOptions, LzmaOptions, Ret, LZMA_FILTER_LZMA1, LZMA_FILTER_LZMA2,
     LZMA_PRESET_EXTREME,
 };
-use rs_zstd::enc::ctx::{CCtx, EndOp};
+use rs_zstd::enc::ctx::CCtx;
 
 const ZIP_ENTRY_FLAG_ENCRYPTED: i32 = 1 << 0;
 const ZIP_ENTRY_FLAG_LZMA_EOPM: i32 = 1 << 1;
@@ -483,9 +485,7 @@ impl ZipWriter {
         }
         written += path.len() as i64;
         // Folders are recognized by a trailing slash.
-        if e.filetype() == AE_IFDIR
-            && (path.is_empty() || path[path.len() - 1] != b'/')
-        {
+        if e.filetype() == AE_IFDIR && (path.is_empty() || path[path.len() - 1] != b'/') {
             if ar.write_output(b"/") != Status::Ok {
                 return i64::from(ARCHIVE_FATAL);
             }
@@ -1034,10 +1034,8 @@ impl ZipWriter {
                 }
                 // Asking for the multi-threaded compressor is a no-op in zstd if
                 // it's not supported, so no need to explicitly check for it
-                let _ = c.set_parameter(
-                    rs_zstd::enc::params::C_NB_WORKERS,
-                    i32::from(self.threads),
-                );
+                let _ =
+                    c.set_parameter(rs_zstd::enc::params::C_NB_WORKERS, i32::from(self.threads));
                 self.stream = Stream::Zstd(c);
             }
             COMPRESSION_LZMA => {
@@ -1255,7 +1253,9 @@ impl ZipWriter {
                 let mut input = buff;
                 loop {
                     let (r, cin, cout) = match &mut self.stream {
-                        Stream::Lzma(s) => s.code(Action::Run, input, &mut self.buf[self.out_pos..]),
+                        Stream::Lzma(s) => {
+                            s.code(Action::Run, input, &mut self.buf[self.out_pos..])
+                        }
                         _ => return ARCHIVE_FATAL as isize,
                     };
                     input = &input[cin..];
@@ -1695,10 +1695,9 @@ impl ZipWriter {
                         self.encryption_type = Encryption::WinzipAes256;
                         ret = Status::Ok;
                     }
-                    Some(v) => ar.set_error(
-                        ARCHIVE_ERRNO_MISC,
-                        format!("zip: unknown encryption '{v}'"),
-                    ),
+                    Some(v) => {
+                        ar.set_error(ARCHIVE_ERRNO_MISC, format!("zip: unknown encryption '{v}'"))
+                    }
                 }
                 ret
             }
@@ -1761,12 +1760,7 @@ impl ZipWriter {
 }
 
 impl FormatWriter for ZipWriter {
-    fn options(
-        &mut self,
-        ar: &mut ArchiveWrite,
-        key: &str,
-        value: Option<&str>,
-    ) -> Option<Status> {
+    fn options(&mut self, ar: &mut ArchiveWrite, key: &str, value: Option<&str>) -> Option<Status> {
         Some(self.set_option(ar, key, value))
     }
 
