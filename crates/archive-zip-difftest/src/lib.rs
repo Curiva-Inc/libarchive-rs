@@ -6,7 +6,8 @@ use archive::ArchiveObject;
 use archive::error::Status as RStatus;
 use archive::read::ArchiveRead;
 use archive_oracle::{
-    Bytes, DataMode, EntryRecord, ReadEntry, ReadOptions, ReadReport, Status, StrField, Timespec,
+    Bytes, DataMode, EntryRecord, EntrySpec, ReadEntry, ReadOptions, ReadReport, Status, StrField,
+    Timespec, WriteOptions, WriteReport,
 };
 
 fn st(ar: &mut ArchiveRead, s: RStatus) -> Status {
@@ -325,4 +326,127 @@ pub fn mutate(base: &[u8], rng: &mut Rng) -> Vec<u8> {
         }
     }
     v
+}
+
+struct VecSink(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+impl archive::write::WriteSink for VecSink {
+    fn write(&mut self, _a: &mut archive::ArchiveWrite, data: &[u8]) -> isize {
+        self.0.lock().unwrap().extend_from_slice(data);
+        data.len() as isize
+    }
+}
+
+fn wst(ar: &archive::ArchiveWrite, s: RStatus) -> Status {
+    Status {
+        code: s.code(),
+        errno: ar.errno(),
+        message: ar.error_string().map(|m| Bytes(m.as_bytes().to_vec())),
+    }
+}
+
+/// Build a Rust `Entry` from the same description the oracle builds a C entry from
+/// (the subset of fields the zip writer looks at).
+pub fn build_entry(s: &EntrySpec) -> Entry {
+    let mut e = Entry::new();
+    e.set_filetype(s.filetype);
+    e.set_perm(s.perm);
+    if let Some(p) = &s.pathname {
+        e.set_pathname(&p.0[..]);
+    }
+    if let Some(p) = &s.symlink {
+        e.set_symlink(&p.0[..]);
+    }
+    e.set_uid(s.uid);
+    e.set_gid(s.gid);
+    match s.size {
+        Some(n) => e.set_size(n),
+        None => e.unset_size(),
+    }
+    if let Some(t) = s.atime {
+        e.set_atime(t.sec, t.nsec);
+    }
+    if let Some(t) = s.ctime {
+        e.set_ctime(t.sec, t.nsec);
+    }
+    if let Some(t) = s.mtime {
+        e.set_mtime(t.sec, t.nsec);
+    }
+    e
+}
+
+/// Drive the Rust writer like `archive_oracle::write_archive` drives the C one.
+pub fn rust_write(entries: &[EntrySpec], opts: &WriteOptions) -> WriteReport {
+    use archive::write::format::zip;
+    use archive::ArchiveWrite;
+    archive::string::set_locale(archive::string::Locale::C);
+    let mut rep = WriteReport::default();
+    let mut ar = ArchiveWrite::new();
+    macro_rules! chk {
+        ($label:expr, $idx:expr, $rc:expr) => {{
+            let rc: RStatus = $rc;
+            if rc != RStatus::Ok {
+                let s = wst(&ar, rc);
+                rep.errors.push(($label.to_string(), $idx, s));
+            }
+            rc
+        }};
+    }
+    assert_eq!(opts.format, "zip");
+    chk!("set_format_by_name zip", None, zip::set_format(&mut ar));
+    rep.format_code = ar.format();
+    rep.format_name = ar.format_name().map(|n| Bytes(n.as_bytes().to_vec()));
+    if let Some(p) = &opts.passphrase {
+        chk!("set_passphrase", None, ar.set_passphrase(Some(p)));
+    }
+    for o in &opts.options {
+        chk!(format!("set_options {o}"), None, ar.set_options(Some(o)));
+    }
+    if let Some(n) = opts.bytes_per_block {
+        chk!("set_bytes_per_block", None, ar.set_bytes_per_block(n));
+    }
+    if let Some(n) = opts.bytes_in_last_block {
+        chk!("set_bytes_in_last_block", None, ar.set_bytes_in_last_block(n));
+    }
+    let out = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let opened = chk!("open", None, ar.open(Box::new(VecSink(out.clone())))) == RStatus::Ok;
+    if opened {
+        'entries: for (i, s) in entries.iter().enumerate() {
+            let mut e = build_entry(s);
+            let rc = ar.write_header(&mut e);
+            if rc != RStatus::Ok {
+                let st_ = wst(&ar, rc);
+                rep.errors.push(("write_header".to_string(), Some(i), st_));
+            }
+            if rc == RStatus::Fatal {
+                break 'entries;
+            }
+            if (rc == RStatus::Ok || rc == RStatus::Warn) && !s.data.is_empty() {
+                use archive_oracle::WriteMode;
+                let chunk = match s.write_mode {
+                    WriteMode::Chunked(n) => n.max(1),
+                    _ => s.data.len(),
+                };
+                for ch in s.data.chunks(chunk) {
+                    let r = ar.write_data(ch);
+                    if r < 0 {
+                        let st_ = wst(&ar, RStatus::from_code(r as i32));
+                        rep.errors.push(("write_data".to_string(), Some(i), st_));
+                        break;
+                    }
+                }
+            }
+            let fr = ar.finish_entry();
+            if fr != RStatus::Ok {
+                let st_ = wst(&ar, fr);
+                rep.errors.push(("finish_entry".to_string(), Some(i), st_));
+            }
+            if fr == RStatus::Fatal {
+                break 'entries;
+            }
+        }
+    }
+    let crc = ar.close();
+    rep.close = wst(&ar, crc);
+    rep.bytes = out.lock().unwrap().clone();
+    rep
 }

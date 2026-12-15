@@ -19,6 +19,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "archive-capi"
+version = "0.1.0"
+dependencies = [
+ "archive",
+ "libc",
+]
+
+[[package]]
 name = "archive-cpio-difftest"
 version = "0.1.0"
 dependencies = [
@@ -93,6 +101,7 @@ dependencies = [
  "archive",
  "libarchive-fe",
  "libc",
+ "tools-difftest",
 ]
 
 [[package]]

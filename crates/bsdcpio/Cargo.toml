@@ -14,3 +14,7 @@ path = "src/main.rs"
 archive = { path = "../archive" }
 libarchive-fe = { path = "../libarchive-fe" }
 libc = "0.2"
+
+[dev-dependencies]
+tools-difftest = { path = "../tools-difftest" }
+libc = "0.2"
