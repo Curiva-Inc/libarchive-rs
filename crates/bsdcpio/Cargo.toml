@@ -1,0 +1,16 @@
+[package]
+name = "bsdcpio"
+description = "Rust port of libarchive's bsdcpio tool."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "bsdcpio"
+path = "src/main.rs"
+
+[dependencies]
+archive = { path = "../archive" }
+libarchive-fe = { path = "../libarchive-fe" }
+libc = "0.2"

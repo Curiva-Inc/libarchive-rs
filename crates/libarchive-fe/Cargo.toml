@@ -1,0 +1,11 @@
+[package]
+name = "libarchive-fe"
+description = "Shared front-end of the libarchive tools (port of libarchive_fe/*.c)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+archive = { path = "../archive" }
+libc = "0.2"
