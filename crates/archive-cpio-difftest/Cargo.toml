@@ -1,0 +1,12 @@
+[package]
+name = "archive-cpio-difftest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Differential tests of the cpio/ar/warc/shar/raw formats: Rust port against the C oracle"
+
+[dependencies]
+archive = { path = "../archive" }
+archive-oracle = { path = "../archive-oracle" }
+archive-difftest = { path = "../archive-difftest" }

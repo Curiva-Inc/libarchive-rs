@@ -74,7 +74,10 @@ mod tests {
         assert!(!linux_skip_on_read(b"system.posix_acl_other"));
         assert!(!linux_skip_on_read(b"user.foo"));
         assert_eq!(linux_write_action(b"xfsroot.x"), XattrWriteAction::Fail);
-        assert_eq!(linux_write_action(b"system.posix_acl_default"), XattrWriteAction::Skip);
+        assert_eq!(
+            linux_write_action(b"system.posix_acl_default"),
+            XattrWriteAction::Skip
+        );
         assert_eq!(linux_write_action(b"user.a"), XattrWriteAction::Set);
     }
 }

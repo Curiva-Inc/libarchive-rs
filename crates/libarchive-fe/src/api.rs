@@ -6,4 +6,4 @@ pub use archive::error::*;
 pub use archive::util::*;
 pub use archive::{ArchiveRead, ArchiveWrite, Status};
 
-pub use crate::pending::{ArchiveMatch, ArchiveReadDisk, ArchiveWriteDisk, DiskCallback, DiskFilterCallback};
+pub use crate::pending::{ArchiveMatch, ArchiveReadDisk, ArchiveWriteDisk};

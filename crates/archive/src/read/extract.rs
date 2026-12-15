@@ -1,6 +1,5 @@
 //! `archive_read_extract` / `archive_read_extract2`: copy an entry from a reader
-//! into a disk writer. The disk side (`archive_write_disk`) lands with L3; until
-//! then this module defines the [`DiskWriter`] contract it must satisfy.
+//! into a disk writer (`archive_write_disk`, [`crate::disk::write_disk::ArchiveWriteDisk`]).
 //!
 //! C: libarchive/archive_read_extract.c, archive_read_extract2.c
 
@@ -11,6 +10,8 @@ use crate::error::*;
 /// What `archive_read_extract2` needs from the "disk" archive (`struct archive
 /// *ad`, an `archive_write_disk`): the L3 `ArchiveWriteDisk` implements this.
 pub trait DiskWriter {
+    /// `archive_write_disk_set_options`.
+    fn set_options(&mut self, flags: i32) -> Status;
     /// `archive_write_disk_set_skip_file`.
     fn set_skip_file(&mut self, dev: i64, ino: i64);
     /// `archive_write_header`.
@@ -24,20 +25,6 @@ pub trait DiskWriter {
     fn error_string(&self) -> Option<String>;
     /// `archive_write_free`.
     fn free(self: Box<Self>) -> Status;
-}
-
-/// `archive_write_disk_new` + `archive_write_disk_set_standard_lookup` +
-/// `archive_write_disk_set_options(flags)`: installed by the L3 disk module
-/// (`write::disk`) at start-up of the process via [`set_disk_factory`]. Until
-/// then `archive_read_extract` fails with the C "Can't extract" error.
-pub type DiskFactory = fn(flags: i32) -> Option<Box<dyn DiskWriter>>;
-
-static DISK_FACTORY: std::sync::OnceLock<DiskFactory> = std::sync::OnceLock::new();
-
-/// Register the constructor used by `archive_read_extract` (called once by the
-/// disk module).
-pub fn set_disk_factory(f: DiskFactory) {
-    let _ = DISK_FACTORY.set(f);
 }
 
 /// `struct archive_read_extract`.
@@ -79,16 +66,12 @@ impl ArchiveRead {
         // If we haven't initialized the archive_write_disk object, do it now.
         let need_init = self.extract.as_ref().unwrap().ad.is_none();
         if need_init {
-            let ad = DISK_FACTORY.get().and_then(|f| f(flags));
-            match ad {
-                Some(ad) => self.extract.as_mut().unwrap().ad = Some(ad),
-                None => {
-                    self.set_error(ENOMEM, "Can't extract");
-                    return Status::Fatal;
-                }
-            }
+            let mut ad = crate::disk::write_disk::ArchiveWriteDisk::new();
+            ad.set_standard_lookup();
+            self.extract.as_mut().unwrap().ad = Some(Box::new(ad));
         }
         let mut ad = self.extract.as_mut().unwrap().ad.take().unwrap();
+        ad.set_options(flags);
         let r = self.extract2(entry, &mut *ad);
         self.extract.as_mut().unwrap().ad = Some(ad);
         r

@@ -95,7 +95,7 @@ Pipelines can be built by hand (`ar.append_filter(code)`, `append_filter_program
 isize` (sparse gaps zero filled), `ar.read_data_block() -> (Status, &[u8], i64)`, `ar.data_skip()`,
 `ar.seek_data(off, whence)`, `ar.data_into_fd(&mut File)`, `ar.close()`, `ar.free()` (also on `Drop`),
 `ar.extract(&mut entry, flags)` / `extract2(entry, &mut dyn DiskWriter)` (disk side: `read::extract::
-DiskWriter` + `set_disk_factory`, wired by L3), `ar.filter_count/code/name/bytes(n)` (`n = 0` top,
+DiskWriter`; `extract` builds a `disk::write_disk::ArchiveWriteDisk` itself, as C does), `ar.filter_count/code/name/bytes(n)` (`n = 0` top,
 `-1` client), `ar.set_options("mod:opt=val,...")`, `set_format_option`, `set_filter_option`,
 `support_format_all/by_code`, `support_filter_all/by_code`, `set_format(code)`.
 
