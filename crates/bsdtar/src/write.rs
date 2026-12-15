@@ -22,7 +22,8 @@ trait ReadBlock {
 
 impl ReadBlock for ArchiveReadDisk {
     fn read_block(&mut self) -> (Status, Vec<u8>, i64) {
-        self.read_data_block()
+        let (r, d, o) = self.read_data_block();
+        (r, d.to_vec(), o)
     }
 }
 
@@ -328,6 +329,44 @@ impl Bsdtar {
         self.fd = None;
     }
 
+    /// `archive_errno(disk)` and `archive_error_string(disk)` ("(null)" when unset).
+    fn disk_err(&mut self) -> (i32, String) {
+        let d = &self.disk().archive;
+        (d.errno(), or_null(d.error_string()).to_string())
+    }
+
+    /// What the excluded / metadata-filter callbacks of the C do for one entry returned by
+    /// the walker: returns true when the entry is to be archived.
+    // C: tar/write.c:817 (excluded_callback), :831 (metadata_filter)
+    fn filter_disk_entry(&mut self, entry: &Entry) -> bool {
+        let excluded = {
+            let mut m = self.matching.borrow_mut();
+            m.path_excluded(Some(entry)) != 0 || m.time_excluded(Some(entry)) != 0 || m.owner_excluded(Some(entry)) != 0
+        };
+        let flags = self.flags;
+        let name = entry.pathname().unwrap_or(b"").to_vec();
+        if excluded {
+            // excluded_callback
+            if flags & OPTFLAG_NO_SUBDIRS != 0 || self.disk().can_descend() == 0 {
+                return false;
+            }
+            if flags & OPTFLAG_INTERACTIVE != 0 && !yes(&cat(&[b"add '", &name, b"'"])) {
+                return false;
+            }
+            self.disk().descend();
+            return false;
+        }
+        // metadata_filter: if the user vetoes this file/directory, skip it.
+        if flags & OPTFLAG_INTERACTIVE != 0 && !yes(&cat(&[b"add '", &name, b"'"])) {
+            return false;
+        }
+        // Note: if user vetoes, we won't descend.
+        if flags & OPTFLAG_NO_SUBDIRS == 0 && self.disk().can_descend() != 0 {
+            self.disk().descend();
+        }
+        true
+    }
+
     fn disk(&mut self) -> &mut ArchiveReadDisk {
         self.diskreader.as_mut().expect("read_disk object")
     }
@@ -354,12 +393,9 @@ impl Bsdtar {
             }
         }
         // Register entry filters.
-        let flags = self.flags;
-        disk.set_matching(
-            Some(self.matching.clone()),
-            Some(Box::new(move |a, e| excluded_callback(flags, a, e))),
-        );
-        disk.set_metadata_filter_callback(Some(Box::new(move |a, e| metadata_filter(flags, a, e))));
+        // DEVIATION: the real read-disk callbacks cannot call `descend` (they get `&Archive`),
+        // so `set_matching` / `set_metadata_filter_callback` are not used; write_hierarchy()
+        // applies the same checks to every entry the walker returns (see `filter_disk_entry`).
         // Set the behavior of archive_read_disk.
         disk.set_behavior(self.readdisk_flags);
         disk.set_standard_lookup();
@@ -413,8 +449,6 @@ impl Bsdtar {
         }
 
         if !cleanup_only {
-            self.disk().set_matching(None, None);
-            self.disk().set_metadata_filter_callback(None);
             let mut entry: Option<Entry> = None;
             let mut sparse_entry: Option<Entry> = None;
             self.resolver
@@ -429,10 +463,10 @@ impl Bsdtar {
                 // to read the contents.
                 // TODO (C): Work with -C option as well.
                 let src = lossy(en.sourcepath().unwrap_or(b""));
-                let r = self.disk().open(&src);
+                let r = self.disk().open(src.as_bytes());
                 if r != Status::Ok {
-                    let (e, s) = (self.disk().errno(), self.disk().error_string());
-                    lafe_warnc!(e, "{}", or_null(s.as_deref()));
+                    let (e, s) = self.disk_err();
+                    lafe_warnc!(e, "{}", s);
                     self.return_value = 1;
                 } else {
                     // Invoke archive_read_next_header2() to work archive_read_data_block(),
@@ -440,8 +474,8 @@ impl Bsdtar {
                     let mut entry2 = Entry::new();
                     let r = self.disk().next_header2(&mut entry2);
                     if r != Status::Ok {
-                        let (e, s) = (self.disk().errno(), self.disk().error_string());
-                        lafe_warnc!(e, "{}", or_null(s.as_deref()));
+                        let (e, s) = self.disk_err();
+                        lafe_warnc!(e, "{}", s);
                         if r == Status::Fatal {
                             self.return_value = 1;
                         }
@@ -653,10 +687,10 @@ impl Bsdtar {
     /// Add the file or dir hierarchy named by 'path' to the archive
     // C: tar/write.c:837
     fn write_hierarchy(&mut self, a: &mut ArchiveWrite, path: &[u8]) {
-        let r = self.disk().open(&lossy(path));
+        let r = self.disk().open(path);
         if r != Status::Ok {
-            let (e, s) = (self.disk().errno(), self.disk().error_string());
-            lafe_warnc!(e, "{}", or_null(s.as_deref()));
+            let (e, s) = self.disk_err();
+            lafe_warnc!(e, "{}", s);
             self.return_value = 1;
             return;
         }
@@ -667,8 +701,8 @@ impl Bsdtar {
             if r == Status::Eof {
                 break;
             } else if r != Status::Ok {
-                let (e, s) = (self.disk().errno(), self.disk().error_string());
-                lafe_warnc!(e, "{}", or_null(s.as_deref()));
+                let (e, s) = self.disk_err();
+                lafe_warnc!(e, "{}", s);
                 if r == Status::Fatal || r == Status::Failed {
                     self.return_value = 1;
                     self.disk().close();
@@ -676,6 +710,10 @@ impl Bsdtar {
                 } else if si(r) < si(Status::Warn) {
                     continue;
                 }
+            }
+
+            if !self.filter_disk_entry(&entry) {
+                continue;
             }
 
             if self.uid >= 0 {
@@ -899,42 +937,6 @@ fn copy_file_data_block(
         return -1;
     }
     0
-}
-
-// C: tar/write.c:817
-fn excluded_callback(flags: u32, a: &mut ArchiveReadDisk, entry: &mut Entry) {
-    if flags & OPTFLAG_NO_SUBDIRS != 0 {
-        return;
-    }
-    if !a.can_descend() {
-        return;
-    }
-    if flags & OPTFLAG_INTERACTIVE != 0
-        && !yes(&cat(&[b"add '", entry.pathname().unwrap_or(b""), b"'"]))
-    {
-        return;
-    }
-    a.descend();
-}
-
-// C: tar/write.c:831
-fn metadata_filter(flags: u32, a: &mut ArchiveReadDisk, entry: &mut Entry) -> bool {
-    // XXX TODO (C): check whether this filesystem is synthetic and/or local ...
-    //
-    // If the user vetoes this file/directory, skip it.  We want this to be fairly late; if some
-    // other check would veto this file, we shouldn't bother the user with it.
-    if flags & OPTFLAG_INTERACTIVE != 0
-        && !yes(&cat(&[b"add '", entry.pathname().unwrap_or(b""), b"'"]))
-    {
-        return false;
-    }
-
-    // Note: if user vetoes, we won't descend.
-    if flags & OPTFLAG_NO_SUBDIRS == 0 && a.can_descend() {
-        a.descend();
-    }
-
-    true
 }
 
 // C: tar/write.c:1006
