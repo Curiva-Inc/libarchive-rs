@@ -189,7 +189,7 @@ impl FormatReader for Warc {
                     entry.set_filetype(AE_IFREG);
                     // archive_entry_copy_pathname takes a C string
                     entry.copy_pathname(cstr(&fnam));
-                    entry.set_size(cntlen);
+                    entry.set_size(cntlen as i64);
                     entry.set_perm(0o644);
                     // rtime is the new ctime, mtime stays mtime
                     entry.set_ctime(rtime, 0);
