@@ -21,6 +21,8 @@
 //! (`decode_symbol` returns -2) instead of dividing by zero or looping when
 //! its range collapses to 0.
 
+#![allow(clippy::needless_range_loop)] // index loops mirror the C loops
+
 use crate::ppmd_util::{
     alloc_zeroed_vec, ppmd_update_prob_0, ppmd_update_prob_1, Arena, ByteIn, ByteOut, PpmdSee,
     PPMD_BIN_SCALE, PPMD_NUM_INDEXES, PPMD_PERIOD_BITS, STATE_SIZE, UNIT_SIZE,
@@ -34,7 +36,9 @@ pub const PPMD7_MAX_MEM_SIZE: u32 = 0xFFFF_FFFF - 12 * 3;
 const MAX_FREQ: u32 = 124;
 const K_TOP_VALUE: u32 = 1 << 24;
 
-static K_INIT_BIN_ESC: [u32; 8] = [0x3CDD, 0x1F3F, 0x59BF, 0x48F3, 0x64A1, 0x5ABC, 0x6632, 0x6051];
+static K_INIT_BIN_ESC: [u32; 8] = [
+    0x3CDD, 0x1F3F, 0x59BF, 0x48F3, 0x64A1, 0x5ABC, 0x6632, 0x6051,
+];
 static PPMD7_K_EXP_ESCAPE: [u32; 16] = [25, 14, 9, 7, 5, 5, 4, 4, 4, 3, 3, 3, 2, 2, 2, 2];
 
 /// Where `MakeEscFreq` found its SEE context.
@@ -553,10 +557,8 @@ impl Ppmd7 {
 
         let up_symbol = self.a.r8(up_branch);
         let up_successor = up_branch + 1;
-        let up_freq;
-
-        if self.num_stats(c) == 1 {
-            up_freq = self.freq(Self::one_state(c));
+        let up_freq = if self.num_stats(c) == 1 {
+            self.freq(Self::one_state(c))
         } else {
             let mut s = self.stats(c);
             while self.sym(s) != up_symbol {
@@ -567,14 +569,14 @@ impl Ppmd7 {
                 .summ_freq(c)
                 .wrapping_sub(self.num_stats(c))
                 .wrapping_sub(cf);
-            up_freq = 1 + if 2 * cf <= s0 {
+            1 + if 2 * cf <= s0 {
                 u32::from(5 * cf > s0)
             } else {
                 // The C divides unconditionally (s0 == 0 cannot happen in a
                 // consistent model).
                 (2 * cf + 3 * s0 - 1).checked_div(2 * s0).unwrap_or(0)
-            };
-        }
+            }
+        };
 
         while num_ps != 0 {
             // Create child: AllocContext(p)
@@ -726,7 +728,11 @@ impl Ppmd7 {
                 self.copy_state(s, Self::one_state(c));
                 self.set_stats(c, s);
                 let f = self.freq(s);
-                let nf = if f < MAX_FREQ / 4 - 1 { f << 1 } else { MAX_FREQ - 4 };
+                let nf = if f < MAX_FREQ / 4 - 1 {
+                    f << 1
+                } else {
+                    MAX_FREQ - 4
+                };
                 self.set_freq(s, nf);
                 let sf = nf + self.init_esc + u32::from(ns > 3);
                 self.set_summ_freq(c, sf);
@@ -843,7 +849,10 @@ impl Ppmd7 {
                 self.set_stats(mc, ns);
             }
         }
-        self.set_summ_freq(mc, sum_freq.wrapping_add(esc_freq).wrapping_sub(esc_freq >> 1));
+        self.set_summ_freq(
+            mc,
+            sum_freq.wrapping_add(esc_freq).wrapping_sub(esc_freq >> 1),
+        );
         self.found_state = self.stats(mc);
     }
 
@@ -1250,12 +1259,26 @@ pub struct Ppmd7RangeDec<S: ByteIn> {
 impl<S: ByteIn> Ppmd7RangeDec<S> {
     /// `Ppmd7z_RangeDec_CreateVTable`: a decoder for 7z streams.
     pub fn new_7z(stream: S) -> Self {
-        Ppmd7RangeDec { range: 0, code: 0, low: 0, bottom: 0, stream, rar: false }
+        Ppmd7RangeDec {
+            range: 0,
+            code: 0,
+            low: 0,
+            bottom: 0,
+            stream,
+            rar: false,
+        }
     }
 
     /// `PpmdRAR_RangeDec_CreateVTable`: a decoder for RAR streams.
     pub fn new_rar(stream: S) -> Self {
-        Ppmd7RangeDec { range: 0, code: 0, low: 0, bottom: 0, stream, rar: true }
+        Ppmd7RangeDec {
+            range: 0,
+            code: 0,
+            low: 0,
+            bottom: 0,
+            stream,
+            rar: true,
+        }
     }
 
     // C: libarchive/archive_ppmd7.c:793 (Ppmd_RangeDec_Init)
@@ -1380,7 +1403,13 @@ impl<W: ByteOut> Ppmd7zRangeEnc<W> {
     /// `Ppmd7z_RangeEnc_Init`
     // C: libarchive/archive_ppmd7.c:1058
     pub fn new(stream: W) -> Self {
-        Ppmd7zRangeEnc { low: 0, range: 0xFFFF_FFFF, cache: 0, cache_size: 1, stream }
+        Ppmd7zRangeEnc {
+            low: 0,
+            range: 0xFFFF_FFFF,
+            cache: 0,
+            cache_size: 1,
+            stream,
+        }
     }
 
     // C: libarchive/archive_ppmd7.c:1066 (RangeEnc_ShiftLow)
@@ -1388,7 +1417,8 @@ impl<W: ByteOut> Ppmd7zRangeEnc<W> {
         if (self.low as u32) < 0xFF00_0000 || (self.low >> 32) as u32 != 0 {
             let mut temp = self.cache;
             loop {
-                self.stream.write_byte(temp.wrapping_add((self.low >> 32) as u8));
+                self.stream
+                    .write_byte(temp.wrapping_add((self.low >> 32) as u8));
                 temp = 0xFF;
                 self.cache_size -= 1;
                 if self.cache_size == 0 {
@@ -1404,7 +1434,9 @@ impl<W: ByteOut> Ppmd7zRangeEnc<W> {
     // C: libarchive/archive_ppmd7.c:1081 (RangeEnc_Encode)
     fn encode(&mut self, start: u32, size: u32, total: u32) {
         self.range /= total;
-        self.low = self.low.wrapping_add(u64::from(start) * u64::from(self.range));
+        self.low = self
+            .low
+            .wrapping_add(u64::from(start) * u64::from(self.range));
         self.range = self.range.wrapping_mul(size);
         while self.range < K_TOP_VALUE {
             self.range <<= 8;

@@ -20,7 +20,15 @@ extern "C" {
     fn shim_le32enc(p: *mut u8, v: u32);
     fn shim_le64enc(p: *mut u8, v: u64);
     fn shim_intree_crc32(crc: c_ulong, p: *const c_void, len: usize) -> c_ulong;
-    fn shim_mktime_utcfields(y: c_int, mo: c_int, d: c_int, h: c_int, mi: c_int, s: c_int, isdst: *mut c_int) -> i64;
+    fn shim_mktime_utcfields(
+        y: c_int,
+        mo: c_int,
+        d: c_int,
+        h: c_int,
+        mi: c_int,
+        s: c_int,
+        isdst: *mut c_int,
+    ) -> i64;
     fn dos_to_unix(dos: u32) -> i64;
     fn unix_to_dos(t: i64) -> u32;
     fn ntfs_to_unix(ntfs: u64, secs: *mut i64, nsecs: *mut u32);
@@ -86,7 +94,11 @@ fn crc32_matches_c_and_known_values() {
         assert_eq!(crc32::crc32_intree(u64::from(start), Some(&data)), c);
         assert_eq!(u64::from(crc32::crc32(start, &data)), c);
         // chunked continuation
-        let k = if n == 0 { 0 } else { r.below(n as u64) as usize };
+        let k = if n == 0 {
+            0
+        } else {
+            r.below(n as u64) as usize
+        };
         let part = crc32::crc32(crc32::crc32(start, &data[..k]), &data[k..]);
         assert_eq!(u64::from(part), c);
     }
@@ -113,6 +125,7 @@ const ZONES: &[Option<&str>] = &[
 
 #[test]
 fn dos_and_ntfs_match_c_in_many_zones() {
+    let _g = common::tz_lock();
     for tz in ZONES {
         set_c_tz(*tz);
         let z = time::TimeZone::from_tz(*tz);
@@ -142,7 +155,11 @@ fn dos_and_ntfs_match_c_in_many_zones() {
             };
             // SAFETY: plain FFI calls.
             let c = unsafe { dos_to_unix(dos) };
-            assert_eq!(time::dos_to_unix_tz(&z, dos), c, "dos_to_unix tz={tz:?} dos={dos:#x}");
+            assert_eq!(
+                time::dos_to_unix_tz(&z, dos),
+                c,
+                "dos_to_unix tz={tz:?} dos={dos:#x}"
+            );
         }
         for _ in 0..12_000 {
             let t = match r.below(3) {
@@ -152,7 +169,11 @@ fn dos_and_ntfs_match_c_in_many_zones() {
             };
             // SAFETY: plain FFI.
             let c = unsafe { unix_to_dos(t) };
-            assert_eq!(time::unix_to_dos_tz(&z, t), c, "unix_to_dos tz={tz:?} t={t}");
+            assert_eq!(
+                time::unix_to_dos_tz(&z, t),
+                c,
+                "unix_to_dos tz={tz:?} t={t}"
+            );
         }
     }
     set_c_tz(None);
@@ -167,7 +188,16 @@ fn ntfs_conversions_match_c() {
         unsafe { ntfs_to_unix(n, &mut s, &mut ns) };
         assert_eq!(time::ntfs_to_unix(n), (s, ns), "ntfs_to_unix({n})");
     };
-    for n in [0u64, 1, 116_444_736_000_000_000, 116_444_735_999_999_999, i64::MAX as u64, i64::MAX as u64 + 1, u64::MAX, 1 << 63] {
+    for n in [
+        0u64,
+        1,
+        116_444_736_000_000_000,
+        116_444_735_999_999_999,
+        i64::MAX as u64,
+        i64::MAX as u64 + 1,
+        u64::MAX,
+        1 << 63,
+    ] {
         check_n2u(n);
     }
     for _ in 0..50_000 {
@@ -178,7 +208,17 @@ fn ntfs_conversions_match_c() {
         let c = unsafe { unix_to_ntfs(s, ns) };
         assert_eq!(time::unix_to_ntfs(s, ns), c, "unix_to_ntfs({s}, {ns})");
     };
-    for s in [0i64, -1, -11_644_473_600, -11_644_473_601, i64::MIN, i64::MAX, 1 << 40, 1_800_000_000_000, 1_844_674_407_000] {
+    for s in [
+        0i64,
+        -1,
+        -11_644_473_600,
+        -11_644_473_601,
+        i64::MIN,
+        i64::MAX,
+        1 << 40,
+        1_800_000_000_000,
+        1_844_674_407_000,
+    ] {
         for ns in [0u32, 99, 100, 999_999_999, u32::MAX] {
             check_u2n(s, ns);
         }
@@ -190,6 +230,7 @@ fn ntfs_conversions_match_c() {
 
 #[test]
 fn mktime_and_localtime_match_libc() {
+    let _g = common::tz_lock();
     let mut count = 0u64;
     for tz in ZONES {
         set_c_tz(*tz);
@@ -209,7 +250,11 @@ fn mktime_and_localtime_match_libc() {
             };
             let mut isdst = 0;
             // SAFETY: plain FFI.
-            let c = unsafe { shim_mktime_utcfields(tm.tm_year, tm.tm_mon, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec, &mut isdst) };
+            let c = unsafe {
+                shim_mktime_utcfields(
+                    tm.tm_year, tm.tm_mon, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec, &mut isdst,
+                )
+            };
             let rs = z.mktime(&mut tm);
             assert_eq!(rs, Some(c), "mktime tz={tz:?} {tm:?}");
             assert_eq!(tm.tm_isdst, isdst, "isdst tz={tz:?}");
@@ -217,5 +262,160 @@ fn mktime_and_localtime_match_libc() {
         }
     }
     eprintln!("mktime: {count} conversions compared");
+    set_c_tz(None);
+}
+
+extern "C" {
+    fn shim_mktime_full(f: *mut c_int, gmtoff: *mut i64, result: *mut i64) -> c_int;
+    fn shim_localtime(t: i64, f: *mut c_int, gmtoff: *mut i64) -> c_int;
+    fn shim_gmtime(t: i64, f: *mut c_int) -> c_int;
+}
+
+fn tm_from(f: &[c_int; 9], gmtoff: i64) -> time::Tm {
+    time::Tm {
+        tm_sec: f[0],
+        tm_min: f[1],
+        tm_hour: f[2],
+        tm_mday: f[3],
+        tm_mon: f[4],
+        tm_year: f[5],
+        tm_wday: f[6],
+        tm_yday: f[7],
+        tm_isdst: f[8],
+        tm_gmtoff: gmtoff,
+    }
+}
+
+#[test]
+fn localtime_gmtime_match_libc() {
+    let _g = common::tz_lock();
+    let mut count = 0u64;
+    let mut r = Rng::new(0x10ca1);
+    for t in [
+        i64::from(i32::MIN),
+        -1,
+        0,
+        1,
+        i64::from(i32::MAX),
+        i64::from(i32::MAX) + 1,
+        4_102_444_800,
+        32_503_680_000,
+        -2_208_988_800,
+        -62_135_596_800,
+    ] {
+        let mut f = [0; 9];
+        // SAFETY: f has 9 ints.
+        assert_eq!(
+            unsafe { shim_gmtime(t, f.as_mut_ptr()) } != 0,
+            time::gmtime(t).is_some()
+        );
+        assert_eq!(
+            Some(tm_from(&f, 0)).map(|mut x| {
+                x.tm_gmtoff = 0;
+                x
+            }),
+            time::gmtime(t).map(|mut x| {
+                x.tm_gmtoff = 0;
+                x
+            }),
+            "gmtime {t}"
+        );
+    }
+    for _ in 0..40_000 {
+        let t = match r.below(3) {
+            0 => r.range(-4_000_000_000, 6_000_000_000),
+            1 => r.next() as i64 >> r.below(34),
+            _ => r.range(-70_000_000_000, 70_000_000_000),
+        };
+        let mut f = [0; 9];
+        // SAFETY: as above.
+        let ok = unsafe { shim_gmtime(t, f.as_mut_ptr()) } != 0;
+        let g = time::gmtime(t);
+        assert_eq!(ok, g.is_some(), "gmtime ok {t}");
+        if let Some(mut g) = g {
+            g.tm_gmtoff = 0;
+            assert_eq!(tm_from(&f, 0), g, "gmtime {t}");
+        }
+        count += 1;
+    }
+    for tz in ZONES {
+        set_c_tz(*tz);
+        let z = time::TimeZone::from_tz(*tz);
+        for _ in 0..30_000 {
+            let t = match r.below(3) {
+                0 => r.range(-3_000_000_000, 4_500_000_000),
+                1 => r.range(0, 2_300_000_000),
+                _ => r.next() as i64 >> r.below(34),
+            };
+            let mut f = [0; 9];
+            let mut off = 0i64;
+            // SAFETY: valid out pointers.
+            let ok = unsafe { shim_localtime(t, f.as_mut_ptr(), &mut off) } != 0;
+            let l = z.localtime(t);
+            assert_eq!(ok, l.is_some(), "localtime ok tz={tz:?} t={t}");
+            if let Some(l) = l {
+                assert_eq!(tm_from(&f, off), l, "localtime tz={tz:?} t={t}");
+            }
+            count += 1;
+        }
+    }
+    eprintln!("localtime/gmtime: {count} conversions compared");
+    set_c_tz(None);
+}
+
+#[test]
+fn mktime_denormalised_fields_match_libc() {
+    let _g = common::tz_lock();
+    let mut count = 0u64;
+    for tz in ZONES {
+        set_c_tz(*tz);
+        let z = time::TimeZone::from_tz(*tz);
+        let mut r = Rng::new(0x3a1);
+        for _ in 0..25_000 {
+            let base_year = if r.chance(1, 2) {
+                70 + r.below(70) as i32
+            } else {
+                r.range(-100, 400) as i32
+            };
+            let isdst = *r.pick(&[-1, -1, 0, 1]);
+            let f_in: [c_int; 9] = [
+                r.range(-100, 160) as i32,
+                r.range(-100, 160) as i32,
+                r.range(-50, 80) as i32,
+                r.range(-40, 80) as i32,
+                r.range(-30, 40) as i32,
+                base_year,
+                0,
+                0,
+                isdst,
+            ];
+            let mut f = f_in;
+            let (mut off, mut res) = (0i64, 0i64);
+            // SAFETY: valid pointers.
+            unsafe { shim_mktime_full(f.as_mut_ptr(), &mut off, &mut res) };
+            let mut tm = tm_from(&f_in, 0);
+            let rs = z.mktime(&mut tm);
+            assert_eq!(
+                rs,
+                if res == -1
+                    && f[0] == f_in[0]
+                    && f[3] == f_in[3]
+                    && f[4] == f_in[4]
+                    && f[5] == f_in[5]
+                    && f[2] == f_in[2]
+                {
+                    None
+                } else {
+                    Some(res)
+                },
+                "mktime tz={tz:?} in={f_in:?}"
+            );
+            if rs.is_some() {
+                assert_eq!(tm, tm_from(&f, off), "mktime fields tz={tz:?} in={f_in:?}");
+            }
+            count += 1;
+        }
+    }
+    eprintln!("mktime (denormalised): {count} conversions compared");
     set_c_tz(None);
 }
