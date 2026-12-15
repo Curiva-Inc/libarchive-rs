@@ -182,6 +182,7 @@ extern "C" {
     pub fn lzma_stream_decoder(strm: *mut lzma_stream, memlimit: u64, flags: u32) -> c_int;
     pub fn lzma_auto_decoder(strm: *mut lzma_stream, memlimit: u64, flags: u32) -> c_int;
     pub fn lzma_alone_decoder(strm: *mut lzma_stream, memlimit: u64) -> c_int;
+    pub fn lzma_lzip_decoder(strm: *mut lzma_stream, memlimit: u64, flags: u32) -> c_int;
     pub fn lzma_raw_decoder(strm: *mut lzma_stream, filters: *const lzma_filter) -> c_int;
 
     pub fn lzma_easy_encoder(strm: *mut lzma_stream, preset: u32, check: c_int) -> c_int;
@@ -266,70 +267,293 @@ extern "C" {
     pub fn lzma_version_number() -> u32;
 }
 
-/// Result of driving a `lzma_stream` through [`drive`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Outcome {
-    pub ret: c_int,
-    pub consumed: usize,
-    pub produced: usize,
-    pub output: Vec<u8>,
-    pub check: c_int,
-    /// Sequence of every return code of `lzma_code` (for finer-grained comparison).
-    pub rets: Vec<c_int>,
+
+use std::ptr;
+
+/// Description of one filter of a chain (plain data, convertible to either implementation by the tests).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Spec {
+    /// LZMA1 (id 0x4000000000000001) / LZMA2 (0x21) built from `lzma_lzma_preset(preset)` with optional tweaks.
+    Lzma { id: u64, preset: u32, dict_size: Option<u32>, lc_lp_pb: Option<(u32, u32, u32)> },
+    /// BCJ filter with `start_offset`.
+    Bcj { id: u64, start_offset: u32 },
+    Delta { dist: u32 },
 }
 
-/// Drives an already initialised stream: feeds `input` in `in_chunk`-byte slices (`in_chunk == 0` means all at
-/// once) into an output window of `out_chunk` bytes (`0` = all at once, `max_out` total capacity), calling
-/// `lzma_code` with `RUN` until the whole input is consumed and then `FINISH`, stopping at the first return value
-/// other than `LZMA_OK` (with the special handling the xz tool uses: `GET_CHECK`/`NO_CHECK`/`UNSUPPORTED_CHECK`
-/// are recorded and decoding continues).
-pub fn drive(strm: &mut lzma_stream, input: &[u8], in_chunk: usize, out_chunk: usize, max_out: usize) -> Outcome {
-    let in_chunk = if in_chunk == 0 { input.len().max(1) } else { in_chunk };
-    let out_chunk = if out_chunk == 0 { max_out.max(1) } else { out_chunk };
-    let mut output = Vec::new();
-    let mut rets = Vec::new();
-    let mut in_off = 0usize;
-    let mut buf = vec![0u8; out_chunk];
-    let mut ret;
-    let mut check = 0;
-    let mut guard = 0u64;
-    loop {
-        guard += 1;
-        if guard > 50_000_000 {
-            panic!("oracle drive: no progress");
+/// An owned `lzma_filter[]` (terminated by `LZMA_VLI_UNKNOWN`).
+pub struct Chain {
+    _lzma: Vec<Box<lzma_options_lzma>>,
+    _bcj: Vec<Box<lzma_options_bcj>>,
+    _delta: Vec<Box<lzma_options_delta>>,
+    pub filters: Vec<lzma_filter>,
+}
+
+impl Chain {
+    pub fn new(specs: &[Spec]) -> Chain {
+        let mut lz = Vec::new();
+        let mut bcj = Vec::new();
+        let mut dl = Vec::new();
+        let mut filters = Vec::new();
+        for s in specs {
+            match s {
+                Spec::Lzma { id, preset, dict_size, lc_lp_pb } => {
+                    let mut o = Box::new(lzma_options_lzma::zeroed());
+                    // SAFETY: valid options pointer.
+                    let bad = unsafe { lzma_lzma_preset(&mut *o, *preset) };
+                    assert_eq!(bad, 0, "bad preset {preset}");
+                    if let Some(d) = dict_size {
+                        o.dict_size = *d;
+                    }
+                    if let Some((lc, lp, pb)) = lc_lp_pb {
+                        o.lc = *lc;
+                        o.lp = *lp;
+                        o.pb = *pb;
+                    }
+                    filters.push(lzma_filter { id: *id, options: &mut *o as *mut _ as *mut c_void });
+                    lz.push(o);
+                }
+                Spec::Bcj { id, start_offset } => {
+                    let mut o = Box::new(lzma_options_bcj { start_offset: *start_offset });
+                    let p = if *start_offset == 0 { ptr::null_mut() } else { &mut *o as *mut _ as *mut c_void };
+                    filters.push(lzma_filter { id: *id, options: p });
+                    bcj.push(o);
+                }
+                Spec::Delta { dist } => {
+                    let mut o = Box::new(lzma_options_delta {
+                        type_: 0,
+                        dist: *dist,
+                        reserved_int1: 0,
+                        reserved_int2: 0,
+                        reserved_int3: 0,
+                        reserved_int4: 0,
+                        reserved_ptr1: ptr::null_mut(),
+                        reserved_ptr2: ptr::null_mut(),
+                    });
+                    filters.push(lzma_filter { id: 3, options: &mut *o as *mut _ as *mut c_void });
+                    dl.push(o);
+                }
+            }
         }
-        let take = in_chunk.min(input.len() - in_off);
-        // Feed only a window so tiny chunk sizes are exercised; refill when the window is consumed.
-        let window = &input[in_off..in_off + take];
-        let action = if in_off + take == input.len() { LZMA_FINISH } else { LZMA_RUN };
-        strm.next_in = window.as_ptr();
-        strm.avail_in = window.len();
-        strm.next_out = buf.as_mut_ptr();
-        strm.avail_out = buf.len().min(max_out.saturating_sub(output.len()).max(0));
-        let want_out = strm.avail_out;
-        // SAFETY: pointers/lengths describe live slices; strm was initialised by an lzma_*_decoder call.
-        ret = unsafe { lzma_code(strm, action) };
-        rets.push(ret);
-        let used_in = window.len() - strm.avail_in;
-        let used_out = want_out - strm.avail_out;
-        in_off += used_in;
-        output.extend_from_slice(&buf[..used_out]);
-        if ret == LZMA_GET_CHECK || ret == LZMA_NO_CHECK || ret == LZMA_UNSUPPORTED_CHECK {
-            // SAFETY: valid stream.
-            check = unsafe { lzma_get_check(strm) };
-            continue;
+        filters.push(lzma_filter { id: LZMA_VLI_UNKNOWN, options: ptr::null_mut() });
+        Chain { _lzma: lz, _bcj: bcj, _delta: dl, filters }
+    }
+    pub fn ptr(&self) -> *const lzma_filter {
+        self.filters.as_ptr()
+    }
+}
+
+/// `lzma_easy_buffer_encode`.
+pub fn easy_encode(preset: u32, check: c_int, data: &[u8]) -> Vec<u8> {
+    // SAFETY: buffers sized by lzma_stream_buffer_bound.
+    unsafe {
+        let cap = lzma_stream_buffer_bound(data.len()) + 64;
+        let mut out = vec![0u8; cap];
+        let mut pos = 0usize;
+        let r = lzma_easy_buffer_encode(preset, check, ptr::null(), data.as_ptr(), data.len(), out.as_mut_ptr(), &mut pos, cap);
+        assert_eq!(r, LZMA_OK, "easy encode");
+        out.truncate(pos);
+        out
+    }
+}
+
+/// `lzma_stream_buffer_encode` with an explicit chain.
+pub fn stream_encode(chain: &Chain, check: c_int, data: &[u8]) -> Vec<u8> {
+    // SAFETY: as above.
+    unsafe {
+        let cap = lzma_stream_buffer_bound(data.len()) + 64;
+        let mut out = vec![0u8; cap];
+        let mut pos = 0usize;
+        let r = lzma_stream_buffer_encode(
+            chain.filters.as_ptr() as *mut lzma_filter,
+            check,
+            ptr::null(),
+            data.as_ptr(),
+            data.len(),
+            out.as_mut_ptr(),
+            &mut pos,
+            cap,
+        );
+        assert_eq!(r, LZMA_OK, "stream encode");
+        out.truncate(pos);
+        out
+    }
+}
+
+/// `lzma_stream_encoder` + one `LZMA_FULL_BARRIER` after each chunk: a multi-Block `.xz` stream.
+pub fn stream_encode_blocks(chain: &Chain, check: c_int, chunks: &[&[u8]]) -> Vec<u8> {
+    // SAFETY: standard streaming loop over owned buffers.
+    unsafe {
+        let mut st = Stream::new();
+        let r = lzma_stream_encoder(&mut *st.s, chain.ptr(), check);
+        assert_eq!(r, LZMA_OK);
+        let mut out = Vec::new();
+        let mut buf = vec![0u8; 1 << 16];
+        for (i, c) in chunks.iter().enumerate() {
+            let last = i + 1 == chunks.len();
+            let action = if last { LZMA_FINISH } else { LZMA_FULL_BARRIER };
+            st.s.next_in = c.as_ptr();
+            st.s.avail_in = c.len();
+            loop {
+                st.s.next_out = buf.as_mut_ptr();
+                st.s.avail_out = buf.len();
+                let r = lzma_code(&mut *st.s, action);
+                out.extend_from_slice(&buf[..buf.len() - st.s.avail_out]);
+                if r == LZMA_STREAM_END {
+                    if last {
+                        return out;
+                    }
+                    break;
+                }
+                assert_eq!(r, LZMA_OK, "multi-block encode");
+            }
         }
-        if ret != LZMA_OK {
-            break;
+        out
+    }
+}
+
+/// `lzma_raw_buffer_encode`.
+pub fn raw_encode(chain: &Chain, data: &[u8]) -> Vec<u8> {
+    // SAFETY: as above.
+    unsafe {
+        let cap = lzma_stream_buffer_bound(data.len()) + 64;
+        let mut out = vec![0u8; cap];
+        let mut pos = 0usize;
+        let r = lzma_raw_buffer_encode(chain.ptr(), ptr::null(), data.as_ptr(), data.len(), out.as_mut_ptr(), &mut pos, cap);
+        assert_eq!(r, LZMA_OK, "raw encode");
+        out.truncate(pos);
+        out
+    }
+}
+
+/// `lzma_alone_encoder` over the whole buffer (`.lzma`).
+pub fn alone_encode(preset: u32, dict_size: Option<u32>, data: &[u8]) -> Vec<u8> {
+    // SAFETY: as above.
+    unsafe {
+        let mut o = lzma_options_lzma::zeroed();
+        assert_eq!(lzma_lzma_preset(&mut o, preset), 0);
+        if let Some(d) = dict_size {
+            o.dict_size = d;
         }
-        if want_out == 0 && used_in == 0 {
-            // out of output capacity: stop like a caller with a bounded buffer would.
-            ret = LZMA_BUF_ERROR;
-            rets.push(ret);
-            break;
+        let mut st = Stream::new();
+        let r = lzma_alone_encoder(&mut *st.s, &o);
+        assert_eq!(r, LZMA_OK);
+        let mut out = Vec::new();
+        let mut buf = vec![0u8; 1 << 16];
+        st.s.next_in = data.as_ptr();
+        st.s.avail_in = data.len();
+        loop {
+            st.s.next_out = buf.as_mut_ptr();
+            st.s.avail_out = buf.len();
+            let r = lzma_code(&mut *st.s, LZMA_FINISH);
+            out.extend_from_slice(&buf[..buf.len() - st.s.avail_out]);
+            if r == LZMA_STREAM_END {
+                return out;
+            }
+            assert_eq!(r, LZMA_OK);
         }
     }
-    Outcome { ret, consumed: in_off, produced: output.len(), output, check, rets }
+}
+
+/// `lzma_raw_decoder_memusage`.
+pub fn raw_decoder_memusage(chain: &Chain) -> u64 {
+    // SAFETY: valid chain.
+    unsafe { lzma_raw_decoder_memusage(chain.ptr()) }
+}
+
+/// A `lzma_stream` configured as a decoder.
+pub struct Decoder {
+    st: Stream,
+    _chain: Option<Chain>,
+}
+
+impl Decoder {
+    fn from(st: Stream, r: c_int, chain: Option<Chain>) -> Result<Decoder, c_int> {
+        if r == LZMA_OK {
+            Ok(Decoder { st, _chain: chain })
+        } else {
+            Err(r)
+        }
+    }
+    pub fn stream(memlimit: u64, flags: u32) -> Result<Decoder, c_int> {
+        let mut st = Stream::new();
+        // SAFETY: zeroed stream is a valid LZMA_STREAM_INIT.
+        let r = unsafe { lzma_stream_decoder(&mut *st.s, memlimit, flags) };
+        Decoder::from(st, r, None)
+    }
+    pub fn auto(memlimit: u64, flags: u32) -> Result<Decoder, c_int> {
+        let mut st = Stream::new();
+        // SAFETY: as above.
+        let r = unsafe { lzma_auto_decoder(&mut *st.s, memlimit, flags) };
+        Decoder::from(st, r, None)
+    }
+    pub fn lzip(memlimit: u64, flags: u32) -> Result<Decoder, c_int> {
+        let mut st = Stream::new();
+        // SAFETY: as above.
+        let r = unsafe { lzma_lzip_decoder(&mut *st.s, memlimit, flags) };
+        Decoder::from(st, r, None)
+    }
+    pub fn alone(memlimit: u64) -> Result<Decoder, c_int> {
+        let mut st = Stream::new();
+        // SAFETY: as above.
+        let r = unsafe { lzma_alone_decoder(&mut *st.s, memlimit) };
+        Decoder::from(st, r, None)
+    }
+    pub fn raw(chain: Chain) -> Result<Decoder, c_int> {
+        let mut st = Stream::new();
+        // SAFETY: as above.
+        let r = unsafe { lzma_raw_decoder(&mut *st.s, chain.ptr()) };
+        Decoder::from(st, r, Some(chain))
+    }
+    /// One `lzma_code` call: `(ret, consumed, produced)`.
+    pub fn code(&mut self, input: &[u8], out: &mut [u8], action: c_int) -> (c_int, usize, usize) {
+        self.st.s.next_in = input.as_ptr();
+        self.st.s.avail_in = input.len();
+        self.st.s.next_out = out.as_mut_ptr();
+        self.st.s.avail_out = out.len();
+        // SAFETY: pointers describe live slices for the duration of the call.
+        let r = unsafe { lzma_code(&mut *self.st.s, action) };
+        (r, input.len() - self.st.s.avail_in, out.len() - self.st.s.avail_out)
+    }
+    pub fn get_check(&self) -> c_int {
+        // SAFETY: valid stream.
+        unsafe { lzma_get_check(&*self.st.s) }
+    }
+    pub fn memusage(&self) -> u64 {
+        // SAFETY: valid stream.
+        unsafe { lzma_memusage(&*self.st.s) }
+    }
+    pub fn memlimit_get(&self) -> u64 {
+        // SAFETY: valid stream.
+        unsafe { lzma_memlimit_get(&*self.st.s) }
+    }
+    pub fn memlimit_set(&mut self, v: u64) -> c_int {
+        // SAFETY: valid stream.
+        unsafe { lzma_memlimit_set(&mut *self.st.s, v) }
+    }
+    pub fn totals(&self) -> (u64, u64) {
+        (self.st.s.total_in, self.st.s.total_out)
+    }
+}
+
+/// `lzma_stream_buffer_decode`: `(ret, in_pos, out_pos, memlimit_after)`.
+pub fn stream_buffer_decode(memlimit: u64, flags: u32, input: &[u8], out: &mut [u8]) -> (c_int, usize, usize, u64) {
+    let mut ml = memlimit;
+    let (mut ip, mut op) = (0usize, 0usize);
+    // SAFETY: valid slices.
+    let r = unsafe {
+        lzma_stream_buffer_decode(&mut ml, flags, ptr::null(), input.as_ptr(), &mut ip, input.len(), out.as_mut_ptr(), &mut op, out.len())
+    };
+    (r, ip, op, ml)
+}
+
+/// `lzma_raw_buffer_decode`: `(ret, in_pos, out_pos)`.
+pub fn raw_buffer_decode(chain: &Chain, input: &[u8], out: &mut [u8]) -> (c_int, usize, usize) {
+    let (mut ip, mut op) = (0usize, 0usize);
+    // SAFETY: valid slices.
+    let r = unsafe {
+        lzma_raw_buffer_decode(chain.ptr(), ptr::null(), input.as_ptr(), &mut ip, input.len(), out.as_mut_ptr(), &mut op, out.len())
+    };
+    (r, ip, op)
 }
 
 /// Safe wrapper that owns a stream and ends it on drop.

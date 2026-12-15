@@ -1,5 +1,6 @@
 //! `common/auto_decoder.c`.
 use super::alone_decoder::AloneDecoder;
+use super::lzip_decoder::LzipDecoder;
 use super::stream_decoder::*;
 use crate::common::filter_common::LZMA_MEMUSAGE_BASE;
 use crate::common::types::*;
@@ -53,6 +54,11 @@ impl NextCoder for AutoDecoder {
                     self.sequence = Seq::Code;
                     if input[*in_pos] == 0xFD {
                         match StreamDecoder::new(self.memlimit, self.flags) {
+                            Ok(d) => self.next = Some(Box::new(d)),
+                            Err(r) => return r,
+                        }
+                    } else if input[*in_pos] == 0x4C {
+                        match LzipDecoder::new(self.memlimit, self.flags) {
                             Ok(d) => self.next = Some(Box::new(d)),
                             Err(r) => return r,
                         }
