@@ -138,31 +138,37 @@ fn read_program(up: &mut Upstream<'_>, cmd: &str) -> Result<FilterInit, Status> 
     let description = format!("{prefix}{cmd}");
 
     let mut cmdline = ArchiveCmdline::new();
-    let spawned: Result<(Proc, Option<std::process::ChildStdin>, Option<std::process::ChildStdout>), ()> =
-        match cmdline.parse(cmd.as_bytes()) {
-            Err(_) => Err(()),
-            Ok(()) => {
-                let path = cmdline.path.clone().unwrap_or_default();
-                let mut c = Command::new(OsStr::from_bytes(&path));
-                if let Some(a0) = cmdline.argv.first() {
-                    c.arg0(OsStr::from_bytes(a0));
-                }
-                for a in cmdline.argv.iter().skip(1) {
-                    c.arg(OsStr::from_bytes(a));
-                }
-                c.stdin(Stdio::piped()).stdout(Stdio::piped());
-                match c.spawn() {
-                    Ok(mut child) => {
-                        let i = child.stdin.take();
-                        let o = child.stdout.take();
-                        Ok((Proc::Real(child), i, o))
-                    }
-                    // The C forks first and only the child discovers the
-                    // failure to exec: it exits with status 254.
-                    Err(_) => Ok((Proc::Failed, None, None)),
-                }
+    let spawned: Result<
+        (
+            Proc,
+            Option<std::process::ChildStdin>,
+            Option<std::process::ChildStdout>,
+        ),
+        (),
+    > = match cmdline.parse(cmd.as_bytes()) {
+        Err(_) => Err(()),
+        Ok(()) => {
+            let path = cmdline.path.clone().unwrap_or_default();
+            let mut c = Command::new(OsStr::from_bytes(&path));
+            if let Some(a0) = cmdline.argv.first() {
+                c.arg0(OsStr::from_bytes(a0));
             }
-        };
+            for a in cmdline.argv.iter().skip(1) {
+                c.arg(OsStr::from_bytes(a));
+            }
+            c.stdin(Stdio::piped()).stdout(Stdio::piped());
+            match c.spawn() {
+                Ok(mut child) => {
+                    let i = child.stdin.take();
+                    let o = child.stdout.take();
+                    Ok((Proc::Real(child), i, o))
+                }
+                // The C forks first and only the child discovers the
+                // failure to exec: it exits with status 254.
+                Err(_) => Ok((Proc::Failed, None, None)),
+            }
+        }
+    };
     let (proc_, stdin, stdout) = match spawned {
         Err(()) => {
             up.archive().set_error(

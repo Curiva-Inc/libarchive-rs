@@ -142,7 +142,8 @@ impl FilterReader for Rpm {
                     }
                 }
                 State::Header => {
-                    let n = rpm_limit_bytes(RPM_MIN_HEAD_SIZE - self.hpos, (avail_in - used) as usize);
+                    let n =
+                        rpm_limit_bytes(RPM_MIN_HEAD_SIZE - self.hpos, (avail_in - used) as usize);
                     let hp = self.hpos as usize;
                     self.header[hp..hp + n].copy_from_slice(&b[..n]);
                     used += n as isize;
@@ -155,7 +156,6 @@ impl FilterReader for Rpm {
                             || self.header[3] != 0x01
                         {
                             if self.first_header {
-                                drop(a);
                                 up.archive().set_error(
                                     ARCHIVE_ERRNO_FILE_FORMAT,
                                     "Unrecognized rpm header",

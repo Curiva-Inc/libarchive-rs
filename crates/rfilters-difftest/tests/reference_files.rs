@@ -27,6 +27,8 @@ fn reference_uu_files() {
     let mut n = 0;
     let mut decoded_nonempty = 0;
     for (name, text) in &files {
+        // Decompression bomb: only compare the filter chain that bidding builds.
+        let bomb = name.contains("recursive");
         let dec = uudecode(text);
         if !dec.is_empty() {
             decoded_nonempty += 1;
@@ -38,20 +40,24 @@ fn reference_uu_files() {
                 &[None, Some(1000), Some(65536)]
             };
             for &chunk in chunks {
-                let c = c_read(bytes, &[], chunk);
-                let r = rust_read(bytes, &[], chunk);
+                let c = c_read_ex(bytes, &[], chunk, !bomb);
+                let r = rust_read_ex(bytes, &[], chunk, !bomb);
                 assert_same(&format!("{name}/{label}/all/{chunk:?}"), &c, &r);
                 n += 1;
             }
             for f in ALL_FILTERS {
-                let c = c_read(bytes, &[f], None);
-                let r = rust_read(bytes, &[f], None);
+                let c = c_read_ex(bytes, &[f], None, !bomb);
+                let r = rust_read_ex(bytes, &[f], None, !bomb);
                 assert_same(&format!("{name}/{label}/{f}"), &c, &r);
                 n += 1;
             }
         }
     }
-    println!("{} files ({} decode non-empty), {n} comparisons", files.len(), decoded_nonempty);
+    println!(
+        "{} files ({} decode non-empty), {n} comparisons",
+        files.len(),
+        decoded_nonempty
+    );
 }
 
 /// The compressed reference streams decode to non-trivial data through the
@@ -81,7 +87,11 @@ fn reference_streams_decode() {
         let r = rust_read(&dec, &[flt], None);
         assert!(r.open_err.is_none() && r.data_err.is_none(), "{f}: {r:?}");
         assert!(r.data().len() > 500, "{f}: {} bytes", r.data().len());
-        assert_eq!(r.filters[0].1.starts_with(flt) || flt == "compress", true, "{f}: {:?}", r.filters);
+        assert!(
+            r.filters[0].1.starts_with(flt) || flt == "compress",
+            "{f}: {:?}",
+            r.filters
+        );
         let c = c_read(&dec, &[flt], None);
         assert_same(f, &c, &r);
     }

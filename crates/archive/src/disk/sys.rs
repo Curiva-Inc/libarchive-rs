@@ -5,6 +5,7 @@
 //! call.  Paths are byte strings; a path is cut at its first NUL byte, as a C string would be.
 //!
 //! This is the only place (with the lookup and ACL files) that contains `unsafe`.
+#![allow(clippy::unnecessary_cast)] // DEVIATION: casts keep the code portable across libc targets.
 
 use std::ffi::CString;
 
@@ -169,7 +170,15 @@ pub fn linkat(old: &[u8], new: &[u8], flags: i32) -> i32 {
     let a = cpath(old);
     let b = cpath(new);
     // SAFETY: both are NUL-terminated.
-    unsafe { libc::linkat(libc::AT_FDCWD, a.as_ptr(), libc::AT_FDCWD, b.as_ptr(), flags) }
+    unsafe {
+        libc::linkat(
+            libc::AT_FDCWD,
+            a.as_ptr(),
+            libc::AT_FDCWD,
+            b.as_ptr(),
+            flags,
+        )
+    }
 }
 
 pub fn mknod(path: &[u8], mode: u32, dev: u64) -> i32 {
@@ -199,7 +208,14 @@ pub fn chmod(path: &[u8], mode: u32) -> i32 {
 pub fn lchmod(path: &[u8], mode: u32) -> i32 {
     let c = cpath(path);
     // SAFETY: c is NUL-terminated.
-    unsafe { libc::fchmodat(libc::AT_FDCWD, c.as_ptr(), mode as libc::mode_t, libc::AT_SYMLINK_NOFOLLOW) }
+    unsafe {
+        libc::fchmodat(
+            libc::AT_FDCWD,
+            c.as_ptr(),
+            mode as libc::mode_t,
+            libc::AT_SYMLINK_NOFOLLOW,
+        )
+    }
 }
 
 pub fn fchown(fd: i32, uid: i64, gid: i64) -> i32 {
@@ -247,7 +263,14 @@ pub fn chdir(path: &[u8]) -> i32 {
 }
 
 /// `futimens` / `utimensat(AT_FDCWD, name, ts, AT_SYMLINK_NOFOLLOW)`.
-pub fn set_file_times(fd: i32, name: &[u8], atime: i64, atime_nsec: i64, mtime: i64, mtime_nsec: i64) -> i32 {
+pub fn set_file_times(
+    fd: i32,
+    name: &[u8],
+    atime: i64,
+    atime_nsec: i64,
+    mtime: i64,
+    mtime_nsec: i64,
+) -> i32 {
     let ts = [
         libc::timespec {
             tv_sec: atime as libc::time_t,
@@ -264,7 +287,14 @@ pub fn set_file_times(fd: i32, name: &[u8], atime: i64, atime_nsec: i64, mtime: 
     }
     let c = cpath(name);
     // SAFETY: c is NUL-terminated and ts is a valid array of two timespecs.
-    unsafe { libc::utimensat(libc::AT_FDCWD, c.as_ptr(), ts.as_ptr(), libc::AT_SYMLINK_NOFOLLOW) }
+    unsafe {
+        libc::utimensat(
+            libc::AT_FDCWD,
+            c.as_ptr(),
+            ts.as_ptr(),
+            libc::AT_SYMLINK_NOFOLLOW,
+        )
+    }
 }
 
 /// `FS_IOC_GETFLAGS` / `FS_IOC_SETFLAGS` (`_IOR('f', 1, long)` / `_IOW('f', 2, long)`).
@@ -293,7 +323,15 @@ pub fn fs_set_flags(fd: i32, flags: i32) -> i32 {
 pub fn fsetxattr(fd: i32, name: &[u8], value: &[u8], flags: i32) -> i32 {
     let n = cpath(name);
     // SAFETY: n is NUL-terminated; value is a valid region.
-    unsafe { libc::fsetxattr(fd, n.as_ptr(), value.as_ptr() as *const libc::c_void, value.len(), flags) }
+    unsafe {
+        libc::fsetxattr(
+            fd,
+            n.as_ptr(),
+            value.as_ptr() as *const libc::c_void,
+            value.len(),
+            flags,
+        )
+    }
 }
 
 /// `setxattr` (follows symlinks).
@@ -301,19 +339,40 @@ pub fn setxattr(path: &[u8], name: &[u8], value: &[u8], flags: i32) -> i32 {
     let p = cpath(path);
     let n = cpath(name);
     // SAFETY: both strings are NUL-terminated; value is a valid region.
-    unsafe { libc::setxattr(p.as_ptr(), n.as_ptr(), value.as_ptr() as *const libc::c_void, value.len(), flags) }
+    unsafe {
+        libc::setxattr(
+            p.as_ptr(),
+            n.as_ptr(),
+            value.as_ptr() as *const libc::c_void,
+            value.len(),
+            flags,
+        )
+    }
 }
 
 pub fn lsetxattr(path: &[u8], name: &[u8], value: &[u8], flags: i32) -> i32 {
     let p = cpath(path);
     let n = cpath(name);
     // SAFETY: both strings are NUL-terminated; value is a valid region.
-    unsafe { libc::lsetxattr(p.as_ptr(), n.as_ptr(), value.as_ptr() as *const libc::c_void, value.len(), flags) }
+    unsafe {
+        libc::lsetxattr(
+            p.as_ptr(),
+            n.as_ptr(),
+            value.as_ptr() as *const libc::c_void,
+            value.len(),
+            flags,
+        )
+    }
 }
 
 /// `getxattr` family helper: `None` path/`Some(fd)` selects `fgetxattr`, else `lgetxattr` (when
 /// `follow` is false) or `getxattr`.  Returns the value, or `Err(errno)`.
-pub fn getxattr_value(path: Option<&[u8]>, fd: i32, name: &[u8], follow: bool) -> Result<Vec<u8>, i32> {
+pub fn getxattr_value(
+    path: Option<&[u8]>,
+    fd: i32,
+    name: &[u8],
+    follow: bool,
+) -> Result<Vec<u8>, i32> {
     let n = cpath(name);
     let p = path.map(cpath);
     let call = |buf: *mut libc::c_void, size: usize| -> isize {
@@ -408,7 +467,14 @@ pub fn readlinkat(dirfd: i32, path: &[u8], size_hint: usize) -> Result<Vec<u8>, 
     loop {
         let mut v = vec![0u8; size];
         // SAFETY: c is NUL-terminated; v is a valid writable region.
-        let r = unsafe { libc::readlinkat(dirfd, c.as_ptr(), v.as_mut_ptr() as *mut libc::c_char, v.len()) };
+        let r = unsafe {
+            libc::readlinkat(
+                dirfd,
+                c.as_ptr(),
+                v.as_mut_ptr() as *mut libc::c_char,
+                v.len(),
+            )
+        };
         if r < 0 {
             return Err(errno());
         }
@@ -459,8 +525,15 @@ pub fn mkstemp(template: &[u8]) -> Result<(i32, Vec<u8>), i32> {
         let mut rnd = vec![0u8; xs];
         crate::random::archive_random(&mut rnd);
         let mut path = prefix.to_vec();
-        path.extend(rnd.iter().map(|b| TEMP_ALPHABET[(*b as usize) % TEMP_ALPHABET.len()]));
-        let fd = open(&path, libc::O_RDWR | libc::O_CREAT | libc::O_EXCL | libc::O_CLOEXEC, 0o600);
+        path.extend(
+            rnd.iter()
+                .map(|b| TEMP_ALPHABET[(*b as usize) % TEMP_ALPHABET.len()]),
+        );
+        let fd = open(
+            &path,
+            libc::O_RDWR | libc::O_CREAT | libc::O_EXCL | libc::O_CLOEXEC,
+            0o600,
+        );
         if fd >= 0 {
             return Ok((fd, path));
         }
@@ -579,7 +652,15 @@ pub fn futimens_fd(fd: i32, atime: i64, atime_nsec: i64, mtime: i64, mtime_nsec:
 
 /// `futimesat(dirfd, name, times)` / `lutimes(name, times)` with microsecond precision, as the
 /// restore-atime fallback of the C code does (`utimensat` is the same operation).
-pub fn utimes_at(dirfd: i32, name: &[u8], follow: bool, atime: i64, atime_nsec: i64, mtime: i64, mtime_nsec: i64) -> i32 {
+pub fn utimes_at(
+    dirfd: i32,
+    name: &[u8],
+    follow: bool,
+    atime: i64,
+    atime_nsec: i64,
+    mtime: i64,
+    mtime_nsec: i64,
+) -> i32 {
     let ts = [
         libc::timespec {
             tv_sec: atime as libc::time_t,
@@ -598,7 +679,13 @@ pub fn utimes_at(dirfd: i32, name: &[u8], follow: bool, atime: i64, atime_nsec: 
 
 /// `fgetxattr`/`lgetxattr`/`getxattr` selected like the C code: a descriptor when `fd >= 0`, else
 /// `lgetxattr` (`follow == false`) or `getxattr` on `path`.  `buf == None` queries the size.
-pub fn getxattr_call(path: Option<&[u8]>, fd: i32, name: &[u8], follow: bool, buf: Option<&mut [u8]>) -> isize {
+pub fn getxattr_call(
+    path: Option<&[u8]>,
+    fd: i32,
+    name: &[u8],
+    follow: bool,
+    buf: Option<&mut [u8]>,
+) -> isize {
     let n = cpath(name);
     let p = path.map(cpath);
     let (ptr, size) = match buf {
@@ -714,7 +801,15 @@ pub fn user_name(id: u32) -> Result<Option<Vec<u8>>, i32> {
         let mut pw: libc::passwd = unsafe { std::mem::zeroed() };
         let mut result: *mut libc::passwd = std::ptr::null_mut();
         // SAFETY: buf is valid for buf.len() bytes; pw/result are valid out-pointers.
-        let r = unsafe { libc::getpwuid_r(id, &mut pw, buf.as_mut_ptr() as *mut libc::c_char, buf.len(), &mut result) };
+        let r = unsafe {
+            libc::getpwuid_r(
+                id,
+                &mut pw,
+                buf.as_mut_ptr() as *mut libc::c_char,
+                buf.len(),
+                &mut result,
+            )
+        };
         if r == libc::ERANGE {
             let n = buf.len() * 2;
             buf.resize(n, 0);
@@ -740,7 +835,15 @@ pub fn group_name(id: u32) -> Result<Option<Vec<u8>>, i32> {
         let mut gr: libc::group = unsafe { std::mem::zeroed() };
         let mut result: *mut libc::group = std::ptr::null_mut();
         // SAFETY: buf is valid for buf.len() bytes; gr/result are valid out-pointers.
-        let r = unsafe { libc::getgrgid_r(id, &mut gr, buf.as_mut_ptr() as *mut libc::c_char, buf.len(), &mut result) };
+        let r = unsafe {
+            libc::getgrgid_r(
+                id,
+                &mut gr,
+                buf.as_mut_ptr() as *mut libc::c_char,
+                buf.len(),
+                &mut result,
+            )
+        };
         if r == libc::ERANGE {
             let n = buf.len() * 2;
             buf.resize(n, 0);

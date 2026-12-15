@@ -19,14 +19,19 @@ impl ArchiveReadDisk {
     /// `archive_read_disk_entry_setup_path`: the path to use for system calls about `entry`
     /// (`None`, with the error set, when there is none); may open `fd`.
     // C: archive_read_disk_entry_from_file.c:98
-    pub(crate) fn entry_setup_path(&mut self, entry: &Entry, fd: Option<&mut i32>) -> Option<Vec<u8>> {
+    pub(crate) fn entry_setup_path(
+        &mut self,
+        entry: &Entry,
+        fd: Option<&mut i32>,
+    ) -> Option<Vec<u8>> {
         let mut path = entry.sourcepath().map(|p| p.to_vec());
         if path.is_none() || (self.tree.is_some() && self.t().enter_working_dir() != 0) {
             path = entry.pathname().map(|p| p.to_vec());
         }
         match &path {
             None => {
-                self.archive.set_error(ARCHIVE_ERRNO_MISC, "Couldn't determine path");
+                self.archive
+                    .set_error(ARCHIVE_ERRNO_MISC, "Couldn't determine path");
             }
             Some(p) => {
                 if let Some(fd) = fd {
@@ -101,12 +106,21 @@ impl ArchiveReadDisk {
             entry.copy_gname(&n[..]);
         }
         let mode = st.st_mode;
-        if self.flags & ARCHIVE_READDISK_NO_FFLAGS == 0 && (sys::s_isreg(mode) || sys::s_isdir(mode)) {
+        if self.flags & ARCHIVE_READDISK_NO_FFLAGS == 0
+            && (sys::s_isreg(mode) || sys::s_isdir(mode))
+        {
             if fd < 0 {
                 if self.tree.is_some() {
-                    fd = self.open_on_current_dir(&path, libc::O_RDONLY | libc::O_NONBLOCK | libc::O_CLOEXEC);
+                    fd = self.open_on_current_dir(
+                        &path,
+                        libc::O_RDONLY | libc::O_NONBLOCK | libc::O_CLOEXEC,
+                    );
                 } else {
-                    fd = sys::open(&path, libc::O_RDONLY | libc::O_NONBLOCK | libc::O_CLOEXEC, 0);
+                    fd = sys::open(
+                        &path,
+                        libc::O_RDONLY | libc::O_NONBLOCK | libc::O_CLOEXEC,
+                        0,
+                    );
                 }
                 sys::ensure_cloexec(fd);
             }
@@ -162,12 +176,19 @@ impl ArchiveReadDisk {
     }
 
     // C: setup_xattr
-    fn setup_xattr(&mut self, entry: &mut Entry, name: &[u8], fd: i32, accpath: Option<&[u8]>) -> Status {
+    fn setup_xattr(
+        &mut self,
+        entry: &mut Entry,
+        name: &[u8],
+        fd: i32,
+        accpath: Option<&[u8]>,
+    ) -> Status {
         let follow = self.follow_symlinks;
         let size = sys::getxattr_call(accpath, fd, name, follow, None);
         if size == -1 {
             let e = sys::errno();
-            self.archive.set_error(e, "Couldn't query extended attribute");
+            self.archive
+                .set_error(e, "Couldn't query extended attribute");
             return Status::Warn;
         }
         let mut value = vec![0u8; size as usize];
@@ -178,7 +199,8 @@ impl ArchiveReadDisk {
         };
         if size == -1 {
             let e = sys::errno();
-            self.archive.set_error(e, "Couldn't read extended attribute");
+            self.archive
+                .set_error(e, "Couldn't read extended attribute");
             return Status::Warn;
         }
         value.truncate(size as usize);
@@ -202,7 +224,8 @@ impl ArchiveReadDisk {
             if e == libc::ENOTSUP || e == libc::ENOSYS {
                 return Status::Ok;
             }
-            self.archive.set_error(e, "Couldn't list extended attributes");
+            self.archive
+                .set_error(e, "Couldn't list extended attributes");
             return Status::Warn;
         }
         if list_size == 0 {
@@ -212,13 +235,18 @@ impl ArchiveReadDisk {
         let list_size = sys::listxattr_call(path.as_deref(), *fd, follow, Some(&mut list));
         if list_size == -1 {
             let e = sys::errno();
-            self.archive.set_error(e, "Couldn't retrieve extended attributes");
+            self.archive
+                .set_error(e, "Couldn't retrieve extended attributes");
             return Status::Warn;
         }
         list.truncate(list_size as usize);
         let mut off = 0;
         while off < list.len() {
-            let end = list[off..].iter().position(|&c| c == 0).map(|p| off + p).unwrap_or(list.len());
+            let end = list[off..]
+                .iter()
+                .position(|&c| c == 0)
+                .map(|p| off + p)
+                .unwrap_or(list.len());
             let name = list[off..end].to_vec();
             off = end + 1;
             if linux_skip_on_read(&name) {
@@ -242,7 +270,11 @@ impl ArchiveReadDisk {
             *fd = if self.tree.is_some() {
                 self.open_on_current_dir(&path, libc::O_RDONLY | libc::O_NONBLOCK | libc::O_CLOEXEC)
             } else {
-                sys::open(&path, libc::O_RDONLY | libc::O_NONBLOCK | libc::O_CLOEXEC, 0)
+                sys::open(
+                    &path,
+                    libc::O_RDONLY | libc::O_NONBLOCK | libc::O_CLOEXEC,
+                    0,
+                )
             };
             if *fd < 0 {
                 let e = sys::errno();
@@ -269,8 +301,12 @@ impl ArchiveReadDisk {
                 }
                 break;
             }
-            for i in 0..fm.fm_mapped_extents as usize {
-                let fe = fm.fm_extents[i];
+            for fe in fm
+                .fm_extents
+                .iter()
+                .take(fm.fm_mapped_extents as usize)
+                .copied()
+            {
                 if fe.fe_flags & sys::FIEMAP_EXTENT_UNWRITTEN == 0 {
                     let mut length = fe.fe_length as i64;
                     if fe.fe_logical.wrapping_add(length as u64) > size as u64 {
@@ -304,7 +340,11 @@ impl ArchiveReadDisk {
         if entry.filetype() != AE_IFREG || entry.size() <= 0 || entry.hardlink().is_some() {
             return Status::Ok;
         }
-        let path = if *fd < 0 { self.entry_setup_path(entry, Some(fd)) } else { None };
+        let path = if *fd < 0 {
+            self.entry_setup_path(entry, Some(fd))
+        } else {
+            None
+        };
         let initial_off;
         if *fd >= 0 {
             initial_off = sys::lseek(*fd, 0, libc::SEEK_CUR);

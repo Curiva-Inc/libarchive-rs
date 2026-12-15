@@ -117,7 +117,9 @@ pub fn entry_record(e: &mut Entry) -> EntryRecord {
         r.digests.push((name, e.digest(ty).map(|d| d.to_vec())));
     }
     r.acl.types = e.acl_types();
-    let all = ARCHIVE_ENTRY_ACL_TYPE_ACCESS | ARCHIVE_ENTRY_ACL_TYPE_DEFAULT | ARCHIVE_ENTRY_ACL_TYPE_NFS4;
+    let all = ARCHIVE_ENTRY_ACL_TYPE_ACCESS
+        | ARCHIVE_ENTRY_ACL_TYPE_DEFAULT
+        | ARCHIVE_ENTRY_ACL_TYPE_NFS4;
     e.acl_reset(all);
     loop {
         let (rc, it) = e.acl_next(all);
@@ -150,7 +152,10 @@ fn setup_format(ar: &mut ArchiveRead, name: &str) -> RStatus {
     }
 }
 
-fn read_entry_data(ar: &mut ArchiveRead, mode: DataMode) -> (Vec<u8>, Vec<(i64, Vec<u8>)>, Option<Status>) {
+fn read_entry_data(
+    ar: &mut ArchiveRead,
+    mode: DataMode,
+) -> (Vec<u8>, Vec<(i64, Vec<u8>)>, Option<Status>) {
     let mut data = Vec::new();
     let mut blocks = Vec::new();
     match mode {
@@ -213,14 +218,23 @@ fn read_entry_data(ar: &mut ArchiveRead, mode: DataMode) -> (Vec<u8>, Vec<(i64, 
 
 /// Read a whole archive from memory with the Rust port; the twin of `archive_oracle::read_archive`.
 /// Only the tar formats (and no filters) are supported by this adapter.
+/// The C oracle never calls `setlocale`, so it runs in the "C" locale; the Rust port models the
+/// locale explicitly and must be told the same.
+fn init_locale() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| archive::string::set_locale(archive::string::Locale::C));
+}
+
 pub fn rust_read(bytes: &[u8], opts: &ReadOptions) -> ReadReport {
+    init_locale();
     let mut rep = ReadReport::default();
     let mut ar = ArchiveRead::new();
     macro_rules! chk {
         ($label:expr, $rc:expr) => {{
             let rc: RStatus = $rc;
             if rc != RStatus::Ok {
-                rep.setup_errors.push(($label.to_string(), st(rc.code(), &ar.archive)));
+                rep.setup_errors
+                    .push(($label.to_string(), st(rc.code(), &ar.archive)));
             }
             rc
         }};
@@ -273,7 +287,11 @@ pub fn rust_read(bytes: &[u8], opts: &ReadOptions) -> ReadReport {
                 ..Default::default()
             };
             re.format_code = ar.archive.archive_format;
-            re.format_name = ar.archive.archive_format_name.as_ref().map(|s| Bytes::from(&**s));
+            re.format_name = ar
+                .archive
+                .archive_format_name
+                .as_ref()
+                .map(|s| Bytes::from(&**s));
             let (d, b, err) = read_entry_data(&mut ar, opts.data_mode);
             re.data = d;
             re.blocks = b;
@@ -286,14 +304,22 @@ pub fn rust_read(bytes: &[u8], opts: &ReadOptions) -> ReadReport {
             }
         }
         rep.format_code = ar.archive.archive_format;
-        rep.format_name = ar.archive.archive_format_name.as_ref().map(|s| Bytes::from(&**s));
+        rep.format_name = ar
+            .archive
+            .archive_format_name
+            .as_ref()
+            .map(|s| Bytes::from(&**s));
         for i in 0..ar.filter_count() {
             rep.filters
                 .push((ar.filter_code(i), ar.filter_name(i).map(Bytes::from)));
         }
         rep.file_count = ar.archive.file_count;
     } else {
-        rep.end = rep.setup_errors.last().map(|(_, s)| s.clone()).unwrap_or_default();
+        rep.end = rep
+            .setup_errors
+            .last()
+            .map(|(_, s)| s.clone())
+            .unwrap_or_default();
     }
     let crc = ar.close();
     rep.close = st(crc.code(), &ar.archive);
@@ -306,6 +332,15 @@ impl WriteSink for VecSink {
         self.0.borrow_mut().extend_from_slice(data);
         data.len() as isize
     }
+}
+
+/// Open `ar` on a growing in-memory sink (like `archive_write_open_memory`); the output bytes are
+/// shared through the returned handle.
+pub fn open_vec_sink(ar: &mut ArchiveWrite) -> (RStatus, Rc<RefCell<Vec<u8>>>) {
+    init_locale();
+    let out = Rc::new(RefCell::new(Vec::new()));
+    let rc = ar.open(Box::new(VecSink(out.clone())));
+    (rc, out)
 }
 
 /// Build a Rust entry from an oracle `EntrySpec` (same recipe as the oracle's `build_entry`).
@@ -370,7 +405,13 @@ pub fn build_entry(s: &EntrySpec) -> Entry {
         e.sparse_add_entry(*o, *l);
     }
     for ac in &s.acl {
-        e.acl_add_entry(ac.atype, ac.permset, ac.tag, ac.qual, ac.name.as_ref().map(|n| &n.0[..]));
+        e.acl_add_entry(
+            ac.atype,
+            ac.permset,
+            ac.tag,
+            ac.qual,
+            ac.name.as_ref().map(|n| &n.0[..]),
+        );
     }
     if let Some(m) = &s.mac_metadata {
         e.copy_mac_metadata(Some(&m.0));
@@ -381,6 +422,7 @@ pub fn build_entry(s: &EntrySpec) -> Entry {
 /// Write with the Rust port; the twin of `archive_oracle::write_archive` (`Blocks` mode writes the
 /// data in one piece, as the Rust framework has no `write_data_block`).
 pub fn rust_write(entries: &[EntrySpec], opts: &WriteOptions) -> WriteReport {
+    init_locale();
     let mut rep = WriteReport::default();
     let out = Rc::new(RefCell::new(Vec::new()));
     let mut ar = ArchiveWrite::new();
@@ -388,7 +430,8 @@ pub fn rust_write(entries: &[EntrySpec], opts: &WriteOptions) -> WriteReport {
         ($label:expr, $idx:expr, $rc:expr) => {{
             let rc: RStatus = $rc;
             if rc != RStatus::Ok {
-                rep.errors.push(($label.to_string(), $idx, st(rc.code(), &ar.archive)));
+                rep.errors
+                    .push(($label.to_string(), $idx, st(rc.code(), &ar.archive)));
             }
             rc
         }};
@@ -396,7 +439,11 @@ pub fn rust_write(entries: &[EntrySpec], opts: &WriteOptions) -> WriteReport {
     let rc = ar.set_format_by_name(&opts.format);
     chk!(format!("set_format_by_name {}", opts.format), None, rc);
     rep.format_code = ar.archive.archive_format;
-    rep.format_name = ar.archive.archive_format_name.as_ref().map(|s| Bytes::from(&**s));
+    rep.format_name = ar
+        .archive
+        .archive_format_name
+        .as_ref()
+        .map(|s| Bytes::from(&**s));
     for o in &opts.options {
         let rc = ar.set_options(Some(o));
         chk!(format!("set_options {o}"), None, rc);
@@ -420,8 +467,11 @@ pub fn rust_write(entries: &[EntrySpec], opts: &WriteOptions) -> WriteReport {
             let mut e = build_entry(s);
             let rc = ar.write_header(&mut e);
             if rc != RStatus::Ok {
-                rep.errors
-                    .push(("write_header".to_string(), Some(i), st(rc.code(), &ar.archive)));
+                rep.errors.push((
+                    "write_header".to_string(),
+                    Some(i),
+                    st(rc.code(), &ar.archive),
+                ));
             }
             if rc == RStatus::Fatal {
                 break 'entries;
@@ -444,16 +494,22 @@ pub fn rust_write(entries: &[EntrySpec], opts: &WriteOptions) -> WriteReport {
                     _ => {
                         let r = ar.write_data(&s.data);
                         if r < 0 {
-                            rep.errors
-                                .push(("write_data".to_string(), Some(i), st(r as i32, &ar.archive)));
+                            rep.errors.push((
+                                "write_data".to_string(),
+                                Some(i),
+                                st(r as i32, &ar.archive),
+                            ));
                         }
                     }
                 }
             }
             let fr = ar.finish_entry();
             if fr != RStatus::Ok {
-                rep.errors
-                    .push(("finish_entry".to_string(), Some(i), st(fr.code(), &ar.archive)));
+                rep.errors.push((
+                    "finish_entry".to_string(),
+                    Some(i),
+                    st(fr.code(), &ar.archive),
+                ));
             }
             if fr == RStatus::Fatal {
                 break 'entries;
@@ -496,7 +552,11 @@ pub fn uudecode(text: &[u8]) -> Option<(String, Vec<u8>)> {
     let mut out = Vec::new();
     let mut started = false;
     for line in text.split(|&c| c == b'\n') {
-        let line = if line.last() == Some(&b'\r') { &line[..line.len() - 1] } else { line };
+        let line = if line.last() == Some(&b'\r') {
+            &line[..line.len() - 1]
+        } else {
+            line
+        };
         if !started {
             if line.starts_with(b"begin ") {
                 let s = String::from_utf8_lossy(line).to_string();
@@ -515,7 +575,9 @@ pub fn uudecode(text: &[u8]) -> Option<(String, Vec<u8>)> {
         let mut dec = Vec::new();
         let mut i = 1;
         while i + 3 < line.len() + 1 && dec.len() < n {
-            let g = |k: usize| -> u32 { (line.get(i + k).copied().unwrap_or(b' ').wrapping_sub(32) & 63) as u32 };
+            let g = |k: usize| -> u32 {
+                (line.get(i + k).copied().unwrap_or(b' ').wrapping_sub(32) & 63) as u32
+            };
             let v = (g(0) << 18) | (g(1) << 12) | (g(2) << 6) | g(3);
             dec.push((v >> 16) as u8);
             dec.push((v >> 8) as u8);
@@ -531,7 +593,8 @@ pub fn uudecode(text: &[u8]) -> Option<(String, Vec<u8>)> {
 /// The oracle's reference directory of upstream test data.
 pub fn upstream_test_dir() -> std::path::PathBuf {
     let home = std::env::var("HOME").unwrap_or_default();
-    let p = std::path::PathBuf::from(home).join("curiva/libarchive-rs/oracle/libarchive/libarchive/test");
+    let p = std::path::PathBuf::from(home)
+        .join("curiva/libarchive-rs/oracle/libarchive/libarchive/test");
     p
 }
 
@@ -558,7 +621,10 @@ pub fn rich_entry_set(seed: u64) -> Vec<EntrySpec> {
     let mut v = Vec::new();
     let long_name = |n: usize, c: char| -> String { std::iter::repeat(c).take(n).collect() };
     // plain files of assorted sizes
-    for (i, sz) in [0usize, 1, 100, 511, 512, 513, 1024, 5000, 70000].iter().enumerate() {
+    for (i, sz) in [0usize, 1, 100, 511, 512, 513, 1024, 5000, 70000]
+        .iter()
+        .enumerate()
+    {
         let data: Vec<u8> = (0..*sz).map(|k| (k * 7 + i) as u8).collect();
         let mut e = EntrySpec::file(&format!("dir/file{i}.bin"), &data);
         e.uid = 1000 + i as i64;
@@ -589,13 +655,19 @@ pub fn rich_entry_set(seed: u64) -> Vec<EntrySpec> {
     }
     // one segment that cannot be split
     v.push(EntrySpec::file(&long_name(180, 'a'), b"x"));
-    v.push(EntrySpec::file(&format!("{}/{}", long_name(150, 'd'), long_name(120, 'f')), b"y"));
+    v.push(EntrySpec::file(
+        &format!("{}/{}", long_name(150, 'd'), long_name(120, 'f')),
+        b"y",
+    ));
     // long symlink target / hardlink target
     v.push(EntrySpec::symlink("ls", &long_name(150, 't')));
     v.push(EntrySpec::symlink("ls2", &long_name(300, 'u')));
     v.push(EntrySpec::hardlink("hl", &long_name(130, 'h')));
     // unicode names
-    v.push(EntrySpec::file("uni/caf\u{e9}-\u{4e2d}\u{6587}-\u{1f600}.txt", b"unicode"));
+    v.push(EntrySpec::file(
+        "uni/caf\u{e9}-\u{4e2d}\u{6587}-\u{1f600}.txt",
+        b"unicode",
+    ));
     let mut e = EntrySpec::file("uni/owner", b"u");
     e.uname = Some("j\u{fc}rgen".into());
     e.gname = Some("\u{43f}\u{440}\u{438}\u{432}\u{435}\u{442}".into());
@@ -655,7 +727,10 @@ pub fn rich_entry_set(seed: u64) -> Vec<EntrySpec> {
         ("user.foo".into(), "bar".into()),
         ("user.bin".into(), Bytes(vec![0, 1, 2, 255, 254, 0, 10, 13])),
         ("user.p%ct".into(), "percent".into()),
-        ("security.selinux".into(), "system_u:object_r:etc_t:s0".into()),
+        (
+            "security.selinux".into(),
+            "system_u:object_r:etc_t:s0".into(),
+        ),
         ("user.empty".into(), Bytes(vec![])),
     ];
     v.push(e);
@@ -666,28 +741,112 @@ pub fn rich_entry_set(seed: u64) -> Vec<EntrySpec> {
     // acls
     let mut e = EntrySpec::file("acl/posix", b"acl");
     e.acl = vec![
-        AclEntry { atype: 0x100, permset: 6, tag: 10002, qual: -1, name: None },
-        AclEntry { atype: 0x100, permset: 4, tag: 10004, qual: -1, name: None },
-        AclEntry { atype: 0x100, permset: 4, tag: 10006, qual: -1, name: None },
-        AclEntry { atype: 0x100, permset: 6, tag: 10001, qual: 1001, name: Some("alice".into()) },
-        AclEntry { atype: 0x100, permset: 5, tag: 10003, qual: 2002, name: Some("devs".into()) },
-        AclEntry { atype: 0x100, permset: 7, tag: 10005, qual: -1, name: None },
+        AclEntry {
+            atype: 0x100,
+            permset: 6,
+            tag: 10002,
+            qual: -1,
+            name: None,
+        },
+        AclEntry {
+            atype: 0x100,
+            permset: 4,
+            tag: 10004,
+            qual: -1,
+            name: None,
+        },
+        AclEntry {
+            atype: 0x100,
+            permset: 4,
+            tag: 10006,
+            qual: -1,
+            name: None,
+        },
+        AclEntry {
+            atype: 0x100,
+            permset: 6,
+            tag: 10001,
+            qual: 1001,
+            name: Some("alice".into()),
+        },
+        AclEntry {
+            atype: 0x100,
+            permset: 5,
+            tag: 10003,
+            qual: 2002,
+            name: Some("devs".into()),
+        },
+        AclEntry {
+            atype: 0x100,
+            permset: 7,
+            tag: 10005,
+            qual: -1,
+            name: None,
+        },
     ];
     v.push(e);
     let mut e = EntrySpec::dir("acl/dir/");
     e.acl = vec![
-        AclEntry { atype: 0x100, permset: 7, tag: 10002, qual: -1, name: None },
-        AclEntry { atype: 0x100, permset: 5, tag: 10004, qual: -1, name: None },
-        AclEntry { atype: 0x100, permset: 5, tag: 10006, qual: -1, name: None },
-        AclEntry { atype: 0x200, permset: 7, tag: 10002, qual: -1, name: None },
-        AclEntry { atype: 0x200, permset: 5, tag: 10004, qual: -1, name: None },
-        AclEntry { atype: 0x200, permset: 0, tag: 10006, qual: -1, name: None },
+        AclEntry {
+            atype: 0x100,
+            permset: 7,
+            tag: 10002,
+            qual: -1,
+            name: None,
+        },
+        AclEntry {
+            atype: 0x100,
+            permset: 5,
+            tag: 10004,
+            qual: -1,
+            name: None,
+        },
+        AclEntry {
+            atype: 0x100,
+            permset: 5,
+            tag: 10006,
+            qual: -1,
+            name: None,
+        },
+        AclEntry {
+            atype: 0x200,
+            permset: 7,
+            tag: 10002,
+            qual: -1,
+            name: None,
+        },
+        AclEntry {
+            atype: 0x200,
+            permset: 5,
+            tag: 10004,
+            qual: -1,
+            name: None,
+        },
+        AclEntry {
+            atype: 0x200,
+            permset: 0,
+            tag: 10006,
+            qual: -1,
+            name: None,
+        },
     ];
     v.push(e);
     let mut e = EntrySpec::file("acl/nfs4", b"nfs4");
     e.acl = vec![
-        AclEntry { atype: 0x400, permset: 0x8 | 0x10, tag: 10001, qual: 77, name: Some("bob".into()) },
-        AclEntry { atype: 0x800, permset: 0x2, tag: 10107, qual: -1, name: None },
+        AclEntry {
+            atype: 0x400,
+            permset: 0x8 | 0x10,
+            tag: 10001,
+            qual: 77,
+            name: Some("bob".into()),
+        },
+        AclEntry {
+            atype: 0x800,
+            permset: 0x2,
+            tag: 10107,
+            qual: -1,
+            name: None,
+        },
     ];
     v.push(e);
     // mac metadata
@@ -720,7 +879,10 @@ pub fn rich_entry_set(seed: u64) -> Vec<EntrySpec> {
         e.perm = (rng.next() & 0o7777) as u32;
         e.uid = (rng.next() % 70000) as i64;
         e.gid = (rng.next() % 70000) as i64;
-        e.mtime = t((rng.next() % 2_000_000_000) as i64, (rng.next() % 1_000_000_000) as i64);
+        e.mtime = t(
+            (rng.next() % 2_000_000_000) as i64,
+            (rng.next() % 1_000_000_000) as i64,
+        );
         v.push(e);
     }
     v

@@ -14,7 +14,11 @@ fn diff_read(bytes: &[u8], opts: &ReadOptions) -> Option<String> {
         e.entry.acl.text_posix1e = None;
         e.entry.acl.text_nfs4 = None;
     }
-    let r = rs_read_archive(bytes, opts);
+    let mut r = rs_read_archive(bytes, opts);
+    for e in &mut r.entries {
+        e.entry.acl.text_posix1e = None;
+        e.entry.acl.text_nfs4 = None;
+    }
     if c == r {
         return None;
     }

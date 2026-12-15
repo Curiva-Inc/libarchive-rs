@@ -24,12 +24,13 @@ use crate::string::{ArchiveMString, ArchiveString};
 use crate::util::*;
 use crate::virtual_::ArchiveObject;
 
+/// The (multibyte, wide) form of the next unmatched inclusion pattern.
+type Unmatched = Option<(Vec<u8>, Vec<u32>)>;
+
 const EINVAL: i32 = libc_consts::EINVAL;
-const ENOMEM: i32 = libc_consts::ENOMEM;
 
 mod libc_consts {
     pub const EINVAL: i32 = 22;
-    pub const ENOMEM: i32 = 12;
 }
 
 pub const ARCHIVE_MATCH_MTIME: i32 = 0x0100;
@@ -170,12 +171,6 @@ impl ArchiveMatch {
         Status::Ok
     }
 
-    fn error_nomem(&mut self) -> Status {
-        self.archive.set_error(ENOMEM, "No memory");
-        self.archive.state = ARCHIVE_STATE_FATAL;
-        Status::Fatal
-    }
-
     /// `archive_match_excluded`: all exclusion tests.
     // C: libarchive/archive_match.c:261
     pub fn excluded(&mut self, entry: Option<&Entry>) -> i32 {
@@ -211,7 +206,13 @@ impl ArchiveMatch {
 
     // ---- patterns ---------------------------------------------------------------------------
 
-    fn pattern_cmd(&mut self, name: &str, mbs: Option<&[u8]>, wcs: Option<&[u32]>, incl: bool) -> Status {
+    fn pattern_cmd(
+        &mut self,
+        name: &str,
+        mbs: Option<&[u8]>,
+        wcs: Option<&[u32]>,
+        incl: bool,
+    ) -> Status {
         check_magic!(self, ARCHIVE_MATCH_MAGIC, ARCHIVE_STATE_NEW, name);
         let empty = match (mbs, wcs) {
             (Some(p), _) => cstr(p).is_empty(),
@@ -232,7 +233,12 @@ impl ArchiveMatch {
     /// `archive_match_exclude_pattern`.
     // C: libarchive/archive_match.c:322
     pub fn exclude_pattern(&mut self, pattern: impl OptBytes) -> Status {
-        self.pattern_cmd("archive_match_exclude_pattern", pattern.opt_bytes(), None, false)
+        self.pattern_cmd(
+            "archive_match_exclude_pattern",
+            pattern.opt_bytes(),
+            None,
+            false,
+        )
     }
 
     /// `archive_match_exclude_pattern_w`.
@@ -255,7 +261,11 @@ impl ArchiveMatch {
 
     /// `archive_match_exclude_pattern_from_file_w`.
     // C: libarchive/archive_match.c:371
-    pub fn exclude_pattern_from_file_w(&mut self, pathname: &[u32], null_separator: bool) -> Status {
+    pub fn exclude_pattern_from_file_w(
+        &mut self,
+        pathname: &[u32],
+        null_separator: bool,
+    ) -> Status {
         check_magic!(
             self,
             ARCHIVE_MATCH_MAGIC,
@@ -268,7 +278,12 @@ impl ArchiveMatch {
     /// `archive_match_include_pattern`.
     // C: libarchive/archive_match.c:384
     pub fn include_pattern(&mut self, pattern: impl OptBytes) -> Status {
-        self.pattern_cmd("archive_match_include_pattern", pattern.opt_bytes(), None, true)
+        self.pattern_cmd(
+            "archive_match_include_pattern",
+            pattern.opt_bytes(),
+            None,
+            true,
+        )
     }
 
     /// `archive_match_include_pattern_w`.
@@ -291,7 +306,11 @@ impl ArchiveMatch {
 
     /// `archive_match_include_pattern_from_file_w`.
     // C: libarchive/archive_match.c:433
-    pub fn include_pattern_from_file_w(&mut self, pathname: &[u32], null_separator: bool) -> Status {
+    pub fn include_pattern_from_file_w(
+        &mut self,
+        pathname: &[u32],
+        null_separator: bool,
+    ) -> Status {
         check_magic!(
             self,
             ARCHIVE_MATCH_MAGIC,
@@ -392,7 +411,11 @@ impl ArchiveMatch {
             pattern: ArchiveMString::new(),
         };
         m.pattern.copy_mbs_len(Some(pattern), len);
-        let list = if incl { &mut self.inclusions } else { &mut self.exclusions };
+        let list = if incl {
+            &mut self.inclusions
+        } else {
+            &mut self.exclusions
+        };
         list.items.push(m);
         list.unmatched_count += 1;
         self.setflag |= PATTERN_IS_SET;
@@ -410,19 +433,31 @@ impl ArchiveMatch {
             pattern: ArchiveMString::new(),
         };
         m.pattern.copy_wcs_len(Some(pattern), len);
-        let list = if incl { &mut self.inclusions } else { &mut self.exclusions };
+        let list = if incl {
+            &mut self.inclusions
+        } else {
+            &mut self.exclusions
+        };
         list.items.push(m);
         list.unmatched_count += 1;
         self.setflag |= PATTERN_IS_SET;
         Status::Ok
     }
 
-    fn add_pattern_from_file_w(&mut self, incl: bool, pathname: &[u32], null_separator: bool) -> Status {
+    fn add_pattern_from_file_w(
+        &mut self,
+        incl: bool,
+        pathname: &[u32],
+        null_separator: bool,
+    ) -> Status {
         // archive_read_open_filename_w: the wide name is converted to the locale charset.
         let mut as_ = ArchiveString::new();
         if as_.append_from_wcs(wcstr(pathname)) < 0 {
             // Mirrors the open failure of the C (conversion failure).
-            self.archive.set_error(-1, "Can't convert a wide-character file name to a multi-byte string");
+            self.archive.set_error(
+                -1,
+                "Can't convert a wide-character file name to a multi-byte string",
+            );
             return Status::Failed;
         }
         let p = as_.as_bytes().to_vec();
@@ -430,7 +465,12 @@ impl ArchiveMatch {
     }
 
     // C: libarchive/archive_match.c:600 (add_pattern_from_file)
-    fn add_pattern_from_file(&mut self, incl: bool, pathname: &[u8], null_separator: bool) -> Status {
+    fn add_pattern_from_file(
+        &mut self,
+        incl: bool,
+        pathname: &[u8],
+        null_separator: bool,
+    ) -> Status {
         let mut ar = ArchiveRead::new();
         let mut r = crate::read::format::raw::support(&mut ar);
         if r == Status::Ok {
@@ -552,7 +592,11 @@ impl ArchiveMatch {
             }
             0
         };
-        let incl_flag = if recursive { PATHMATCH_NO_ANCHOR_END } else { 0 };
+        let incl_flag = if recursive {
+            PATHMATCH_NO_ANCHOR_END
+        } else {
+            0
+        };
         let excl_flag = PATHMATCH_NO_ANCHOR_START | PATHMATCH_NO_ANCHOR_END;
 
         // Mark off any unmatched inclusions.  In particular, if a filename does appear in the
@@ -596,7 +640,7 @@ impl ArchiveMatch {
     }
 
     // C: libarchive/archive_match.c:930 (match_list_unmatched_inclusions_next)
-    fn match_list_unmatched_inclusions_next(&mut self, mbs: bool) -> (Status, Option<(Vec<u8>, Vec<u32>)>) {
+    fn match_list_unmatched_inclusions_next(&mut self, mbs: bool) -> (Status, Unmatched) {
         let list = &mut self.inclusions;
         if list.unmatched_eof {
             list.unmatched_eof = false;
@@ -622,7 +666,11 @@ impl ArchiveMatch {
                 let (_, p) = m.pattern.get_wcs();
                 (Vec::new(), p.unwrap_or(&[]).to_vec())
             };
-            list.unmatched_next = if i + 1 < list.items.len() { Some(i + 1) } else { None };
+            list.unmatched_next = if i + 1 < list.items.len() {
+                Some(i + 1)
+            } else {
+                None
+            };
             if list.unmatched_next.is_none() {
                 // To return EOF next time.
                 list.unmatched_eof = true;
@@ -739,7 +787,9 @@ impl ArchiveMatch {
             return Status::Failed;
         }
         // Check a type of comparison.
-        if flag & ((!(ARCHIVE_MATCH_NEWER | ARCHIVE_MATCH_OLDER | ARCHIVE_MATCH_EQUAL)) & 0x00ff) != 0 {
+        if flag & ((!(ARCHIVE_MATCH_NEWER | ARCHIVE_MATCH_OLDER | ARCHIVE_MATCH_EQUAL)) & 0x00ff)
+            != 0
+        {
             self.archive.set_error(EINVAL, "Invalid comparison flag");
             return Status::Failed;
         }
@@ -751,8 +801,18 @@ impl ArchiveMatch {
     }
 
     // C: libarchive/archive_match.c:1141 (set_timefilter)
-    fn set_timefilter(&mut self, timetype: i32, msec: i64, mnsec: i64, csec: i64, cnsec: i64) -> Status {
-        let just_equal = |t: i32| (t & (ARCHIVE_MATCH_EQUAL | ARCHIVE_MATCH_NEWER | ARCHIVE_MATCH_OLDER)) == ARCHIVE_MATCH_EQUAL;
+    fn set_timefilter(
+        &mut self,
+        timetype: i32,
+        msec: i64,
+        mnsec: i64,
+        csec: i64,
+        cnsec: i64,
+    ) -> Status {
+        let just_equal = |t: i32| {
+            (t & (ARCHIVE_MATCH_EQUAL | ARCHIVE_MATCH_NEWER | ARCHIVE_MATCH_OLDER))
+                == ARCHIVE_MATCH_EQUAL
+        };
         if timetype & ARCHIVE_MATCH_MTIME != 0 {
             if timetype & ARCHIVE_MATCH_NEWER != 0 || just_equal(timetype) {
                 self.newer_mtime_filter = timetype;
@@ -835,7 +895,8 @@ impl ArchiveMatch {
         use std::os::unix::ffi::OsStrExt;
         match std::fs::metadata(std::ffi::OsStr::from_bytes(p)) {
             Err(e) => {
-                self.archive.set_error(e.raw_os_error().unwrap_or(0), "Failed to stat()");
+                self.archive
+                    .set_error(e.raw_os_error().unwrap_or(0), "Failed to stat()");
                 Status::Failed
             }
             Ok(md) => {
@@ -857,7 +918,13 @@ impl ArchiveMatch {
                     st_ctime: md.ctime(),
                     st_ctime_nsec: md.ctime_nsec(),
                 });
-                self.set_timefilter(timetype, ae.mtime(), ae.mtime_nsec(), ae.ctime(), ae.ctime_nsec())
+                self.set_timefilter(
+                    timetype,
+                    ae.mtime(),
+                    ae.mtime_nsec(),
+                    ae.ctime(),
+                    ae.ctime_nsec(),
+                )
             }
         }
     }
@@ -923,7 +990,9 @@ impl ArchiveMatch {
                 if nsec < self.newer_ctime_nsec {
                     return 1;
                 }
-                if nsec == self.newer_ctime_nsec && (self.newer_ctime_filter & ARCHIVE_MATCH_EQUAL) == 0 {
+                if nsec == self.newer_ctime_nsec
+                    && (self.newer_ctime_filter & ARCHIVE_MATCH_EQUAL) == 0
+                {
                     return 1; // Equal, skip it.
                 }
             }
@@ -941,7 +1010,9 @@ impl ArchiveMatch {
                 if nsec > self.older_ctime_nsec {
                     return 1;
                 }
-                if nsec == self.older_ctime_nsec && (self.older_ctime_filter & ARCHIVE_MATCH_EQUAL) == 0 {
+                if nsec == self.older_ctime_nsec
+                    && (self.older_ctime_filter & ARCHIVE_MATCH_EQUAL) == 0
+                {
                     return 1;
                 }
             }
@@ -956,7 +1027,9 @@ impl ArchiveMatch {
                 if nsec < self.newer_mtime_nsec {
                     return 1;
                 }
-                if nsec == self.newer_mtime_nsec && (self.newer_mtime_filter & ARCHIVE_MATCH_EQUAL) == 0 {
+                if nsec == self.newer_mtime_nsec
+                    && (self.newer_mtime_filter & ARCHIVE_MATCH_EQUAL) == 0
+                {
                     return 1;
                 }
             }
@@ -971,7 +1044,9 @@ impl ArchiveMatch {
                 if nsec > self.older_mtime_nsec {
                     return 1;
                 }
-                if nsec == self.older_mtime_nsec && (self.older_mtime_filter & ARCHIVE_MATCH_EQUAL) == 0 {
+                if nsec == self.older_mtime_nsec
+                    && (self.older_mtime_filter & ARCHIVE_MATCH_EQUAL) == 0
+                {
                     return 1;
                 }
             }
@@ -1045,7 +1120,12 @@ impl ArchiveMatch {
     /// `archive_match_include_uid`.
     // C: libarchive/archive_match.c:1655
     pub fn include_uid(&mut self, uid: i64) -> Status {
-        check_magic!(self, ARCHIVE_MATCH_MAGIC, ARCHIVE_STATE_NEW, "archive_match_include_uid");
+        check_magic!(
+            self,
+            ARCHIVE_MATCH_MAGIC,
+            ARCHIVE_STATE_NEW,
+            "archive_match_include_uid"
+        );
         Self::add_owner_id(&mut self.inclusion_uids, uid);
         self.setflag |= ID_IS_SET;
         Status::Ok
@@ -1054,7 +1134,12 @@ impl ArchiveMatch {
     /// `archive_match_include_gid`.
     // C: libarchive/archive_match.c:1666
     pub fn include_gid(&mut self, gid: i64) -> Status {
-        check_magic!(self, ARCHIVE_MATCH_MAGIC, ARCHIVE_STATE_NEW, "archive_match_include_gid");
+        check_magic!(
+            self,
+            ARCHIVE_MATCH_MAGIC,
+            ARCHIVE_STATE_NEW,
+            "archive_match_include_gid"
+        );
         Self::add_owner_id(&mut self.inclusion_gids, gid);
         self.setflag |= ID_IS_SET;
         Status::Ok
@@ -1063,28 +1148,48 @@ impl ArchiveMatch {
     /// `archive_match_include_uname`.
     // C: libarchive/archive_match.c:1677
     pub fn include_uname(&mut self, uname: impl OptBytes) -> Status {
-        check_magic!(self, ARCHIVE_MATCH_MAGIC, ARCHIVE_STATE_NEW, "archive_match_include_uname");
+        check_magic!(
+            self,
+            ARCHIVE_MATCH_MAGIC,
+            ARCHIVE_STATE_NEW,
+            "archive_match_include_uname"
+        );
         self.add_owner_name(false, uname.opt_bytes(), None)
     }
 
     /// `archive_match_include_uname_w`.
     // C: libarchive/archive_match.c:1688
     pub fn include_uname_w(&mut self, uname: Option<&[u32]>) -> Status {
-        check_magic!(self, ARCHIVE_MATCH_MAGIC, ARCHIVE_STATE_NEW, "archive_match_include_uname_w");
+        check_magic!(
+            self,
+            ARCHIVE_MATCH_MAGIC,
+            ARCHIVE_STATE_NEW,
+            "archive_match_include_uname_w"
+        );
         self.add_owner_name(false, None, uname)
     }
 
     /// `archive_match_include_gname`.
     // C: libarchive/archive_match.c:1699
     pub fn include_gname(&mut self, gname: impl OptBytes) -> Status {
-        check_magic!(self, ARCHIVE_MATCH_MAGIC, ARCHIVE_STATE_NEW, "archive_match_include_gname");
+        check_magic!(
+            self,
+            ARCHIVE_MATCH_MAGIC,
+            ARCHIVE_STATE_NEW,
+            "archive_match_include_gname"
+        );
         self.add_owner_name(true, gname.opt_bytes(), None)
     }
 
     /// `archive_match_include_gname_w`.
     // C: libarchive/archive_match.c:1710
     pub fn include_gname_w(&mut self, gname: Option<&[u32]>) -> Status {
-        check_magic!(self, ARCHIVE_MATCH_MAGIC, ARCHIVE_STATE_NEW, "archive_match_include_gname_w");
+        check_magic!(
+            self,
+            ARCHIVE_MATCH_MAGIC,
+            ARCHIVE_STATE_NEW,
+            "archive_match_include_gname_w"
+        );
         self.add_owner_name(true, None, gname)
     }
 
@@ -1130,7 +1235,11 @@ impl ArchiveMatch {
         } else {
             m.pattern.copy_mbs(None);
         }
-        let list = if gname { &mut self.inclusion_gnames } else { &mut self.inclusion_unames };
+        let list = if gname {
+            &mut self.inclusion_gnames
+        } else {
+            &mut self.inclusion_unames
+        };
         list.items.push(m);
         list.unmatched_count += 1;
         self.setflag |= ID_IS_SET;
@@ -1157,10 +1266,14 @@ impl ArchiveMatch {
 
     // C: libarchive/archive_match.c:1865 (owner_excluded)
     fn owner_excluded_impl(&mut self, entry: &Entry) -> i32 {
-        if !self.inclusion_uids.is_empty() && self.inclusion_uids.binary_search(&entry.uid()).is_err() {
+        if !self.inclusion_uids.is_empty()
+            && self.inclusion_uids.binary_search(&entry.uid()).is_err()
+        {
             return 1;
         }
-        if !self.inclusion_gids.is_empty() && self.inclusion_gids.binary_search(&entry.gid()).is_err() {
+        if !self.inclusion_gids.is_empty()
+            && self.inclusion_gids.binary_search(&entry.gid()).is_err()
+        {
             return 1;
         }
         if !self.inclusion_unames.items.is_empty() {

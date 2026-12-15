@@ -31,10 +31,16 @@ pub struct StandardLookup {
 
 impl StandardLookup {
     pub fn new_user() -> StandardLookup {
-        StandardLookup { cache: vec![Slot::Empty; NAME_CACHE_SIZE], group: false }
+        StandardLookup {
+            cache: vec![Slot::Empty; NAME_CACHE_SIZE],
+            group: false,
+        }
     }
     pub fn new_group() -> StandardLookup {
-        StandardLookup { cache: vec![Slot::Empty; NAME_CACHE_SIZE], group: true }
+        StandardLookup {
+            cache: vec![Slot::Empty; NAME_CACHE_SIZE],
+            group: true,
+        }
     }
 
     // C: lookup_uname_helper / lookup_gname_helper
@@ -75,5 +81,28 @@ impl ReadDiskLookup for StandardLookup {
                 Some(n)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn root_is_cached_and_unknown_ids_are_negative_cached() {
+        let mut a = Archive::new(crate::util::ARCHIVE_READ_DISK_MAGIC);
+        let mut u = StandardLookup::new_user();
+        assert_eq!(u.lookup(&mut a, 0).as_deref(), Some(&b"root"[..]));
+        assert_eq!(u.lookup(&mut a, 0).as_deref(), Some(&b"root"[..]));
+        assert_eq!(u.lookup(&mut a, 4_000_000_001), None);
+        assert!(matches!(
+            u.cache[4_000_000_001u32 as usize % NAME_CACHE_SIZE],
+            Slot::NoName(4_000_000_001)
+        ));
+        let mut g = StandardLookup::new_group();
+        assert_eq!(
+            g.lookup(&mut a, 0).as_deref().map(|n| !n.is_empty()),
+            Some(true)
+        );
     }
 }
