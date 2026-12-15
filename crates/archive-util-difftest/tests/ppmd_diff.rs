@@ -11,9 +11,40 @@ use archive_util_difftest::ppmd_util::SliceIn;
 use common::{ppmd_lock, test_file, uudecode, Rng};
 
 extern "C" {
-    fn shim_ppmd7_encode(inp: *const u8, n: usize, mem: u32, order: u32, end_mark: i32, out: *mut u8, outcap: usize, outlen: *mut usize) -> i32;
-    fn shim_ppmd7_decode(rar: i32, inp: *const u8, inlen: usize, mem: u32, order: u32, out: *mut i32, maxsyms: usize, nsyms: *mut usize, init_ok: *mut i32, finished_ok: *mut i32) -> i32;
-    fn shim_ppmd8_decode(inp: *const u8, inlen: usize, mem: u32, order: u32, restore: u32, out: *mut i32, maxsyms: usize, nsyms: *mut usize, init_ok: *mut i32, finished_ok: *mut i32) -> i32;
+    fn shim_ppmd7_encode(
+        inp: *const u8,
+        n: usize,
+        mem: u32,
+        order: u32,
+        end_mark: i32,
+        out: *mut u8,
+        outcap: usize,
+        outlen: *mut usize,
+    ) -> i32;
+    fn shim_ppmd7_decode(
+        rar: i32,
+        inp: *const u8,
+        inlen: usize,
+        mem: u32,
+        order: u32,
+        out: *mut i32,
+        maxsyms: usize,
+        nsyms: *mut usize,
+        init_ok: *mut i32,
+        finished_ok: *mut i32,
+    ) -> i32;
+    fn shim_ppmd8_decode(
+        inp: *const u8,
+        inlen: usize,
+        mem: u32,
+        order: u32,
+        restore: u32,
+        out: *mut i32,
+        maxsyms: usize,
+        nsyms: *mut usize,
+        init_ok: *mut i32,
+        finished_ok: *mut i32,
+    ) -> i32;
 }
 
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -28,13 +59,29 @@ fn c7_decode(rar: bool, inp: &[u8], mem: u32, order: u32, maxsyms: usize) -> Opt
     let mut out = vec![0i32; maxsyms];
     let (mut n, mut iok, mut fok) = (0usize, 0i32, 0i32);
     // SAFETY: valid buffers; out has maxsyms entries.
-    let rc = unsafe { shim_ppmd7_decode(i32::from(rar), inp.as_ptr(), inp.len(), mem, order, out.as_mut_ptr(), maxsyms, &mut n, &mut iok, &mut fok) };
-    assert!(rc >= 0 || rc < 0, "unreachable");
+    let rc = unsafe {
+        shim_ppmd7_decode(
+            i32::from(rar),
+            inp.as_ptr(),
+            inp.len(),
+            mem,
+            order,
+            out.as_mut_ptr(),
+            maxsyms,
+            &mut n,
+            &mut iok,
+            &mut fok,
+        )
+    };
     if rc != 0 {
         return None;
     }
     out.truncate(n);
-    Some(Dec { syms: out, init_ok: iok != 0, finished_ok: fok != 0 })
+    Some(Dec {
+        syms: out,
+        init_ok: iok != 0,
+        finished_ok: fok != 0,
+    })
 }
 
 fn r7_decode(rar: bool, inp: &[u8], mem: u32, order: u32, maxsyms: usize) -> Dec {
@@ -42,7 +89,11 @@ fn r7_decode(rar: bool, inp: &[u8], mem: u32, order: u32, maxsyms: usize) -> Dec
     assert!(p.alloc(mem));
     p.init(order);
     let s = SliceIn::new(inp);
-    let mut rc = if rar { Ppmd7RangeDec::new_rar(s) } else { Ppmd7RangeDec::new_7z(s) };
+    let mut rc = if rar {
+        Ppmd7RangeDec::new_rar(s)
+    } else {
+        Ppmd7RangeDec::new_7z(s)
+    };
     let init_ok = rc.init();
     let mut syms = Vec::new();
     if init_ok {
@@ -54,7 +105,11 @@ fn r7_decode(rar: bool, inp: &[u8], mem: u32, order: u32, maxsyms: usize) -> Dec
             }
         }
     }
-    Dec { syms, init_ok, finished_ok: rc.is_finished_ok() }
+    Dec {
+        syms,
+        init_ok,
+        finished_ok: rc.is_finished_ok(),
+    }
 }
 
 fn c7_encode(data: &[u8], mem: u32, order: u32, end_mark: bool) -> Vec<u8> {
@@ -62,7 +117,18 @@ fn c7_encode(data: &[u8], mem: u32, order: u32, end_mark: bool) -> Vec<u8> {
     let mut out = vec![0u8; cap];
     let mut n = 0usize;
     // SAFETY: valid buffers; the shim never writes past `cap`.
-    let rc = unsafe { shim_ppmd7_encode(data.as_ptr(), data.len(), mem, order, i32::from(end_mark), out.as_mut_ptr(), cap, &mut n) };
+    let rc = unsafe {
+        shim_ppmd7_encode(
+            data.as_ptr(),
+            data.len(),
+            mem,
+            order,
+            i32::from(end_mark),
+            out.as_mut_ptr(),
+            cap,
+            &mut n,
+        )
+    };
     assert_eq!(rc, 0, "C alloc failed");
     assert!(n <= cap);
     out.truncate(n);
@@ -88,12 +154,29 @@ fn c8_decode(inp: &[u8], mem: u32, order: u32, restore: u32, maxsyms: usize) -> 
     let mut out = vec![0i32; maxsyms];
     let (mut n, mut iok, mut fok) = (0usize, 0i32, 0i32);
     // SAFETY: valid buffers; out has maxsyms entries.
-    let rc = unsafe { shim_ppmd8_decode(inp.as_ptr(), inp.len(), mem, order, restore, out.as_mut_ptr(), maxsyms, &mut n, &mut iok, &mut fok) };
+    let rc = unsafe {
+        shim_ppmd8_decode(
+            inp.as_ptr(),
+            inp.len(),
+            mem,
+            order,
+            restore,
+            out.as_mut_ptr(),
+            maxsyms,
+            &mut n,
+            &mut iok,
+            &mut fok,
+        )
+    };
     if rc != 0 {
         return None;
     }
     out.truncate(n);
-    Some(Dec { syms: out, init_ok: iok != 0, finished_ok: fok != 0 })
+    Some(Dec {
+        syms: out,
+        init_ok: iok != 0,
+        finished_ok: fok != 0,
+    })
 }
 
 fn r8_decode(inp: &[u8], mem: u32, order: u32, restore: u32, maxsyms: usize) -> Dec {
@@ -112,13 +195,67 @@ fn r8_decode(inp: &[u8], mem: u32, order: u32, restore: u32, maxsyms: usize) -> 
             }
         }
     }
-    Dec { syms, init_ok, finished_ok: p.is_finished_ok() }
+    Dec {
+        syms,
+        init_ok,
+        finished_ok: p.is_finished_ok(),
+    }
 }
 
 const WORDS: &[&str] = &[
-    "the", "of", "and", "to", "in", "is", "that", "it", "was", "for", "on", "are", "with", "as", "his", "they", "be", "at", "one",
-    "have", "this", "from", "or", "had", "by", "hot", "word", "but", "what", "some", "we", "can", "out", "other", "were", "all",
-    "there", "when", "up", "use", "your", "how", "said", "an", "each", "she", "archive", "libarchive", "entry", "stream", "\n", "\r\n", "\t",
+    "the",
+    "of",
+    "and",
+    "to",
+    "in",
+    "is",
+    "that",
+    "it",
+    "was",
+    "for",
+    "on",
+    "are",
+    "with",
+    "as",
+    "his",
+    "they",
+    "be",
+    "at",
+    "one",
+    "have",
+    "this",
+    "from",
+    "or",
+    "had",
+    "by",
+    "hot",
+    "word",
+    "but",
+    "what",
+    "some",
+    "we",
+    "can",
+    "out",
+    "other",
+    "were",
+    "all",
+    "there",
+    "when",
+    "up",
+    "use",
+    "your",
+    "how",
+    "said",
+    "an",
+    "each",
+    "she",
+    "archive",
+    "libarchive",
+    "entry",
+    "stream",
+    "\n",
+    "\r\n",
+    "\t",
 ];
 
 fn gen_data(r: &mut Rng) -> Vec<u8> {
@@ -154,7 +291,7 @@ fn gen_data(r: &mut Rng) -> Vec<u8> {
             5 => {
                 let b = r.next() as u8;
                 let n = 1 + r.below(2000);
-                d.extend(std::iter::repeat(b).take(n as usize));
+                d.extend(std::iter::repeat_n(b, n as usize));
             }
             _ => match r.below(3) {
                 0 => d.push(r.next() as u8),
@@ -216,17 +353,26 @@ fn ppmd7_encode_decode_match_c_500_params() {
         let mem = gen_mem(&mut r);
         let order = 2 + r.below(63) as u32;
         let end_mark = r.chance(1, 2);
-        let ctx = format!("case {i}: len={} mem={mem} order={order} end_mark={end_mark}", data.len());
+        let ctx = format!(
+            "case {i}: len={} mem={mem} order={order} end_mark={end_mark}",
+            data.len()
+        );
         let ce = c7_encode(&data, mem, order, end_mark);
         let re = r7_encode(&data, mem, order, end_mark);
-        assert!(ce == re, "encoder output differs ({} vs {} bytes) {ctx}", ce.len(), re.len());
+        assert!(
+            ce == re,
+            "encoder output differs ({} vs {} bytes) {ctx}",
+            ce.len(),
+            re.len()
+        );
         total_in += data.len();
         let mut expect: Vec<i32> = data.iter().map(|&b| i32::from(b)).collect();
         if end_mark {
             expect.push(-1);
         }
         let max = expect.len() + 16;
-        let cd = c7_decode(false, &ce, mem, order, max).unwrap_or_else(|| panic!("C decode crashed {ctx}"));
+        let cd = c7_decode(false, &ce, mem, order, max)
+            .unwrap_or_else(|| panic!("C decode crashed {ctx}"));
         let rd = r7_decode(false, &ce, mem, order, max);
         assert_eq!(cd, rd, "7z decode differs {ctx}");
         assert!(rd.init_ok);
@@ -253,7 +399,12 @@ fn ppmd7_garbage_streams_match_c() {
         let rd = r7_decode(rar, &s, mem, order, max);
         match c7_decode(rar, &s, mem, order, max) {
             Some(cd) => {
-                assert_eq!(cd, rd, "garbage decode differs: case {i} rar={rar} len={} mem={mem} order={order}", s.len());
+                assert_eq!(
+                    cd,
+                    rd,
+                    "garbage decode differs: case {i} rar={rar} len={} mem={mem} order={order}",
+                    s.len()
+                );
                 compared += 1;
                 syms_total += cd.syms.len();
             }
@@ -299,7 +450,8 @@ fn read_uu(name: &str) -> Vec<u8> {
 fn same7(rar: bool, stream: &[u8], mem: u32, order: u32, what: &str) -> usize {
     let max = 4_000_000;
     let rd = r7_decode(rar, stream, mem, order, max);
-    let cd = c7_decode(rar, stream, mem, order, max).unwrap_or_else(|| panic!("C crashed on {what}"));
+    let cd =
+        c7_decode(rar, stream, mem, order, max).unwrap_or_else(|| panic!("C crashed on {what}"));
     assert_eq!(cd, rd, "{what}");
     rd.syms.len()
 }
@@ -312,14 +464,28 @@ fn ppmd7_real_7z_archive_matches_c() {
     // Packed stream = everything between the 32-byte start header and the
     // (unencoded) header; coder properties: 23 03 04 01 05 <order> <mem LE32>.
     let stream = &d[32..32 + nho];
-    let pos = d.windows(5).position(|w| w == [0x23, 0x03, 0x04, 0x01, 0x05]).expect("PPMd coder not found");
+    let pos = d
+        .windows(5)
+        .position(|w| w == [0x23, 0x03, 0x04, 0x01, 0x05])
+        .expect("PPMd coder not found");
     let order = u32::from(d[pos + 5]);
     let mem = u32::from_le_bytes(d[pos + 6..pos + 10].try_into().unwrap());
     let n = same7(false, stream, mem, order, "7z ppmd archive");
     let rd = r7_decode(false, stream, mem, order, 4_000_000);
-    let plain: Vec<u8> = rd.syms.iter().take_while(|&&s| s >= 0).map(|&s| s as u8).collect();
-    eprintln!("7z ppmd: order={order} mem={mem}, {n} symbols, first bytes {:?}", String::from_utf8_lossy(&plain[..plain.len().min(24)]));
-    assert!(n > 1000 && plain.len() > 1000, "stream did not decode to real data");
+    let plain: Vec<u8> = rd
+        .syms
+        .iter()
+        .take_while(|&&s| s >= 0)
+        .map(|&s| s as u8)
+        .collect();
+    eprintln!(
+        "7z ppmd: order={order} mem={mem}, {n} symbols, first bytes {:?}",
+        String::from_utf8_lossy(&plain[..plain.len().min(24)])
+    );
+    assert!(
+        n > 1000 && plain.len() > 1000,
+        "stream did not decode to real data"
+    );
 }
 
 #[test]
@@ -341,10 +507,16 @@ fn ppmd7_real_rar_archives_match_c() {
             if hsize < 7 {
                 break;
             }
-            let add = if flags & 0x8000 != 0 && pos + 11 <= d.len() { u32::from_le_bytes(d[pos + 7..pos + 11].try_into().unwrap()) as usize } else { 0 };
+            let add = if flags & 0x8000 != 0 && pos + 11 <= d.len() {
+                u32::from_le_bytes(d[pos + 7..pos + 11].try_into().unwrap()) as usize
+            } else {
+                0
+            };
             if ty == 0x74 && pos + 26 <= d.len() {
                 let method = d[pos + 25];
-                let data = d.get(pos + hsize..(pos + hsize + add).min(d.len())).unwrap_or(&[]);
+                let data = d
+                    .get(pos + hsize..(pos + hsize + add).min(d.len()))
+                    .unwrap_or(&[]);
                 if (0x31..=0x35).contains(&method) && data.len() > 4 && data[0] & 0x80 != 0 {
                     let pf = data[0] & 0x7f;
                     let mut o = 1;
@@ -371,12 +543,18 @@ fn ppmd7_real_rar_archives_match_c() {
             pos += hsize + add;
         }
     }
-    assert!(decoded >= 1, "expected PPMd members in the rar fixtures, found {decoded}");
+    assert!(
+        decoded >= 1,
+        "expected PPMd members in the rar fixtures, found {decoded}"
+    );
 
     // The use-after-free fixtures are deliberately malformed: try every
     // offset that looks like a PPMd block start and require identical output.
     let (mut tried, mut c_crash) = (0, 0);
-    for name in ["test_read_format_rar_ppmd_use_after_free.rar.uu", "test_read_format_rar_ppmd_use_after_free2.rar.uu"] {
+    for name in [
+        "test_read_format_rar_ppmd_use_after_free.rar.uu",
+        "test_read_format_rar_ppmd_use_after_free2.rar.uu",
+    ] {
         let d = read_uu(name);
         for o in 0..d.len().saturating_sub(8) {
             let pf = d[o] & 0x7f;
@@ -403,7 +581,9 @@ fn ppmd7_real_rar_archives_match_c() {
             }
         }
     }
-    eprintln!("rar ppmd malformed fixtures: {tried} offsets compared, {c_crash} skipped (C crashed)");
+    eprintln!(
+        "rar ppmd malformed fixtures: {tried} offsets compared, {c_crash} skipped (C crashed)"
+    );
     assert!(tried >= 4, "too few offsets compared: {tried}");
 }
 
@@ -446,5 +626,8 @@ fn ppmd8_real_zipx_archives_match_c() {
             pos = end;
         }
     }
-    assert!(decoded >= 2, "expected PPMd8 members in the zipx fixtures, found {decoded}");
+    assert!(
+        decoded >= 2,
+        "expected PPMd8 members in the zipx fixtures, found {decoded}"
+    );
 }

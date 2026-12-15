@@ -14,29 +14,134 @@ extern "C" {
 }
 
 const WEEKDAYS: &[&str] = &[
-    "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sun", "mon", "tue", "tues", "wed", "wednes",
-    "thu", "thur", "thurs", "fri", "sat", "Sunday", "MONDAY", "Tues", "weds",
+    "sunday",
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sun",
+    "mon",
+    "tue",
+    "tues",
+    "wed",
+    "wednes",
+    "thu",
+    "thur",
+    "thurs",
+    "fri",
+    "sat",
+    "Sunday",
+    "MONDAY",
+    "Tues",
+    "weds",
 ];
 const MONTHS: &[&str] = &[
-    "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
-    "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "January", "SEPT", "Dec.", "Sept.",
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+    "jan",
+    "feb",
+    "mar",
+    "apr",
+    "jun",
+    "jul",
+    "aug",
+    "sep",
+    "sept",
+    "oct",
+    "nov",
+    "dec",
+    "January",
+    "SEPT",
+    "Dec.",
+    "Sept.",
 ];
 const ZONES_TXT: &[&str] = &[
-    "gmt", "ut", "utc", "wet", "bst", "wat", "at", "gst", "nft", "nst", "ndt", "ast", "adt", "est", "edt", "cst", "cdt", "mst",
-    "mdt", "pst", "pdt", "yst", "ydt", "hst", "hdt", "cat", "ahst", "nt", "idlw", "cet", "met", "mewt", "mest", "swt", "sst",
-    "fwt", "fst", "eet", "bt", "it", "zp4", "zp5", "ist", "zp6", "wast", "wadt", "jt", "cct", "jst", "cast", "cadt", "east",
-    "eadt", "nzt", "nzst", "nzdt", "idle", "dst", "EST", "Z", "z", "a", "m", "n", "y", "j", "UTC", "gmt+1", "utc-5",
+    "gmt", "ut", "utc", "wet", "bst", "wat", "at", "gst", "nft", "nst", "ndt", "ast", "adt", "est",
+    "edt", "cst", "cdt", "mst", "mdt", "pst", "pdt", "yst", "ydt", "hst", "hdt", "cat", "ahst",
+    "nt", "idlw", "cet", "met", "mewt", "mest", "swt", "sst", "fwt", "fst", "eet", "bt", "it",
+    "zp4", "zp5", "ist", "zp6", "wast", "wadt", "jt", "cct", "jst", "cast", "cadt", "east", "eadt",
+    "nzt", "nzst", "nzdt", "idle", "dst", "EST", "Z", "z", "a", "m", "n", "y", "j", "UTC", "gmt+1",
+    "utc-5",
 ];
 const UNITS: &[&str] = &[
-    "year", "years", "month", "months", "fortnight", "fortnights", "week", "weeks", "day", "days", "hour", "hours", "minute",
-    "minutes", "min", "mins", "second", "seconds", "sec", "secs",
+    "year",
+    "years",
+    "month",
+    "months",
+    "fortnight",
+    "fortnights",
+    "week",
+    "weeks",
+    "day",
+    "days",
+    "hour",
+    "hours",
+    "minute",
+    "minutes",
+    "min",
+    "mins",
+    "second",
+    "seconds",
+    "sec",
+    "secs",
 ];
 const WORDS: &[&str] = &[
-    "tomorrow", "yesterday", "today", "now", "last", "this", "next", "first", "1st", "second", "2nd", "third", "3rd", "fourth",
-    "4th", "fifth", "5th", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth", "ago", "noon", "midnight",
-    "am", "pm", "AM", "PM", "a.m.", "p.m.", "of", "at", "on", "the", "and", "T", "t",
+    "tomorrow",
+    "yesterday",
+    "today",
+    "now",
+    "last",
+    "this",
+    "next",
+    "first",
+    "1st",
+    "second",
+    "2nd",
+    "third",
+    "3rd",
+    "fourth",
+    "4th",
+    "fifth",
+    "5th",
+    "sixth",
+    "seventh",
+    "eighth",
+    "ninth",
+    "tenth",
+    "eleventh",
+    "twelfth",
+    "ago",
+    "noon",
+    "midnight",
+    "am",
+    "pm",
+    "AM",
+    "PM",
+    "a.m.",
+    "p.m.",
+    "of",
+    "at",
+    "on",
+    "the",
+    "and",
+    "T",
+    "t",
 ];
-const SEPS: &[&str] = &[" ", " ", " ", "  ", "\t", ", ", ",", " - ", "-", "/", ":", ".", " +", " -", "+", "(", ")"];
+const SEPS: &[&str] = &[
+    " ", " ", " ", "  ", "\t", ", ", ",", " - ", "-", "/", ":", ".", " +", " -", "+", "(", ")",
+];
 
 fn num(r: &mut Rng, lo: u64, hi: u64) -> String {
     let v = lo + r.below(hi - lo + 1);
@@ -56,12 +161,24 @@ fn gen_time(r: &mut Rng) -> String {
         1 => format!("{h:02}:{m:02}:{s:02}"),
         2 => format!("{h}{m:02}"),
         3 => format!("{}{}", 1 + r.below(12), r.pick(&["am", "pm", "AM", "P.M."])),
-        4 => format!("{}:{:02}{}", 1 + r.below(12), m, r.pick(&["am", "pm", " am", " PM"])),
+        4 => format!(
+            "{}:{:02}{}",
+            1 + r.below(12),
+            m,
+            r.pick(&["am", "pm", " am", " PM"])
+        ),
         5 => format!("{h}:{m:02}:{s:02}.{}", r.below(1000)),
         _ => format!("{h:02}{m:02}{s:02}"),
     };
     match r.below(8) {
-        0 => o += &format!("{}{:02}{:02}", r.pick(&["+", "-"]), r.below(15), r.below(60)),
+        0 => {
+            o += &format!(
+                "{}{:02}{:02}",
+                r.pick(&["+", "-"]),
+                r.below(15),
+                r.below(60)
+            )
+        }
         1 => o += &format!("{}{}", r.pick(&["+", "-"]), r.below(15)),
         2 => o += &format!(" {}", r.pick(ZONES_TXT)),
         3 => o += r.pick(&["Z", "z", " UTC", "-0530", "+0100"]),
@@ -71,7 +188,9 @@ fn gen_time(r: &mut Rng) -> String {
 }
 
 fn gen_date(r: &mut Rng) -> String {
-    let y = *r.pick(&[1970u64, 1983, 1999, 2000, 2004, 2009, 2020, 2024, 2038, 2100, 1901, 1600, 69, 70, 99, 0, 5]);
+    let y = *r.pick(&[
+        1970u64, 1983, 1999, 2000, 2004, 2009, 2020, 2024, 2038, 2100, 1901, 1600, 69, 70, 99, 0, 5,
+    ]);
     let y = if r.chance(1, 3) { r.below(2200) } else { y };
     let mo = 1 + r.below(13);
     let d = 1 + r.below(32);
@@ -93,7 +212,7 @@ fn gen_rel(r: &mut Rng) -> String {
     let n = match r.below(6) {
         0 => format!("+{}", r.below(100)),
         1 => format!("-{}", r.below(100)),
-        2 => format!("{}", r.pick(WORDS)),
+        2 => r.pick(WORDS).to_string(),
         3 => format!("{}", r.below(1_000_000)),
         _ => format!("{}", r.below(20)),
     };
@@ -109,7 +228,22 @@ fn gen(r: &mut Rng) -> String {
     let mut parts: Vec<String> = Vec::new();
     match r.below(12) {
         0 => return format!("@{}", r.next() as i64 >> r.below(60)),
-        1 => return format!("@{}", r.pick(&["", "-", "+5", "1e5", "0x10", "99999999999999999999", "-0", "12 ", " 12"])),
+        1 => {
+            return format!(
+                "@{}",
+                r.pick(&[
+                    "",
+                    "-",
+                    "+5",
+                    "1e5",
+                    "0x10",
+                    "99999999999999999999",
+                    "-0",
+                    "12 ",
+                    " 12"
+                ])
+            )
+        }
         _ => {}
     }
     let n = 1 + r.below(5);
@@ -170,7 +304,14 @@ fn nows(r: &mut Rng) -> i64 {
     }
 }
 
-const TZS: &[&str] = &["UTC", "America/New_York", "Europe/Madrid", "Australia/Lord_Howe", "Asia/Kolkata", "PST8PDT,M3.2.0,M11.1.0"];
+const TZS: &[&str] = &[
+    "UTC",
+    "America/New_York",
+    "Europe/Madrid",
+    "Australia/Lord_Howe",
+    "Asia/Kolkata",
+    "PST8PDT,M3.2.0,M11.1.0",
+];
 
 static CRASHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -205,13 +346,61 @@ fn getdate_directed() {
     let mut bad = Vec::new();
     let now = 1_231_113_600;
     let cases = [
-        "Jan 1, 1970 UTC", "7:12:18-0530 4 May 1983", "2004/01/29 513 mest", "2038-06-01 00:01:02 UTC", "99/02/17 7pm utc",
-        "02/17/99 7:11am est", "now - 2 hours", "2 hours ago", "Sun Feb 22 17:38:26 PST 2009", "tomorrow", "yesterday noon",
-        "next monday", "last friday", "this thursday", "first monday", "3rd tuesday", "monday UTC", "1 fortnight ago",
-        "12 Sept", "12 Sept 1997", "May 3", "June 17, 2001", "1/15", "7:14+0700", "19:14:12-0530", "12:20:13am", "7:12pm",
-        "@0", "@1234567890", "@-1", "@", "@tenth", "", " ", "garbage", "12:", "25:00", "11 months ago", "+1 year",
-        "2 years 3 months 4 days", "midnight", "noon tomorrow", "00:00:00", "23:59:60", "1 Jan 1900", "31 Feb 2001",
-        "29 Feb 2000", "29 Feb 2001", "Feb 30", "99999 years", "-99999 days", "1 sec", "1 min ago", "dst", "Z",
+        "Jan 1, 1970 UTC",
+        "7:12:18-0530 4 May 1983",
+        "2004/01/29 513 mest",
+        "2038-06-01 00:01:02 UTC",
+        "99/02/17 7pm utc",
+        "02/17/99 7:11am est",
+        "now - 2 hours",
+        "2 hours ago",
+        "Sun Feb 22 17:38:26 PST 2009",
+        "tomorrow",
+        "yesterday noon",
+        "next monday",
+        "last friday",
+        "this thursday",
+        "first monday",
+        "3rd tuesday",
+        "monday UTC",
+        "1 fortnight ago",
+        "12 Sept",
+        "12 Sept 1997",
+        "May 3",
+        "June 17, 2001",
+        "1/15",
+        "7:14+0700",
+        "19:14:12-0530",
+        "12:20:13am",
+        "7:12pm",
+        "@0",
+        "@1234567890",
+        "@-1",
+        "@",
+        "@tenth",
+        "",
+        " ",
+        "garbage",
+        "12:",
+        "25:00",
+        "11 months ago",
+        "+1 year",
+        "2 years 3 months 4 days",
+        "midnight",
+        "noon tomorrow",
+        "00:00:00",
+        "23:59:60",
+        "1 Jan 1900",
+        "31 Feb 2001",
+        "29 Feb 2000",
+        "29 Feb 2001",
+        "Feb 30",
+        "99999 years",
+        "-99999 days",
+        "1 sec",
+        "1 min ago",
+        "dst",
+        "Z",
     ];
     for tzn in TZS {
         set_c_tz(Some(tzn));
@@ -250,5 +439,8 @@ fn getdate_random_corpus() {
     eprintln!("getdate: {total} strings compared, {parsed} parsed successfully, {crashes} skipped (C crashed)");
     assert!(crashes < total / 1000, "too many C crashes: {crashes}");
     assert!(bad.is_empty(), "mismatches:\n{}", bad.join("\n"));
-    assert!(parsed > total / 10, "corpus too degenerate: only {parsed}/{total} parse");
+    assert!(
+        parsed > total / 10,
+        "corpus too degenerate: only {parsed}/{total} parse"
+    );
 }

@@ -99,8 +99,11 @@ pub fn uudecode(text: &[u8]) -> Vec<u8> {
 /// Path of a file in the libarchive `test/` directory (sibling of the C
 /// source directory build.rs compiles).
 pub fn test_file(name: &str) -> std::path::PathBuf {
-    let src = std::env::var("LIBARCHIVE_SRC").map(std::path::PathBuf::from).unwrap_or_else(|_| {
-        std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default()).join("curiva/libarchive-rs-oracle-src/libarchive/libarchive")
-    });
+    let src = std::env::var("LIBARCHIVE_SRC")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| {
+            std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default())
+                .join("curiva/libarchive-rs-oracle-src/libarchive/libarchive")
+        });
     src.join("test").join(name)
 }

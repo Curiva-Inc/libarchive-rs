@@ -351,7 +351,7 @@ mod tests {
         assert!(!m("a?c", "ac", 0));
         assert!(m("[a-c]x", "bx", 0));
         assert!(!m("[!a-c]x", "bx", 0));
-        assert!(m("[]", "", 0) == false);
+        assert!(!m("[]", "", 0));
         assert!(m("dir", "dir/", 0));
         assert!(m("dir", "dir/sub", PATHMATCH_NO_ANCHOR_END));
         assert!(m("sub", "dir/sub", PATHMATCH_NO_ANCHOR_START));

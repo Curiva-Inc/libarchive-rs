@@ -112,8 +112,9 @@ pub fn timegm(tm: &Tm) -> Option<i64> {
     let y = i64::from(tm.tm_year) + 1900 + mon.div_euclid(12);
     let m = mon.rem_euclid(12) + 1;
     let days = days_from_civil(y, m, 1).checked_add(i64::from(tm.tm_mday) - 1)?;
-    days.checked_mul(SECS_PER_DAY)?
-        .checked_add(i64::from(tm.tm_hour) * 3600 + i64::from(tm.tm_min) * 60 + i64::from(tm.tm_sec))
+    days.checked_mul(SECS_PER_DAY)?.checked_add(
+        i64::from(tm.tm_hour) * 3600 + i64::from(tm.tm_min) * 60 + i64::from(tm.tm_sec),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -170,7 +171,9 @@ fn compute_change(rule: &Rule, year: i64, off: i64) -> i64 {
     let mut t = if year > 1970 {
         let y = year as i32;
         let days = y.wrapping_sub(1970).wrapping_mul(365).wrapping_add(
-            ((y - 1 - 1968) / 4).wrapping_sub((y - 1 - 1900) / 100).wrapping_add((y - 1 - 1600) / 400),
+            ((y - 1 - 1968) / 4)
+                .wrapping_sub((y - 1 - 1900) / 100)
+                .wrapping_add((y - 1 - 1600) / 400),
         );
         i64::from(days) * SECS_PER_DAY
     } else {
@@ -230,7 +233,11 @@ impl PosixTz {
         } else {
             t >= start && t < end
         };
-        Some(if isdst { (dst.off, true) } else { (self.std_off, false) })
+        Some(if isdst {
+            (dst.off, true)
+        } else {
+            (self.std_off, false)
+        })
     }
 }
 
@@ -347,15 +354,36 @@ fn parse_rule(c: &mut Cur) -> Option<Rule> {
         c.i += 1;
         secs = parse_tz_offset(c)? as i32;
     }
-    Some(Rule { kind, m, n, d, secs })
+    Some(Rule {
+        kind,
+        m,
+        n,
+        d,
+        secs,
+    })
 }
 
-const DEFAULT_START: Rule = Rule { kind: RuleKind::M, m: 3, n: 2, d: 0, secs: 7200 };
-const DEFAULT_END: Rule = Rule { kind: RuleKind::M, m: 11, n: 1, d: 0, secs: 7200 };
+const DEFAULT_START: Rule = Rule {
+    kind: RuleKind::M,
+    m: 3,
+    n: 2,
+    d: 0,
+    secs: 7200,
+};
+const DEFAULT_END: Rule = Rule {
+    kind: RuleKind::M,
+    m: 11,
+    n: 1,
+    d: 0,
+    secs: 7200,
+};
 
 /// Parse a POSIX TZ string.  glibc falls back to UTC on a syntax error.
 fn parse_posix_tz(s: &str) -> Option<PosixTz> {
-    let mut c = Cur { s: s.as_bytes(), i: 0 };
+    let mut c = Cur {
+        s: s.as_bytes(),
+        i: 0,
+    };
     parse_tz_name(&mut c)?;
     let std_off = -parse_tz_offset(&mut c)?;
     if c.peek() == 0 {
@@ -387,7 +415,11 @@ fn parse_posix_tz(s: &str) -> Option<PosixTz> {
     }
     Some(PosixTz {
         std_off,
-        dst: Some(PosixDst { off: dst_off, start, end }),
+        dst: Some(PosixDst {
+            off: dst_off,
+            start,
+            end,
+        }),
     })
 }
 
@@ -486,7 +518,12 @@ fn parse_tzif(d: &[u8]) -> Option<TzFile> {
             parse_posix_tz(s)
         }
     });
-    Some(TzFile { trans, idx, types, footer })
+    Some(TzFile {
+        trans,
+        idx,
+        types,
+        footer,
+    })
 }
 
 impl TzFile {
@@ -549,17 +586,23 @@ impl TimeZone {
     pub fn from_tz(tz: Option<&str>) -> TimeZone {
         let Some(tz) = tz else {
             return match read_zone_file("/etc/localtime") {
-                Some(f) => TimeZone { repr: Repr::File(Box::new(f)) },
+                Some(f) => TimeZone {
+                    repr: Repr::File(Box::new(f)),
+                },
                 None => TimeZone::utc(),
             };
         };
         let tz = if tz.is_empty() { "Universal" } else { tz };
         let tz = tz.strip_prefix(':').unwrap_or(tz);
         if let Some(f) = read_zone_file(tz) {
-            return TimeZone { repr: Repr::File(Box::new(f)) };
+            return TimeZone {
+                repr: Repr::File(Box::new(f)),
+            };
         }
         match parse_posix_tz(tz) {
-            Some(p) => TimeZone { repr: Repr::Posix(p) },
+            Some(p) => TimeZone {
+                repr: Repr::Posix(p),
+            },
             None => TimeZone::utc(),
         }
     }
@@ -630,7 +673,11 @@ impl TimeZone {
             let lcur = i32::from(ldst);
             if t == t1
                 && t != t2
-                && (if isdst < 0 { i32::from(dst2) <= lcur } else { (isdst != 0) != ldst })
+                && (if isdst < 0 {
+                    i32::from(dst2) <= lcur
+                } else {
+                    (isdst != 0) != ldst
+                })
             {
                 // Oscillating between two guesses (a skipped local time):
                 // accept the current one.
@@ -748,11 +795,7 @@ pub fn unix_to_dos_tz(tz: &TimeZone, unix_time: i64) -> u32 {
             dt = dt.wrapping_add(((t.tm_sec & 0x3e) >> 1) as u32);
         }
     }
-    if dt > DOS_MAX_TIME {
-        dt = DOS_MAX_TIME;
-    } else if dt < DOS_MIN_TIME {
-        dt = DOS_MIN_TIME;
-    }
+    dt = dt.clamp(DOS_MIN_TIME, DOS_MAX_TIME);
     dt
 }
 
@@ -766,7 +809,10 @@ pub fn unix_to_dos(unix_time: i64) -> u32 {
 pub fn ntfs_to_unix(ntfs: u64) -> (i64, u32) {
     if ntfs > i64::MAX as u64 {
         let ntfs = ntfs - NTFS_EPOC_TICKS;
-        ((ntfs / NTFS_TICKS) as i64, (100 * (ntfs % NTFS_TICKS)) as u32)
+        (
+            (ntfs / NTFS_TICKS) as i64,
+            (100 * (ntfs % NTFS_TICKS)) as u32,
+        )
     } else {
         let value = (ntfs as i64).wrapping_sub(NTFS_EPOC_TICKS as i64);
         let ticks = NTFS_TICKS as i64;

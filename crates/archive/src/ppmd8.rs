@@ -22,9 +22,11 @@
 //! input): the decoder returns -2 instead of dividing by a collapsed range
 //! and leaves the renormalisation loop instead of spinning on a zero range.
 
+#![allow(clippy::needless_range_loop)] // index loops mirror the C loops
+
 use crate::ppmd_util::{
-    alloc_zeroed_vec, ppmd_update_prob_0, ppmd_update_prob_1, Arena, ByteIn, PpmdSee, PPMD_BIN_SCALE,
-    PPMD_NUM_INDEXES, PPMD_PERIOD_BITS, STATE_SIZE, UNIT_SIZE,
+    alloc_zeroed_vec, ppmd_update_prob_0, ppmd_update_prob_1, Arena, ByteIn, PpmdSee,
+    PPMD_BIN_SCALE, PPMD_NUM_INDEXES, PPMD_PERIOD_BITS, STATE_SIZE, UNIT_SIZE,
 };
 
 pub const PPMD8_MIN_ORDER: u32 = 2;
@@ -39,7 +41,9 @@ const K_BOT: u32 = 1 << 15;
 const EMPTY_NODE: u32 = 0xFFFF_FFFF;
 
 static PPMD8_K_EXP_ESCAPE: [u32; 16] = [25, 14, 9, 7, 5, 5, 4, 4, 4, 3, 3, 3, 2, 2, 2, 2];
-static K_INIT_BIN_ESC: [u32; 8] = [0x3CDD, 0x1F3F, 0x59BF, 0x48F3, 0x64A1, 0x5ABC, 0x6632, 0x6051];
+static K_INIT_BIN_ESC: [u32; 8] = [
+    0x3CDD, 0x1F3F, 0x59BF, 0x48F3, 0x64A1, 0x5ABC, 0x6632, 0x6051,
+];
 
 /// A SEE context handle (`Ppmd8_MakeEscFreq` result).
 #[derive(Clone, Copy)]
@@ -639,7 +643,8 @@ impl Ppmd8 {
         let st = self.stats(ctx);
         let mut s = self.shrink_units(st, old_nu, (i + 2) >> 1);
         self.set_stats(ctx, s);
-        let mut flags = (self.flags(ctx) & (0x10 + 0x04 * scale)) + 0x08 * u32::from(self.sym(s) >= 0x40);
+        let mut flags =
+            (self.flags(ctx) & (0x10 + 0x04 * scale)) + 0x08 * u32::from(self.sym(s) >= 0x40);
         let mut esc_freq = self.summ_freq(ctx).wrapping_sub(self.freq(s));
         let nf = (self.freq(s) + scale) >> scale;
         self.set_freq(s, nf);
@@ -656,7 +661,10 @@ impl Ppmd8 {
                 break;
             }
         }
-        self.set_summ_freq(ctx, sum_freq.wrapping_add(esc_freq.wrapping_add(scale) >> scale));
+        self.set_summ_freq(
+            ctx,
+            sum_freq.wrapping_add(esc_freq.wrapping_add(scale) >> scale),
+        );
         self.set_flags(ctx, flags);
     }
 
@@ -851,9 +859,8 @@ impl Ppmd8 {
         let up_successor = up_branch + 1;
         let flags = 0x10 * u32::from(found_sym >= 0x40) + 0x08 * u32::from(up_symbol >= 0x40);
 
-        let up_freq;
-        if self.num_stats(c) == 0 {
-            up_freq = self.freq(Self::one_state(c));
+        let up_freq = if self.num_stats(c) == 0 {
+            self.freq(Self::one_state(c))
         } else {
             let mut s = self.stats(c);
             while self.sym(s) != up_symbol {
@@ -864,13 +871,16 @@ impl Ppmd8 {
                 .summ_freq(c)
                 .wrapping_sub(self.num_stats(c))
                 .wrapping_sub(cf);
-            up_freq = (1 + if 2 * cf <= s0 {
+            (1 + if 2 * cf <= s0 {
                 u32::from(5 * cf > s0)
             } else {
                 // The C divides unconditionally.
-                cf.wrapping_add(2 * s0).wrapping_sub(3).checked_div(s0).unwrap_or(0)
-            }) & 0xFF;
-        }
+                cf.wrapping_add(2 * s0)
+                    .wrapping_sub(3)
+                    .checked_div(s0)
+                    .unwrap_or(0)
+            }) & 0xFF
+        };
 
         while num_ps != 0 {
             // Create child: AllocContext(p)
@@ -903,7 +913,7 @@ impl Ppmd8 {
 
     // C: libarchive/archive_ppmd8.c:723 (ReduceOrder); returns 0 for NULL
     fn reduce_order(&mut self, mut s1: u32, mut c: u32) -> u32 {
-        let mut s = 0u32;
+        let mut s;
         let c1 = c;
         let up_branch = self.text;
         let found_sym = self.sym(self.found_state);
@@ -1101,7 +1111,11 @@ impl Ppmd8 {
                 self.copy_state(s2, Self::one_state(c));
                 self.set_stats(c, s2);
                 let f = self.freq(s2);
-                let nf = if f < MAX_FREQ / 4 - 1 { f << 1 } else { MAX_FREQ - 4 };
+                let nf = if f < MAX_FREQ / 4 - 1 {
+                    f << 1
+                } else {
+                    MAX_FREQ - 4
+                };
                 self.set_freq(s2, nf);
                 self.set_summ_freq(c, nf + self.init_esc + u32::from(ns > 2));
             }
@@ -1231,7 +1245,10 @@ impl Ppmd8 {
             }
             self.set_flags(mc, fl);
         }
-        self.set_summ_freq(mc, sum_freq.wrapping_add(esc_freq).wrapping_sub(esc_freq >> 1));
+        self.set_summ_freq(
+            mc,
+            sum_freq.wrapping_add(esc_freq).wrapping_sub(esc_freq >> 1),
+        );
         let f = self.flags(mc) | 0x4;
         self.set_flags(mc, f);
         self.found_state = self.stats(mc);
