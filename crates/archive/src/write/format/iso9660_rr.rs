@@ -1,6 +1,16 @@
 //! Directory Records, SUSP/RRIP System Use entries and extra (CE) records.
 //!
 //! C: libarchive/archive_write_set_format_iso9660.c:2582-3608
+#![allow(
+    clippy::needless_range_loop,
+    clippy::explicit_counter_loop,
+    clippy::needless_late_init,
+    clippy::if_same_then_else,
+    clippy::manual_range_contains,
+    clippy::needless_option_as_deref,
+    clippy::collapsible_match
+)]
+// The clippy lints above fire on code kept shaped like the C it ports (`// C: file:line`).
 
 use super::util::*;
 use super::*;
@@ -117,7 +127,12 @@ impl Rr<'_> {
     }
 
     // C: libarchive/archive_write_set_format_iso9660.c:2622
-    fn extra_open_record(&mut self, bp: Option<Bp>, dr_len: i32, isoent: usize) -> (Option<Bp>, Ctl) {
+    fn extra_open_record(
+        &mut self,
+        bp: Option<Bp>,
+        dr_len: i32,
+        isoent: usize,
+    ) -> (Option<Bp>, Ctl) {
         let ctl = Ctl {
             use_extr: false,
             bp,
@@ -176,7 +191,8 @@ impl Rr<'_> {
             let mut limit = 0;
             let mut off = 0;
             let mut loc = 0;
-            let (rec, idx) = self.extra_get_record(ctl.pent, &mut limit, Some(&mut off), Some(&mut loc));
+            let (rec, idx) =
+                self.extra_get_record(ctl.pent, &mut limit, Some(&mut off), Some(&mut loc));
             ctl.limit = limit;
             ctl.extr_off = off;
             ctl.extr_loc = loc;
@@ -215,7 +231,8 @@ impl Rr<'_> {
         if off.is_some() {
             // Storing data into an extra record.
             let mut r = list.current.unwrap_or(0);
-            if !list.recs.is_empty() && DR_SAFETY > LOGICAL_BLOCK_SIZE as i32 - list.recs[r].offset {
+            if !list.recs.is_empty() && DR_SAFETY > LOGICAL_BLOCK_SIZE as i32 - list.recs[r].offset
+            {
                 r += 1;
             }
             rec_i = r;
@@ -267,7 +284,13 @@ impl Rr<'_> {
     }
 
     // C: libarchive/archive_write_set_format_iso9660.c:2790
-    fn set_directory_record_rr(&mut self, bp: Option<Bp>, dr_len: i32, isoent: usize, t: DirRecType) -> i32 {
+    fn set_directory_record_rr(
+        &mut self,
+        bp: Option<Bp>,
+        dr_len: i32,
+        isoent: usize,
+        t: DirRecType,
+    ) -> i32 {
         let iso = self.iso;
         let mut bp = bp;
         let (nb, mut ctl) = self.extra_open_record(bp, dr_len, isoent);
@@ -427,7 +450,7 @@ impl Rr<'_> {
                 self.wr(b, 2, b'X');
                 self.wr(b, 3, length as u8);
                 self.wr(b, 4, 1); // version
-                // file mode
+                                  // file mode
                 self.num733(b, 5, mode);
                 // file links (stat.st_nlink)
                 self.num733(b, 13, file.entry.nlink());
@@ -518,7 +541,9 @@ impl Rr<'_> {
                     if ((sl_last == 0 || sl_last == b'/')
                         && at(sl) == b'.'
                         && (at(sl + 1) == b'/' || at(sl + 1) == 0))
-                        || (at(sl) == b'/' && at(sl + 1) == b'.' && (at(sl + 2) == b'/' || at(sl + 2) == 0))
+                        || (at(sl) == b'/'
+                            && at(sl + 1) == b'.'
+                            && (at(sl + 2) == b'/' || at(sl + 2) == 0))
                     {
                         // CURRENT component (".")
                         if let (Some(b), Some(n)) = (bp, nc) {
@@ -637,7 +662,7 @@ impl Rr<'_> {
                 self.wr(b0, 4, 1); // version
                 self.wr(b0, 5, tf_flags);
                 let mut b = b0.add(5);
-                let mut put = |this: &mut Self, t: i64, b: &mut Bp| {
+                let put = |this: &mut Self, t: i64, b: &mut Bp| {
                     let mut tmp = [0u8; 7];
                     set_time_915(&mut tmp, t);
                     this.wr_n(*b, 1, &tmp);
@@ -709,7 +734,9 @@ impl Rr<'_> {
                 self.wr(b, 2, b'L');
                 self.wr(b, 3, length as u8);
                 self.wr(b, 4, 1); // version
-                let loc = iso.ents[isoent].rr_child.map_or(0, |c| iso.ents[c].dir_location);
+                let loc = iso.ents[isoent]
+                    .rr_child
+                    .map_or(0, |c| iso.ents[c].dir_location);
                 self.num733(b, 5, loc);
                 bp = Some(b.add(length));
             }
@@ -864,7 +891,7 @@ impl Iso9660 {
             };
 
             let bp = &mut buf[..]; // bp[k]
-            // Extended Attribute Record Length
+                                   // Extended Attribute Record Length
             set_num_711(&mut bp[2..], 0);
             // Location of Extent
             if xe.dir {
@@ -874,7 +901,10 @@ impl Iso9660 {
             }
             // Data Length
             if xe.dir {
-                set_num_733(&mut bp[11..], (xe.dir_block as u32).wrapping_mul(LOGICAL_BLOCK_SIZE as u32));
+                set_num_733(
+                    &mut bp[11..],
+                    (xe.dir_block as u32).wrapping_mul(LOGICAL_BLOCK_SIZE as u32),
+                );
             } else {
                 set_num_733(&mut bp[11..], file.contents[cc].size as u32);
             }
@@ -932,7 +962,14 @@ impl Iso9660 {
                     dr: p.as_deref_mut(),
                     extr: &mut extr,
                 };
-                let bp = if have_p { Some(Bp { tgt: Tgt::Dr, idx: 0 }) } else { None };
+                let bp = if have_p {
+                    Some(Bp {
+                        tgt: Tgt::Dr,
+                        idx: 0,
+                    })
+                } else {
+                    None
+                };
                 dr_len = rr.set_directory_record_rr(bp, dr_len, isoent, t);
             }
             self.extr = extr;
@@ -958,7 +995,12 @@ impl Iso9660 {
 
     /// Calculate the size of a directory record.
     // C: libarchive/archive_write_set_format_iso9660.c:3601
-    pub(super) fn get_dir_rec_size(&mut self, isoent: usize, t: DirRecType, vdd_type: VddType) -> i32 {
+    pub(super) fn get_dir_rec_size(
+        &mut self,
+        isoent: usize,
+        t: DirRecType,
+        vdd_type: VddType,
+    ) -> i32 {
         self.set_directory_record(None, usize::MAX, isoent, t, vdd_type)
     }
 }

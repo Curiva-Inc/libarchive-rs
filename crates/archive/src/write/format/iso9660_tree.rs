@@ -1,6 +1,16 @@
 //! The entry tree: construction, identifier generation, path tables, locations and El Torito.
 //!
 //! C: libarchive/archive_write_set_format_iso9660.c:5107-7380
+#![allow(
+    clippy::needless_range_loop,
+    clippy::explicit_counter_loop,
+    clippy::needless_late_init,
+    clippy::if_same_then_else,
+    clippy::manual_range_contains,
+    clippy::needless_option_as_deref,
+    clippy::collapsible_match
+)]
+// The clippy lints above fire on code kept shaped like the C it ports (`// C: file:line`).
 
 use super::util::*;
 use super::*;
@@ -481,7 +491,11 @@ impl Iso9660 {
     }
 
     // C: libarchive/archive_write_set_format_iso9660.c:5188
-    pub(super) fn isoent_create_virtual_dir(&mut self, ar: &mut ArchiveWrite, pathname: &[u8]) -> Option<usize> {
+    pub(super) fn isoent_create_virtual_dir(
+        &mut self,
+        ar: &mut ArchiveWrite,
+        pathname: &[u8],
+    ) -> Option<usize> {
         let file = self.isofile_new(None);
         {
             let e = &mut self.files[file].entry;
@@ -489,8 +503,8 @@ impl Iso9660 {
             e.unset_mtime();
             e.unset_atime();
             e.unset_ctime();
-            e.set_uid(getuid() as i64);
-            e.set_gid(getgid() as i64);
+            e.set_uid(getuid());
+            e.set_gid(getgid());
             e.set_mode(0o555 | AE_IFDIR);
             e.set_nlink(2);
         }
@@ -731,8 +745,8 @@ impl Iso9660 {
         if let Some(isoent) = self.el_torito.catalog {
             let file = self.ents[isoent].file;
             self.files[file].contents[0].location = location as u32;
-            let block =
-                ((self.files[file].entry.size() + LOGICAL_BLOCK_SIZE as i64 - 1) >> LOGICAL_BLOCK_BITS) as i32;
+            let block = ((self.files[file].entry.size() + LOGICAL_BLOCK_SIZE as i64 - 1)
+                >> LOGICAL_BLOCK_BITS) as i32;
             location += block;
             self.total_file_block += block;
         }
@@ -815,7 +829,11 @@ impl Iso9660 {
     }
 
     // C: libarchive/archive_write_set_format_iso9660.c:5549
-    pub(super) fn isoent_tree(&mut self, ar: &mut ArchiveWrite, isoentpp: &mut Option<usize>) -> Status {
+    pub(super) fn isoent_tree(
+        &mut self,
+        ar: &mut ArchiveWrite,
+        isoentpp: &mut Option<usize>,
+    ) -> Status {
         let isoent = match *isoentpp {
             Some(i) => i,
             None => return Status::Ok,
@@ -859,11 +877,17 @@ impl Iso9660 {
             if !self.ents[n].dir {
                 // NOT Directory!
                 let a = String::from_utf8_lossy(
-                    self.files[self.ents[n].file].entry.pathname().unwrap_or(b""),
+                    self.files[self.ents[n].file]
+                        .entry
+                        .pathname()
+                        .unwrap_or(b""),
                 )
                 .into_owned();
                 let b = String::from_utf8_lossy(
-                    self.files[self.ents[isoent].file].entry.pathname().unwrap_or(b""),
+                    self.files[self.ents[isoent].file]
+                        .entry
+                        .pathname()
+                        .unwrap_or(b""),
                 )
                 .into_owned();
                 archive_set_error!(
@@ -904,7 +928,6 @@ impl Iso9660 {
                     self.dircnt_max = self.files[vf].dircnt;
                 }
                 self.isoent_add_child_tail(dent, vp);
-                np = Some(vp);
 
                 fpos += l.max(0) as usize;
                 if at(&parentdir, fpos) == b'/' {
@@ -923,7 +946,10 @@ impl Iso9660 {
             self.cur_dirent = dent;
             self.cur_dirstr.clear();
             let df = self.ents[dent].file;
-            let (pd, bn) = (self.files[df].parentdir.clone(), self.files[df].basename.clone());
+            let (pd, bn) = (
+                self.files[df].parentdir.clone(),
+                self.files[df].basename.clone(),
+            );
             if pd.len() + bn.len() != 0 {
                 if !pd.is_empty() {
                     self.cur_dirstr.extend_from_slice(&pd);
@@ -957,7 +983,8 @@ impl Iso9660 {
 
         // If the file type of entries is different, we cannot handle it.
         if self.files[f1].entry.filetype() != self.files[f2].entry.filetype() {
-            let p = String::from_utf8_lossy(self.files[f1].entry.pathname().unwrap_or(b"")).into_owned();
+            let p = String::from_utf8_lossy(self.files[f1].entry.pathname().unwrap_or(b""))
+                .into_owned();
             archive_set_error!(
                 ar,
                 ARCHIVE_ERRNO_MISC,
@@ -1136,7 +1163,12 @@ impl Iso9660 {
     // ---------------------------------------------------------------------------------------
 
     // C: libarchive/archive_write_set_format_iso9660.c:5979
-    fn isoent_gen_iso9660_identifier(&mut self, _ar: &mut ArchiveWrite, isoent: usize, idr: &mut Idr) -> Status {
+    fn isoent_gen_iso9660_identifier(
+        &mut self,
+        _ar: &mut ArchiveWrite,
+        isoent: usize,
+        idr: &mut Idr,
+    ) -> Status {
         if self.ents[isoent].children.cnt == 0 {
             return Status::Ok;
         }
@@ -1381,12 +1413,21 @@ impl Iso9660 {
     }
 
     // C: libarchive/archive_write_set_format_iso9660.c:6229
-    fn isoent_gen_joliet_identifier(&mut self, ar: &mut ArchiveWrite, isoent: usize, idr: &mut Idr) -> Status {
+    fn isoent_gen_joliet_identifier(
+        &mut self,
+        ar: &mut ArchiveWrite,
+        isoent: usize,
+        idr: &mut Idr,
+    ) -> Status {
         if self.ents[isoent].children.cnt == 0 {
             return Status::Ok;
         }
 
-        let ffmax: usize = if self.opt.joliet == OPT_JOLIET_LONGNAME { 206 } else { 128 };
+        let ffmax: usize = if self.opt.joliet == OPT_JOLIET_LONGNAME {
+            206
+        } else {
+            128
+        };
 
         Self::idr_start(
             idr,
@@ -1440,7 +1481,8 @@ impl Iso9660 {
             // Get a length of MBS of a full-pathname.
             let mb_len: i32;
             if u16name.len() > ffmax {
-                self.mbs.strncpy_l(&p[..l], l, self.sconv_from_utf16be.as_ref());
+                self.mbs
+                    .strncpy_l(&p[..l], l, self.sconv_from_utf16be.as_ref());
                 mb_len = self.mbs.len() as i32;
             } else {
                 mb_len = basename_len as i32;
@@ -1458,7 +1500,8 @@ impl Iso9660 {
             // If a length of full-pathname is longer than 240 bytes, it violates Joliet
             // extensions regulation.
             if parent_len > 240 || mb_len > 240 || parent_len + mb_len as usize > 240 {
-                let pn = String::from_utf8_lossy(self.files[file].entry.pathname().unwrap_or(b"")).into_owned();
+                let pn = String::from_utf8_lossy(self.files[file].entry.pathname().unwrap_or(b""))
+                    .into_owned();
                 archive_set_error!(
                     ar,
                     ARCHIVE_ERRNO_MISC,
@@ -1494,7 +1537,11 @@ impl Iso9660 {
 
     // C: libarchive/archive_write_set_format_iso9660.c:6528
     fn isoent_make_sorted_files(&mut self, isoent: usize, idr: &Idr) -> Status {
-        let children: Vec<usize> = idr.tree.iter().map(|(_, it)| idr.pool[it.pool].isoent).collect();
+        let children: Vec<usize> = idr
+            .tree
+            .iter()
+            .map(|(_, it)| idr.pool[it.pool].isoent)
+            .collect();
         self.ents[isoent].children_sorted = children;
         Status::Ok
     }
@@ -1683,7 +1730,11 @@ impl Iso9660 {
     fn isoent_rr_move(&mut self, ar: &mut ArchiveWrite) -> Status {
         let pti = (MAX_DEPTH - 1) as usize;
         // There aren't level 8 directories reaching a deeper level.
-        if self.vdds[PRIMARY].pathtbl.get(pti).is_none_or(|p| p.list.is_empty()) {
+        if self.vdds[PRIMARY]
+            .pathtbl
+            .get(pti)
+            .is_none_or(|p| p.list.is_empty())
+        {
             return Status::Ok;
         }
 
@@ -1854,7 +1905,11 @@ impl Iso9660 {
     // ---------------------------------------------------------------------------------------
 
     // C: libarchive/archive_write_set_format_iso9660.c:7095
-    pub(super) fn isoent_find_out_boot_file(&mut self, ar: &mut ArchiveWrite, rootent: usize) -> Status {
+    pub(super) fn isoent_find_out_boot_file(
+        &mut self,
+        ar: &mut ArchiveWrite,
+        rootent: usize,
+    ) -> Status {
         // Find a isoent of the boot file.
         let name = self.el_torito.boot_filename.clone();
         self.el_torito.boot = self.isoent_find_entry(rootent, &name);
@@ -1877,7 +1932,11 @@ impl Iso9660 {
     }
 
     // C: libarchive/archive_write_set_format_iso9660.c:7113
-    pub(super) fn isoent_create_boot_catalog(&mut self, ar: &mut ArchiveWrite, _rootent: usize) -> Status {
+    pub(super) fn isoent_create_boot_catalog(
+        &mut self,
+        ar: &mut ArchiveWrite,
+        _rootent: usize,
+    ) -> Status {
         // Create the entry which is the "boot.catalog" file.
         let file = self.isofile_new(None);
         let bt = self.birth_time;
@@ -1889,8 +1948,8 @@ impl Iso9660 {
             e.set_mtime(bt, 0);
             e.set_atime(bt, 0);
             e.set_ctime(bt, 0);
-            e.set_uid(getuid() as i64);
-            e.set_gid(getgid() as i64);
+            e.set_uid(getuid());
+            e.set_gid(getgid());
             e.set_mode(AE_IFREG | 0o444);
             e.set_nlink(1);
         }
@@ -2068,7 +2127,12 @@ impl Iso9660 {
                     return Status::Fatal;
                 }
                 Err(e) => {
-                    archive_set_error!(ar, e.raw_os_error().unwrap_or(0), "Can't read temporary file({})", -1);
+                    archive_set_error!(
+                        ar,
+                        e.raw_os_error().unwrap_or(0),
+                        "Can't read temporary file({})",
+                        -1
+                    );
                     return Status::Fatal;
                 }
             };

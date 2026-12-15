@@ -231,11 +231,15 @@ pub(super) fn ctime_string(t: i64) -> Vec<u8> {
 /// `getuid()` (the owner of `/proc/self`; 0 when unavailable).
 pub(super) fn getuid() -> i64 {
     use std::os::unix::fs::MetadataExt;
-    std::fs::metadata("/proc/self").map(|m| m.uid() as i64).unwrap_or(0)
+    std::fs::metadata("/proc/self")
+        .map(|m| m.uid() as i64)
+        .unwrap_or(0)
 }
 
 /// `getgid()`.
 pub(super) fn getgid() -> i64 {
     use std::os::unix::fs::MetadataExt;
-    std::fs::metadata("/proc/self").map(|m| m.gid() as i64).unwrap_or(0)
+    std::fs::metadata("/proc/self")
+        .map(|m| m.gid() as i64)
+        .unwrap_or(0)
 }

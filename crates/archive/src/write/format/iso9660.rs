@@ -17,16 +17,26 @@
 //! DEVIATION: `time(NULL)` (the image creation time, stored by `close`) cannot be injected by a test
 //! the way the C `creation` option does under `DEBUG`; tests compare against the C writer by running
 //! both within the same wall-clock second.
+#![allow(
+    clippy::needless_range_loop,
+    clippy::explicit_counter_loop,
+    clippy::needless_late_init,
+    clippy::if_same_then_else,
+    clippy::manual_range_contains,
+    clippy::needless_option_as_deref,
+    clippy::collapsible_match
+)]
+// The clippy lints above fire on code kept shaped like the C it ports (`// C: file:line`).
 
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 
+use crate::archive_set_error;
 use crate::entry::{Entry, AE_IFDIR, AE_IFLNK, AE_IFREG};
 use crate::error::*;
-use crate::string::ArchiveString;
-use crate::archive_set_error;
 use crate::string::sconv::StringConv;
+use crate::string::ArchiveString;
 use crate::util::*;
 use crate::write::{ArchiveWrite, FormatInfo, FormatWriter};
 
@@ -607,7 +617,12 @@ fn get_num_opt(
         if c.is_ascii_digit() {
             data = data * 10 + (c - b'0') as i32;
         } else {
-            archive_set_error!(ar, ARCHIVE_ERRNO_MISC, "Invalid value for option ``{}''", key);
+            archive_set_error!(
+                ar,
+                ARCHIVE_ERRNO_MISC,
+                "Invalid value for option ``{}''",
+                key
+            );
             return Status::Fatal;
         }
         if data > high {
@@ -673,7 +688,12 @@ impl Iso9660 {
         let r;
         macro_rules! invalid_value {
             () => {{
-                archive_set_error!(ar, ARCHIVE_ERRNO_MISC, "Invalid value for option ``{}''", key);
+                archive_set_error!(
+                    ar,
+                    ARCHIVE_ERRNO_MISC,
+                    "Invalid value for option ``{}''",
+                    key
+                );
                 return Status::Failed;
             }};
         }
@@ -745,7 +765,10 @@ impl Iso9660 {
                     };
                     let mut seg: u32 = 0;
                     let mut p = 0;
-                    if value.len() >= 2 && value[0] == b'0' && (value[1] == b'x' || value[1] == b'X') {
+                    if value.len() >= 2
+                        && value[0] == b'0'
+                        && (value[1] == b'x' || value[1] == b'X')
+                    {
                         p += 2;
                     }
                     while p < value.len() {
@@ -1056,8 +1079,12 @@ impl Iso9660 {
         let cf = self.cur_file.unwrap_or(0);
         if self.need_multi_extent {
             let cc = self.files[cf].cur_content;
-            if self.files[cf].contents[cc].size + ws as i64 >= MULTI_EXTENT_SIZE - LOGICAL_BLOCK_SIZE as i64 {
-                let ts = (MULTI_EXTENT_SIZE - LOGICAL_BLOCK_SIZE as i64 - self.files[cf].contents[cc].size) as usize;
+            if self.files[cf].contents[cc].size + ws as i64
+                >= MULTI_EXTENT_SIZE - LOGICAL_BLOCK_SIZE as i64
+            {
+                let ts = (MULTI_EXTENT_SIZE
+                    - LOGICAL_BLOCK_SIZE as i64
+                    - self.files[cf].contents[cc].size) as usize;
 
                 if self.zisofs.detect_magic {
                     self.zisofs_detect_magic(&buff[..ts]);
@@ -1075,14 +1102,15 @@ impl Iso9660 {
                 }
 
                 // Write padding.
-                if self.wb_write_padding_to_temp(ar, self.files[cf].contents[cc].size) != Status::Ok {
+                if self.wb_write_padding_to_temp(ar, self.files[cf].contents[cc].size) != Status::Ok
+                {
                     return Status::Fatal as isize;
                 }
 
                 // Compute the logical block number.
                 self.files[cf].contents[cc].blocks =
-                    ((self.files[cf].contents[cc].size + LOGICAL_BLOCK_SIZE as i64 - 1) >> LOGICAL_BLOCK_BITS)
-                        as i32;
+                    ((self.files[cf].contents[cc].size + LOGICAL_BLOCK_SIZE as i64 - 1)
+                        >> LOGICAL_BLOCK_BITS) as i32;
 
                 // Make next extent.
                 ws -= ts;
@@ -1157,7 +1185,8 @@ impl Iso9660 {
 
         // Compute the logical block number.
         self.files[cf].contents[cc].blocks =
-            ((self.files[cf].contents[cc].size + LOGICAL_BLOCK_SIZE as i64 - 1) >> LOGICAL_BLOCK_BITS) as i32;
+            ((self.files[cf].contents[cc].size + LOGICAL_BLOCK_SIZE as i64 - 1)
+                >> LOGICAL_BLOCK_BITS) as i32;
 
         // Add the current file to data file list.
         self.data_file_list.push(cf);
@@ -1380,13 +1409,16 @@ impl Iso9660 {
         }
 
         // Write Padding
-        if self.opt.pad && self.write_null(ar, PADDING_BLOCK as usize * LOGICAL_BLOCK_SIZE) != Status::Ok {
+        if self.opt.pad
+            && self.write_null(ar, PADDING_BLOCK as usize * LOGICAL_BLOCK_SIZE) != Status::Ok
+        {
             return Status::Fatal;
         }
 
         if let Some(d) = self.directories_too_deep {
             let f = self.ents[d].file;
-            let path = String::from_utf8_lossy(self.files[f].entry.pathname().unwrap_or(b"")).into_owned();
+            let path =
+                String::from_utf8_lossy(self.files[f].entry.pathname().unwrap_or(b"")).into_owned();
             archive_set_error!(ar, ARCHIVE_ERRNO_MISC, "{}: Directories too deep.", path);
             return Status::Warn;
         }
@@ -1564,7 +1596,10 @@ impl Iso9660 {
             }
         };
         if let Err(e) = f.write_all(buff) {
-            ar.set_error(e.raw_os_error().unwrap_or(0), "Can't write to temporary file");
+            ar.set_error(
+                e.raw_os_error().unwrap_or(0),
+                "Can't write to temporary file",
+            );
             return Status::Fatal;
         }
         Status::Ok
@@ -1673,7 +1708,8 @@ impl Iso9660 {
         }
         if self.wbuff_offset < self.wbuff_written {
             if used > 0
-                && Self::write_to_temp(&mut self.temp_fd, ar, &self.wbuff[..used as usize]) != Status::Ok
+                && Self::write_to_temp(&mut self.temp_fd, ar, &self.wbuff[..used as usize])
+                    != Status::Ok
             {
                 return Status::Fatal;
             }
@@ -1694,7 +1730,8 @@ impl Iso9660 {
             self.wbuff_remaining = (WBUFF_SIZE as i64 - (off - self.wbuff_offset)) as usize;
         } else {
             let mut ext_bytes = off - self.wbuff_tail;
-            self.wbuff_remaining = (WBUFF_SIZE as i64 - (self.wbuff_tail - self.wbuff_offset)) as usize;
+            self.wbuff_remaining =
+                (WBUFF_SIZE as i64 - (self.wbuff_tail - self.wbuff_offset)) as usize;
             while ext_bytes >= self.wbuff_remaining as i64 {
                 if self.write_null(ar, self.wbuff_remaining) != Status::Ok {
                     return Status::Fatal;
@@ -1913,11 +1950,17 @@ impl Iso9660 {
         // Path Table Size
         set_num_733(&mut bp[133..], self.vdds[v].path_table_size as u32);
         // Location of Occurrence of Type L Path Table
-        set_num_731(&mut bp[141..], self.vdds[v].location_type_l_path_table as u32);
+        set_num_731(
+            &mut bp[141..],
+            self.vdds[v].location_type_l_path_table as u32,
+        );
         // Location of Optional Occurrence of Type L Path Table
         set_num_731(&mut bp[145..], 0);
         // Location of Occurrence of Type M Path Table
-        set_num_732(&mut bp[149..], self.vdds[v].location_type_m_path_table as u32);
+        set_num_732(
+            &mut bp[149..],
+            self.vdds[v].location_type_m_path_table as u32,
+        );
         // Location of Optional Occurrence of Type M Path Table
         set_num_732(&mut bp[153..], 0);
         // Directory Record for Root Directory(BP 157 to 190)
@@ -1942,7 +1985,18 @@ impl Iso9660 {
         }
         // Publisher Identifier
         let id = self.publisher_identifier.clone();
-        let r = self.set_file_identifier(bp, 319, 446, vdc, v, &id, "Publisher File", true, CharType::A, ar);
+        let r = self.set_file_identifier(
+            bp,
+            319,
+            446,
+            vdc,
+            v,
+            &id,
+            "Publisher File",
+            true,
+            CharType::A,
+            ar,
+        );
         if r != Status::Ok {
             return r;
         }
@@ -2121,31 +2175,76 @@ impl Iso9660 {
         }
 
         if self.opt.abstract_file {
-            set_option_info(&mut info, &mut opt, "abstract-file", Key::Str(&self.abstract_file_identifier));
+            set_option_info(
+                &mut info,
+                &mut opt,
+                "abstract-file",
+                Key::Str(&self.abstract_file_identifier),
+            );
         }
         if self.opt.application_id {
-            set_option_info(&mut info, &mut opt, "application-id", Key::Str(&self.application_identifier));
+            set_option_info(
+                &mut info,
+                &mut opt,
+                "application-id",
+                Key::Str(&self.application_identifier),
+            );
         }
         if !self.opt.allow_vernum {
-            set_option_info(&mut info, &mut opt, "allow-vernum", Key::Flg(self.opt.allow_vernum));
+            set_option_info(
+                &mut info,
+                &mut opt,
+                "allow-vernum",
+                Key::Flg(self.opt.allow_vernum),
+            );
         }
         if self.opt.biblio_file {
-            set_option_info(&mut info, &mut opt, "biblio-file", Key::Str(&self.bibliographic_file_identifier));
+            set_option_info(
+                &mut info,
+                &mut opt,
+                "biblio-file",
+                Key::Str(&self.bibliographic_file_identifier),
+            );
         }
         if self.opt.boot {
-            set_option_info(&mut info, &mut opt, "boot", Key::Str(&self.el_torito.boot_filename));
+            set_option_info(
+                &mut info,
+                &mut opt,
+                "boot",
+                Key::Str(&self.el_torito.boot_filename),
+            );
         }
         if self.opt.boot_catalog {
-            set_option_info(&mut info, &mut opt, "boot-catalog", Key::Str(&self.el_torito.catalog_filename));
+            set_option_info(
+                &mut info,
+                &mut opt,
+                "boot-catalog",
+                Key::Str(&self.el_torito.catalog_filename),
+            );
         }
         if self.opt.boot_info_table {
-            set_option_info(&mut info, &mut opt, "boot-info-table", Key::Flg(self.opt.boot_info_table));
+            set_option_info(
+                &mut info,
+                &mut opt,
+                "boot-info-table",
+                Key::Flg(self.opt.boot_info_table),
+            );
         }
         if self.opt.boot_load_seg {
-            set_option_info(&mut info, &mut opt, "boot-load-seg", Key::Hex(self.el_torito.boot_load_seg as u32));
+            set_option_info(
+                &mut info,
+                &mut opt,
+                "boot-load-seg",
+                Key::Hex(self.el_torito.boot_load_seg as u32),
+            );
         }
         if self.opt.boot_load_size {
-            set_option_info(&mut info, &mut opt, "boot-load-size", Key::Int(self.el_torito.boot_load_size as i32));
+            set_option_info(
+                &mut info,
+                &mut opt,
+                "boot-load-size",
+                Key::Int(self.el_torito.boot_load_size as i32),
+            );
         }
         if self.opt.boot_type != OPT_BOOT_TYPE_AUTO {
             let mut v: &[u8] = b"no-emulation";
@@ -2166,29 +2265,59 @@ impl Iso9660 {
             );
         }
         if self.opt.copyright_file {
-            set_option_info(&mut info, &mut opt, "copyright-file", Key::Str(&self.copyright_file_identifier));
+            set_option_info(
+                &mut info,
+                &mut opt,
+                "copyright-file",
+                Key::Str(&self.copyright_file_identifier),
+            );
         }
         if self.opt.iso_level != 1 {
-            set_option_info(&mut info, &mut opt, "iso-level", Key::Int(self.opt.iso_level as i32));
+            set_option_info(
+                &mut info,
+                &mut opt,
+                "iso-level",
+                Key::Int(self.opt.iso_level as i32),
+            );
         }
         if self.opt.joliet != OPT_JOLIET_ENABLE {
             if self.opt.joliet == OPT_JOLIET_LONGNAME {
                 set_option_info(&mut info, &mut opt, "joliet", Key::Str(b"long"));
             } else {
-                set_option_info(&mut info, &mut opt, "joliet", Key::Flg(self.opt.joliet != 0));
+                set_option_info(
+                    &mut info,
+                    &mut opt,
+                    "joliet",
+                    Key::Flg(self.opt.joliet != 0),
+                );
             }
         }
         if !self.opt.limit_depth {
-            set_option_info(&mut info, &mut opt, "limit-depth", Key::Flg(self.opt.limit_depth));
+            set_option_info(
+                &mut info,
+                &mut opt,
+                "limit-depth",
+                Key::Flg(self.opt.limit_depth),
+            );
         }
         if !self.opt.limit_dirs {
-            set_option_info(&mut info, &mut opt, "limit-dirs", Key::Flg(self.opt.limit_dirs));
+            set_option_info(
+                &mut info,
+                &mut opt,
+                "limit-dirs",
+                Key::Flg(self.opt.limit_dirs),
+            );
         }
         if !self.opt.pad {
             set_option_info(&mut info, &mut opt, "pad", Key::Flg(self.opt.pad));
         }
         if self.opt.publisher {
-            set_option_info(&mut info, &mut opt, "publisher", Key::Str(&self.publisher_identifier));
+            set_option_info(
+                &mut info,
+                &mut opt,
+                "publisher",
+                Key::Str(&self.publisher_identifier),
+            );
         }
         if self.opt.rr != OPT_RR_USEFUL {
             if self.opt.rr == OPT_RR_DISABLED {
@@ -2198,10 +2327,20 @@ impl Iso9660 {
             }
         }
         if self.opt.volume_id {
-            set_option_info(&mut info, &mut opt, "volume-id", Key::Str(&self.volume_identifier));
+            set_option_info(
+                &mut info,
+                &mut opt,
+                "volume-id",
+                Key::Str(&self.volume_identifier),
+            );
         }
         if self.opt.zisofs != OPT_ZISOFS_DISABLED {
-            set_option_info(&mut info, &mut opt, "zisofs", Key::Flg(self.opt.zisofs != 0));
+            set_option_info(
+                &mut info,
+                &mut opt,
+                "zisofs",
+                Key::Flg(self.opt.zisofs != 0),
+            );
         }
 
         info.resize(info_size.max(info.len()), 0);
@@ -2242,7 +2381,11 @@ impl Iso9660 {
             }
             for &e in &pt.sorted {
                 let ent = &self.ents[e];
-                let mut len = if ent.identifier.is_none() { 1 } else { ent.id_len };
+                let mut len = if ent.identifier.is_none() {
+                    1
+                } else {
+                    ent.id_len
+                };
                 if len & 0x01 != 0 {
                     len += 1; // Padding Field
                 }
@@ -2251,12 +2394,19 @@ impl Iso9660 {
         }
         let vdd = &mut self.vdds[v];
         vdd.path_table_size = size;
-        vdd.path_table_block = ((size + PATH_TABLE_BLOCK_SIZE as i32 - 1) / PATH_TABLE_BLOCK_SIZE as i32)
+        vdd.path_table_block = ((size + PATH_TABLE_BLOCK_SIZE as i32 - 1)
+            / PATH_TABLE_BLOCK_SIZE as i32)
             * (PATH_TABLE_BLOCK_SIZE / LOGICAL_BLOCK_SIZE) as i32;
     }
 
     // C: libarchive/archive_write_set_format_iso9660.c:4239
-    fn write_path_table_depth(&mut self, ar: &mut ArchiveWrite, type_m: bool, depth: usize, v: usize) -> i32 {
+    fn write_path_table_depth(
+        &mut self,
+        ar: &mut ArchiveWrite,
+        type_m: bool,
+        depth: usize,
+        v: usize,
+    ) -> i32 {
         if self.vdds[v].pathtbl[depth].list.is_empty() {
             return 0;
         }
@@ -2466,7 +2616,10 @@ impl Iso9660 {
                     let wb = self.wb_buffptr();
                     let (offset, data) = {
                         let rec = &self.extr[np].recs[ri];
-                        (rec.offset as usize, rec.buf[1..1 + rec.offset as usize].to_vec())
+                        (
+                            rec.offset as usize,
+                            rec.buf[1..1 + rec.offset as usize].to_vec(),
+                        )
                     };
                     self.wbuff[wb..wb + offset].copy_from_slice(&data);
                     self.wbuff[wb + offset..wb + LOGICAL_BLOCK_SIZE].fill(0);
@@ -2578,7 +2731,8 @@ impl Iso9660 {
                 continue;
             }
 
-            if offset + (blocks << LOGICAL_BLOCK_BITS) < self.files[file].contents[0].offset_of_temp {
+            if offset + (blocks << LOGICAL_BLOCK_BITS) < self.files[file].contents[0].offset_of_temp
+            {
                 if blocks > 0 {
                     let r = self.write_file_contents(ar, offset, blocks << LOGICAL_BLOCK_BITS);
                     if r < Status::Ok {
@@ -2764,7 +2918,10 @@ impl Iso9660 {
                 } else if at(&buf, p + 1) == b'.' && at(&buf, p + 2) == b'/' {
                     // Convert '/./' --> '/'
                     buf.drain(p..p + 2);
-                } else if at(&buf, p + 1) == b'.' && at(&buf, p + 2) == b'.' && at(&buf, p + 3) == b'/' {
+                } else if at(&buf, p + 1) == b'.'
+                    && at(&buf, p + 2) == b'.'
+                    && at(&buf, p + 3) == b'/'
+                {
                     // Convert 'dir/dir1/../dir2/' --> 'dir/dir2/'
                     let mut rp = p as isize - 1;
                     while rp >= 0 {
@@ -2779,7 +2936,11 @@ impl Iso9660 {
                         buf.extend_from_slice(&tail);
                         p = rp as usize;
                     } else {
-                        let tail = if p + 4 <= buf.len() { buf[p + 4..].to_vec() } else { Vec::new() };
+                        let tail = if p + 4 <= buf.len() {
+                            buf[p + 4..].to_vec()
+                        } else {
+                            Vec::new()
+                        };
                         buf = tail;
                         p = 0;
                     }
@@ -2794,7 +2955,11 @@ impl Iso9660 {
 
         if self.files[file].entry.filetype() == AE_IFLNK {
             // Convert symlink name too.
-            let sl = self.files[file].entry.symlink().map(|s| s.to_vec()).unwrap_or_default();
+            let sl = self.files[file]
+                .entry
+                .symlink()
+                .map(|s| s.to_vec())
+                .unwrap_or_default();
             self.files[file].symlink = cstr(&sl).to_vec();
         }
         // - Count up directory elements.

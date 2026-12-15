@@ -580,7 +580,11 @@ pub fn rs_write_archive(
     let r = a.set_format_by_name(&opts.format);
     chk!(format!("set_format_by_name {}", opts.format), None, r);
     rep.format_code = a.archive.archive_format;
-    rep.format_name = a.archive.archive_format_name.as_ref().map(|s| Bytes(s.as_bytes().to_vec()));
+    rep.format_name = a
+        .archive
+        .archive_format_name
+        .as_ref()
+        .map(|s| Bytes(s.as_bytes().to_vec()));
     for o in &opts.options {
         let r = a.set_options(Some(o));
         chk!(format!("set_options {o}"), None, r);

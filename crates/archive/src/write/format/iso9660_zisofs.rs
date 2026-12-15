@@ -1,10 +1,22 @@
 //! zisofs compression for file data and decompression of a zisofs'ed El Torito boot file.
 //!
 //! C: libarchive/archive_write_set_format_iso9660.c:7381-8132
+#![allow(
+    clippy::needless_range_loop,
+    clippy::explicit_counter_loop,
+    clippy::needless_late_init,
+    clippy::if_same_then_else,
+    clippy::manual_range_contains,
+    clippy::needless_option_as_deref,
+    clippy::collapsible_match
+)]
+// The clippy lints above fire on code kept shaped like the C it ports (`// C: file:line`).
 
 use super::*;
 use crate::endian::{archive_le32dec, archive_le32enc};
-use rs_zlib::{Deflater, Inflater, Z_DEFAULT_STRATEGY, Z_DEFLATED, Z_FINISH, Z_NO_FLUSH, Z_OK, Z_STREAM_END};
+use rs_zlib::{
+    Deflater, Inflater, Z_DEFAULT_STRATEGY, Z_DEFLATED, Z_FINISH, Z_NO_FLUSH, Z_OK, Z_STREAM_END,
+};
 
 /// C: `struct zisofs_extract`.
 #[derive(Default)]
@@ -106,7 +118,8 @@ impl Iso9660 {
         f.zisofs.uncompressed_size = size as u32;
 
         // Calculate a size of Block Pointers of zisofs.
-        let ceil = ((f.zisofs.uncompressed_size as u64 + ZF_BLOCK_SIZE - 1) >> f.zisofs.log2_bs) as usize;
+        let ceil =
+            ((f.zisofs.uncompressed_size as u64 + ZF_BLOCK_SIZE - 1) >> f.zisofs.log2_bs) as usize;
         self.zisofs.block_pointers_cnt = ceil as i32 + 1;
         self.zisofs.block_pointers_idx = 0;
 
@@ -268,10 +281,12 @@ impl Iso9660 {
             s -= avail;
 
             // If current data block are all zero, we do not use compressed data.
-            if flush == Z_FINISH && self.zisofs.allzero && avail as u64 + total_in == ZF_BLOCK_SIZE {
+            if flush == Z_FINISH && self.zisofs.allzero && avail as u64 + total_in == ZF_BLOCK_SIZE
+            {
                 let cc = self.files[cf].cur_content;
                 if self.zisofs.block_offset != self.files[cf].contents[cc].size {
-                    let target = self.files[cf].contents[cc].offset_of_temp + self.zisofs.block_offset;
+                    let target =
+                        self.files[cf].contents[cc].offset_of_temp + self.zisofs.block_offset;
                     let r = self.wb_set_offset(ar, target);
                     if r != Status::Ok {
                         return r;
@@ -292,8 +307,11 @@ impl Iso9660 {
                     Some(z) => z,
                     None => return Status::Fatal,
                 };
-                let (r, consumed, produced) =
-                    z.deflate(&buff[in_pos..in_pos + avail_in], &mut self.wbuff[no..end], flush);
+                let (r, consumed, produced) = z.deflate(
+                    &buff[in_pos..in_pos + avail_in],
+                    &mut self.wbuff[no..end],
+                    flush,
+                );
                 avail_in -= consumed;
                 in_pos += consumed;
                 self.zisofs.next_out += produced;
@@ -327,7 +345,10 @@ impl Iso9660 {
                 self.zisofs.block_pointers_idx += 1;
                 let o = self.zisofs.block_pointers_idx as usize * 4;
                 if o + 4 <= self.zisofs.block_pointers.len() {
-                    archive_le32enc(&mut self.zisofs.block_pointers[o..], self.zisofs.total_size as u32);
+                    archive_le32enc(
+                        &mut self.zisofs.block_pointers[o..],
+                        self.zisofs.total_size as u32,
+                    );
                 }
                 if self.zisofs_init_zstream(ar) != Status::Ok {
                     return Status::Fatal;
@@ -417,7 +438,8 @@ impl Iso9660 {
         let mut pi = 0usize;
 
         // Allocate block pointers buffer.
-        let ceil = ((zisofs.pz_uncompressed_size + (1u64 << zisofs.pz_log2_bs) - 1) >> zisofs.pz_log2_bs) as usize;
+        let ceil = ((zisofs.pz_uncompressed_size + (1u64 << zisofs.pz_log2_bs) - 1)
+            >> zisofs.pz_log2_bs) as usize;
         let mut xsize = (ceil + 1) * 4;
         if zisofs.block_pointers.is_empty() {
             let alloc = ((xsize >> 10) + 1) << 10;
@@ -567,11 +589,17 @@ impl Iso9660 {
                 Some(z) => z,
                 None => return Err(Status::Fatal),
             };
-            let (r, consumed, produced) = z.inflate(&p[pi..pi + n], &mut self.wbuff[wb..wb + remaining], 0);
+            let (r, consumed, produced) =
+                z.inflate(&p[pi..pi + n], &mut self.wbuff[wb..wb + remaining], 0);
             match r {
                 Z_OK | Z_STREAM_END => {}
                 _ => {
-                    archive_set_error!(ar, ARCHIVE_ERRNO_MISC, "zisofs decompression failed ({})", r);
+                    archive_set_error!(
+                        ar,
+                        ARCHIVE_ERRNO_MISC,
+                        "zisofs decompression failed ({})",
+                        r
+                    );
                     return Err(Status::Fatal);
                 }
             }
@@ -608,7 +636,11 @@ impl Iso9660 {
         let new_offset = self.wb_offset();
         let mut read_offset = self.files[fi].contents[0].offset_of_temp;
         let mut remaining = self.files[fi].contents[0].size as usize;
-        let rbuff_size = if remaining > 1024 * 32 { 1024 * 32 } else { remaining };
+        let rbuff_size = if remaining > 1024 * 32 {
+            1024 * 32
+        } else {
+            remaining
+        };
 
         let mut rbuff = vec![0u8; rbuff_size];
         let mut ret = Status::Ok;
@@ -638,7 +670,12 @@ impl Iso9660 {
                     break;
                 }
                 Err(e) => {
-                    archive_set_error!(ar, e.raw_os_error().unwrap_or(0), "Can't read temporary file({})", -1);
+                    archive_set_error!(
+                        ar,
+                        e.raw_os_error().unwrap_or(0),
+                        "Can't read temporary file({})",
+                        -1
+                    );
                     ret = Status::Fatal;
                     break;
                 }
