@@ -99,12 +99,12 @@ pub fn std_archive() -> Vec<u8> {
 }
 
 pub fn case_std(args: &[&str]) -> Case {
-    case(args).file("in.tar", &std_archive())
+    case(args).ffile("in.tar", &std_archive())
 }
 
 /// Create with `tool` in a fixture directory (`create_args` must write `out.arc`), then list the
 /// result with the C bsdtar (`-tvf`); returns (create outcome without tree, listing stdout).
-fn create_list_one(tool: &Path, create_args: &[&str]) -> (Option<i32>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>) {
+fn create_list_one(tool: &Path, create_args: &[&str], out_name: &str) -> (Option<i32>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>) {
     use std::os::unix::process::CommandExt;
     let dir = tools_difftest::tempdir();
     fixture(&dir);
@@ -116,10 +116,10 @@ fn create_list_one(tool: &Path, create_args: &[&str]) -> (Option<i32>, Vec<u8>, 
         .env("LC_ALL", "C")
         .output()
         .unwrap();
-    let arc = dir.join("out.arc");
+    let arc = dir.join(out_name);
     let (lst, bytes) = if arc.exists() {
         let l = Command::new(c_tool("bsdtar"))
-            .args(["-tvf", "out.arc"])
+            .args(["-tvf", out_name])
             .current_dir(&dir)
             .env("TZ", "UTC")
             .env("LC_ALL", "C")
@@ -132,14 +132,22 @@ fn create_list_one(tool: &Path, create_args: &[&str]) -> (Option<i32>, Vec<u8>, 
         (vec![], vec![])
     };
     let _ = fs::remove_dir_all(&dir);
-    (out.status.code(), out.stdout, out.stderr, lst, bytes)
+    (out.status.code(), out.stdout, out.stderr, lst, normalize(bytes))
+}
+
+/// The gzip header carries the current time (bytes 4..8): zero it.
+fn normalize(mut b: Vec<u8>) -> Vec<u8> {
+    if b.len() > 8 && b[0] == 0x1f && b[1] == 0x8b {
+        b[4..8].fill(0);
+    }
+    b
 }
 
 /// Create with C and Rust, list both results with the C tool; everything except the archive
 /// bytes must match (use for formats whose bytes depend on inode/ctime/now).
 pub fn assert_same_listing(create_args: &[&str]) {
-    let c = create_list_one(&c_tool("bsdtar"), create_args);
-    let r = create_list_one(Path::new(RUST), create_args);
+    let c = create_list_one(&c_tool("bsdtar"), create_args, "out.arc");
+    let r = create_list_one(Path::new(RUST), create_args, "out.arc");
     assert_eq!(c.0, r.0, "exit code for {:?}", create_args);
     assert_eq!(String::from_utf8_lossy(&c.1), String::from_utf8_lossy(&r.1), "stdout for {:?}", create_args);
     assert_eq!(String::from_utf8_lossy(&c.2), String::from_utf8_lossy(&r.2), "stderr for {:?}", create_args);
@@ -148,8 +156,8 @@ pub fn assert_same_listing(create_args: &[&str]) {
 
 /// Like `assert_same_listing` but the archive bytes must be identical as well.
 pub fn assert_same_bytes(create_args: &[&str]) {
-    let c = create_list_one(&c_tool("bsdtar"), create_args);
-    let r = create_list_one(Path::new(RUST), create_args);
+    let c = create_list_one(&c_tool("bsdtar"), create_args, "out.arc");
+    let r = create_list_one(Path::new(RUST), create_args, "out.arc");
     assert_eq!(c.0, r.0, "exit code for {:?}", create_args);
     assert_eq!(String::from_utf8_lossy(&c.2), String::from_utf8_lossy(&r.2), "stderr for {:?}", create_args);
     assert_eq!(String::from_utf8_lossy(&c.3), String::from_utf8_lossy(&r.3), "listing for {:?}", create_args);
@@ -182,5 +190,31 @@ pub fn same_nv(args: &[&str]) {
     }
     if let Some(d) = tools_difftest::diff(&c, &r) {
         panic!("C and Rust differ for {:?}\n{}", args, d);
+    }
+}
+
+/// `Case::file` plus a fixed mtime on the written file (the default is "now", which differs
+/// between the C and the Rust run whenever a second boundary falls in between).
+pub trait CaseExt {
+    fn ffile(self, rel: &str, data: &[u8]) -> Case;
+}
+
+impl CaseExt for Case {
+    fn ffile(self, rel: &str, data: &[u8]) -> Case {
+        let rel = rel.to_string();
+        self.file(&rel, data).setup(move |d| set_times(&d.join(&rel), 1_650_000_000))
+    }
+}
+
+/// Create `out` with both tools (`args` must write `out`); compare stderr, exit code and the
+/// listing; compare bytes too when `bytes` is true.
+pub fn assert_same_named(args: &[&str], out: &str, bytes: bool) {
+    let c = create_list_one(&c_tool("bsdtar"), args, out);
+    let r = create_list_one(Path::new(RUST), args, out);
+    assert_eq!(c.0, r.0, "exit code for {:?}", args);
+    assert_eq!(String::from_utf8_lossy(&c.2), String::from_utf8_lossy(&r.2), "stderr for {:?}", args);
+    assert_eq!(String::from_utf8_lossy(&c.3), String::from_utf8_lossy(&r.3), "listing for {:?}", args);
+    if bytes {
+        assert!(c.4 == r.4, "archive bytes differ for {:?} (C {} bytes, Rust {} bytes)", args, c.4.len(), r.4.len());
     }
 }

@@ -52,6 +52,9 @@ impl Bsdtar {
         if self.unmatched_inclusions_warn("Not found in archive") != 0 {
             self.return_value = 1;
         }
+        // C: archive_write_free(writer): closes the disk writer, which applies the deferred
+        // directory mode/time/ACL fixups.
+        writer.free();
     }
 
     /// Handle 'x' and 't' modes.
