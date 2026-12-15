@@ -1,1 +1,9 @@
-//! Encoders (owned by the lzma-enc worker).
+//! Encoders (owned by the lzma-enc worker): C: liblzma/{lz,lzma,rangecoder,simple,delta,common}.
+pub mod fastpos;
+pub mod lz;
+pub mod lzma;
+pub mod lzma2;
+pub mod optimum;
+pub mod price;
+pub mod rc;
+pub mod sizes;
