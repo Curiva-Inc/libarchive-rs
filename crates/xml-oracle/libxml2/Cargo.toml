@@ -1,0 +1,10 @@
+[package]
+name = "xml-oracle-libxml2"
+description = "Dev-only oracle: the system libxml2 (xmlreader + xmlTextWriter), driven through hand-declared externs."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+rs-xml = { path = "../../rs-xml" }

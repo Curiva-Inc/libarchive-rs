@@ -40,8 +40,8 @@ static ARC4: Mutex<Arc4> = Mutex::new(Arc4 {
 impl Arc4 {
     // C: libarchive/archive_random.c:185 (arc4_init)
     fn init(&mut self) {
-        for n in 0..256 {
-            self.s[n] = n as u8;
+        for (n, v) in self.s.iter_mut().enumerate() {
+            *v = n as u8;
         }
         self.i = 0;
         self.j = 0;

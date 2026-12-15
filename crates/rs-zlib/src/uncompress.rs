@@ -34,9 +34,17 @@ pub fn uncompress2(source: &[u8], dest_cap: usize) -> (i32, Vec<u8>, usize) {
         }
         let inp = &source[in_pos..in_pos + avail_in as usize];
         let (r, used_in, used_out) = if use_buf {
-            strm.inflate(inp, &mut buf[out_pos..out_pos + avail_out as usize], Z_NO_FLUSH)
+            strm.inflate(
+                inp,
+                &mut buf[out_pos..out_pos + avail_out as usize],
+                Z_NO_FLUSH,
+            )
         } else {
-            strm.inflate(inp, &mut dest[out_pos..out_pos + avail_out as usize], Z_NO_FLUSH)
+            strm.inflate(
+                inp,
+                &mut dest[out_pos..out_pos + avail_out as usize],
+                Z_NO_FLUSH,
+            )
         };
         err = r;
         in_pos += used_in;

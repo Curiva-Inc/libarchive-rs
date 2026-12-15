@@ -33,11 +33,14 @@ static EXTRA_LBITS: [i32; LENGTH_CODES] = [
 ];
 // extra bits for each distance code
 static EXTRA_DBITS: [i32; D_CODES] = [
-    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13,
+    0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13,
+    13,
 ];
 // extra bits for each bit length code
 static EXTRA_BLBITS: [i32; BL_CODES] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 7];
-static BL_ORDER: [u8; BL_CODES] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+static BL_ORDER: [u8; BL_CODES] = [
+    16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+];
 
 /// The tables the C has in trees.h (here generated as `tr_static_init` does under GEN_TREES_H).
 pub(crate) struct Statics {
@@ -296,9 +299,20 @@ impl Deflater {
     // C: trees.c:gen_bitlen
     fn gen_bitlen(&mut self, tree: &mut [CtData], which: Tree, max_code: i32) {
         let st = statics();
-        let (stree, extra, base, max_length): (Option<&[CtData]>, &[i32], usize, i32) = match which {
-            Tree::L => (Some(&st.static_ltree[..]), &EXTRA_LBITS[..], LITERALS + 1, MAX_BITS as i32),
-            Tree::D => (Some(&st.static_dtree[..]), &EXTRA_DBITS[..], 0, MAX_BITS as i32),
+        let (stree, extra, base, max_length): (Option<&[CtData]>, &[i32], usize, i32) = match which
+        {
+            Tree::L => (
+                Some(&st.static_ltree[..]),
+                &EXTRA_LBITS[..],
+                LITERALS + 1,
+                MAX_BITS as i32,
+            ),
+            Tree::D => (
+                Some(&st.static_dtree[..]),
+                &EXTRA_DBITS[..],
+                0,
+                MAX_BITS as i32,
+            ),
             Tree::Bl => (None, &EXTRA_BLBITS[..], 0, MAX_BL_BITS as i32),
         };
         let mut overflow = 0i32;
@@ -327,7 +341,9 @@ impl Deflater {
                 xbits = extra[n - base];
             }
             let f = tree[n].fc;
-            self.opt_len = self.opt_len.wrapping_add(f as u64 * (bits + xbits) as u32 as u64);
+            self.opt_len = self
+                .opt_len
+                .wrapping_add(f as u64 * (bits + xbits) as u32 as u64);
             if let Some(stree) = stree {
                 self.static_len = self
                     .static_len
@@ -363,9 +379,10 @@ impl Deflater {
                     continue;
                 }
                 if tree[m].dl as u32 != bits as u32 {
-                    self.opt_len = self
-                        .opt_len
-                        .wrapping_add(((bits as u64).wrapping_sub(tree[m].dl as u64)).wrapping_mul(tree[m].fc as u64));
+                    self.opt_len = self.opt_len.wrapping_add(
+                        ((bits as u64).wrapping_sub(tree[m].dl as u64))
+                            .wrapping_mul(tree[m].fc as u64),
+                    );
                     tree[m].dl = bits as u16;
                 }
                 n -= 1;
@@ -436,7 +453,11 @@ impl Deflater {
             // Create a new node father of n and m
             let (nu, mu) = (n as usize, m as usize);
             tree[node].fc = tree[nu].fc.wrapping_add(tree[mu].fc);
-            self.depth[node] = (if self.depth[nu] >= self.depth[mu] { self.depth[nu] } else { self.depth[mu] }) + 1;
+            self.depth[node] = (if self.depth[nu] >= self.depth[mu] {
+                self.depth[nu]
+            } else {
+                self.depth[mu]
+            }) + 1;
             tree[nu].dl = node as u16;
             tree[mu].dl = node as u16;
             // and insert the new node in the heap
@@ -475,10 +496,12 @@ impl Deflater {
             if count < max_count && curlen == nextlen {
                 continue;
             } else if count < min_count {
-                self.bl_tree[curlen as usize].fc = self.bl_tree[curlen as usize].fc.wrapping_add(count as u16);
+                self.bl_tree[curlen as usize].fc =
+                    self.bl_tree[curlen as usize].fc.wrapping_add(count as u16);
             } else if curlen != 0 {
                 if curlen != prevlen {
-                    self.bl_tree[curlen as usize].fc = self.bl_tree[curlen as usize].fc.wrapping_add(1);
+                    self.bl_tree[curlen as usize].fc =
+                        self.bl_tree[curlen as usize].fc.wrapping_add(1);
                 }
                 self.bl_tree[REP_3_6].fc = self.bl_tree[REP_3_6].fc.wrapping_add(1);
             } else if count <= 10 {
@@ -582,7 +605,9 @@ impl Deflater {
             max_blindex -= 1;
         }
         // Update opt_len to include the bit length tree and counts
-        self.opt_len = self.opt_len.wrapping_add(3 * (max_blindex as u64 + 1) + 5 + 5 + 4);
+        self.opt_len = self
+            .opt_len
+            .wrapping_add(3 * (max_blindex as u64 + 1) + 5 + 5 + 4);
         max_blindex
     }
 
@@ -636,7 +661,10 @@ impl Deflater {
     fn compress_block(&mut self, dynamic: bool) {
         let st = statics();
         let (ltree, dtree) = if dynamic {
-            (std::mem::take(&mut self.dyn_ltree), std::mem::take(&mut self.dyn_dtree))
+            (
+                std::mem::take(&mut self.dyn_ltree),
+                std::mem::take(&mut self.dyn_dtree),
+            )
         } else {
             (Vec::new(), Vec::new())
         };
@@ -654,7 +682,8 @@ impl Deflater {
                 let mut lc = self.pending_buf[base + 2] as i32;
                 sx += 3;
                 if dist == 0 {
-                    self.send_bits(lt[lc as usize].fc as i32, lt[lc as usize].dl as i32); // a literal byte
+                    self.send_bits(lt[lc as usize].fc as i32, lt[lc as usize].dl as i32);
+                // a literal byte
                 } else {
                     // Here, lc is the match length - MIN_MATCH
                     let code = st.length_code[lc as usize] as usize;
