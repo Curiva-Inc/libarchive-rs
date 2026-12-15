@@ -49,20 +49,32 @@ struct Config {
     func: CompressFunc,
 }
 
-const fn cfg(good_length: u16, max_lazy: u16, nice_length: u16, max_chain: u16, func: CompressFunc) -> Config {
-    Config { good_length, max_lazy, nice_length, max_chain, func }
+const fn cfg(
+    good_length: u16,
+    max_lazy: u16,
+    nice_length: u16,
+    max_chain: u16,
+    func: CompressFunc,
+) -> Config {
+    Config {
+        good_length,
+        max_lazy,
+        nice_length,
+        max_chain,
+        func,
+    }
 }
 
 // C: deflate.c:configuration_table
 static CONFIGURATION_TABLE: [Config; 10] = [
-    cfg(0, 0, 0, 0, CompressFunc::Stored),    // 0: store only
-    cfg(4, 4, 8, 4, CompressFunc::Fast),      // 1: max speed, no lazy matches
-    cfg(4, 5, 16, 8, CompressFunc::Fast),     // 2
-    cfg(4, 6, 32, 32, CompressFunc::Fast),    // 3
-    cfg(4, 4, 16, 16, CompressFunc::Slow),    // 4: lazy matches
-    cfg(8, 16, 32, 32, CompressFunc::Slow),   // 5
-    cfg(8, 16, 128, 128, CompressFunc::Slow), // 6
-    cfg(8, 32, 128, 256, CompressFunc::Slow), // 7
+    cfg(0, 0, 0, 0, CompressFunc::Stored),       // 0: store only
+    cfg(4, 4, 8, 4, CompressFunc::Fast),         // 1: max speed, no lazy matches
+    cfg(4, 5, 16, 8, CompressFunc::Fast),        // 2
+    cfg(4, 6, 32, 32, CompressFunc::Fast),       // 3
+    cfg(4, 4, 16, 16, CompressFunc::Slow),       // 4: lazy matches
+    cfg(8, 16, 32, 32, CompressFunc::Slow),      // 5
+    cfg(8, 16, 128, 128, CompressFunc::Slow),    // 6
+    cfg(8, 32, 128, 256, CompressFunc::Slow),    // 7
     cfg(32, 128, 258, 1024, CompressFunc::Slow), // 8
     cfg(32, 258, 258, 4096, CompressFunc::Slow), // 9: max compression
 ];
@@ -170,7 +182,13 @@ pub struct Deflater {
 
 impl Deflater {
     /// C: `deflateInit2`. Returns the error code (Z_STREAM_ERROR) on invalid parameters.
-    pub fn new(level: i32, method: i32, window_bits: i32, mem_level: i32, strategy: i32) -> Result<Deflater, i32> {
+    pub fn new(
+        level: i32,
+        method: i32,
+        window_bits: i32,
+        mem_level: i32,
+        strategy: i32,
+    ) -> Result<Deflater, i32> {
         let mut level = level;
         let mut window_bits = window_bits;
         let mut wrap = 1;
@@ -350,13 +368,16 @@ impl Deflater {
     fn fill_window(&mut self, io: &mut Io) {
         let wsize = self.w_size;
         loop {
-            let mut more =
-                (self.window_size.wrapping_sub(self.lookahead as u64).wrapping_sub(self.strstart as u64)) as u32;
+            let mut more = (self
+                .window_size
+                .wrapping_sub(self.lookahead as u64)
+                .wrapping_sub(self.strstart as u64)) as u32;
             // If the window is almost full and there is insufficient lookahead, move the upper half to the lower
             // one to make room in the upper half.
             if self.strstart >= wsize + (wsize - MIN_LOOKAHEAD) {
                 let n = wsize.wrapping_sub(more) as usize;
-                self.window.copy_within(wsize as usize..wsize as usize + n, 0);
+                self.window
+                    .copy_within(wsize as usize..wsize as usize + n, 0);
                 self.match_start = self.match_start.wrapping_sub(wsize);
                 self.strstart -= wsize; // we now have strstart >= MAX_DIST
                 self.block_start -= wsize as i64;
@@ -369,7 +390,11 @@ impl Deflater {
             if io.avail_in() == 0 {
                 break;
             }
-            let n = self.read_buf(io, Dst::Window((self.strstart + self.lookahead) as usize), more);
+            let n = self.read_buf(
+                io,
+                Dst::Window((self.strstart + self.lookahead) as usize),
+                more,
+            );
             self.lookahead += n;
             // Initialize the hash value now that we have some input:
             if self.lookahead + self.insert >= MIN_MATCH as u32 {
@@ -377,7 +402,8 @@ impl Deflater {
                 self.ins_h = self.window[str as usize] as u32;
                 self.ins_h = self.update_hash(self.ins_h, self.window[str as usize + 1]);
                 while self.insert != 0 {
-                    self.ins_h = self.update_hash(self.ins_h, self.window[str as usize + MIN_MATCH - 1]);
+                    self.ins_h =
+                        self.update_hash(self.ins_h, self.window[str as usize + MIN_MATCH - 1]);
                     self.prev[(str & self.w_mask) as usize] = self.head[self.ins_h as usize];
                     self.head[self.ins_h as usize] = str as u16;
                     str += 1;
@@ -413,7 +439,9 @@ impl Deflater {
                 if init > self.window_size - self.high_water {
                     init = self.window_size - self.high_water;
                 }
-                for b in &mut self.window[self.high_water as usize..(self.high_water + init) as usize] {
+                for b in
+                    &mut self.window[self.high_water as usize..(self.high_water + init) as usize]
+                {
                     *b = 0;
                 }
                 self.high_water += init;
@@ -436,7 +464,7 @@ impl Deflater {
             self.adler = adler32(self.adler, dictionary);
         }
         self.wrap = 0; // avoid computing Adler-32 in read_buf
-        // if dictionary would fill window, just replace the history
+                       // if dictionary would fill window, just replace the history
         if dictionary.len() >= self.w_size as usize {
             if wrap == 0 {
                 // already empty otherwise
@@ -445,17 +473,24 @@ impl Deflater {
                 self.block_start = 0;
                 self.insert = 0;
             }
-            dictionary = &dictionary[dictionary.len() - self.w_size as usize..]; // use the tail
+            dictionary = &dictionary[dictionary.len() - self.w_size as usize..];
+            // use the tail
         }
         // insert dictionary into window and hash
         let mut empty: [u8; 0] = [];
-        let mut io = Io { inp: dictionary, ipos: 0, out: &mut empty, opos: 0 };
+        let mut io = Io {
+            inp: dictionary,
+            ipos: 0,
+            out: &mut empty,
+            opos: 0,
+        };
         self.fill_window(&mut io);
         while self.lookahead >= MIN_MATCH as u32 {
             let mut str = self.strstart;
             let mut n = self.lookahead - (MIN_MATCH as u32 - 1);
             loop {
-                self.ins_h = self.update_hash(self.ins_h, self.window[str as usize + MIN_MATCH - 1]);
+                self.ins_h =
+                    self.update_hash(self.ins_h, self.window[str as usize + MIN_MATCH - 1]);
                 self.prev[(str & self.w_mask) as usize] = self.head[self.ins_h as usize];
                 self.head[self.ins_h as usize] = str as u16;
                 str += 1;
@@ -496,7 +531,14 @@ impl Deflater {
     fn state_ok(&self) -> bool {
         matches!(
             self.status,
-            INIT_STATE | GZIP_STATE | EXTRA_STATE | NAME_STATE | COMMENT_STATE | HCRC_STATE | BUSY_STATE | FINISH_STATE
+            INIT_STATE
+                | GZIP_STATE
+                | EXTRA_STATE
+                | NAME_STATE
+                | COMMENT_STATE
+                | HCRC_STATE
+                | BUSY_STATE
+                | FINISH_STATE
         )
     }
 
@@ -511,7 +553,11 @@ impl Deflater {
         if self.wrap < 0 {
             self.wrap = -self.wrap; // was made negative by deflate(..., Z_FINISH);
         }
-        self.status = if self.wrap == 2 { GZIP_STATE } else { INIT_STATE };
+        self.status = if self.wrap == 2 {
+            GZIP_STATE
+        } else {
+            INIT_STATE
+        };
         // crc32(0, Z_NULL, 0) and adler32(0, Z_NULL, 0) are the initial values 0 and 1
         self.adler = if self.wrap == 2 { 0 } else { 1 };
         self.last_flush = -2;
@@ -567,7 +613,8 @@ impl Deflater {
         if !self.state_ok() {
             return Z_STREAM_ERROR;
         }
-        if bits < 0 || bits > 16 || self.sym_buf < self.pending_out + ((BUF_SIZE as usize + 7) >> 3) {
+        if bits < 0 || bits > 16 || self.sym_buf < self.pending_out + ((BUF_SIZE as usize + 7) >> 3)
+        {
             return Z_BUF_ERROR;
         }
         let mut bits = bits;
@@ -592,7 +639,13 @@ impl Deflater {
     /// C: `deflateParams`. The C flushes through the stream's current next_in/next_out; here `input` is the
     /// input the caller has not yet consumed and `output` the space for what the flush produces.
     /// Returns (ret, consumed, produced).
-    pub fn params(&mut self, level: i32, strategy: i32, input: &[u8], output: &mut [u8]) -> (i32, usize, usize) {
+    pub fn params(
+        &mut self,
+        level: i32,
+        strategy: i32,
+        input: &[u8],
+        output: &mut [u8],
+    ) -> (i32, usize, usize) {
         if !self.state_ok() {
             return (Z_STREAM_ERROR, 0, 0);
         }
@@ -605,7 +658,9 @@ impl Deflater {
         }
         let func = CONFIGURATION_TABLE[self.level as usize].func;
         let (mut consumed, mut produced) = (0usize, 0usize);
-        if (strategy != self.strategy || func != CONFIGURATION_TABLE[level as usize].func) && self.last_flush != -2 {
+        if (strategy != self.strategy || func != CONFIGURATION_TABLE[level as usize].func)
+            && self.last_flush != -2
+        {
             // Flush the last buffer:
             let (err, ci, co) = self.deflate(input, output, Z_BLOCK);
             consumed = ci;
@@ -613,7 +668,8 @@ impl Deflater {
             if err == Z_STREAM_ERROR {
                 return (err, consumed, produced);
             }
-            if (input.len() - consumed) != 0 || (self.strstart as i64 - self.block_start) + self.lookahead as i64 != 0
+            if (input.len() - consumed) != 0
+                || (self.strstart as i64 - self.block_start) + self.lookahead as i64 != 0
             {
                 return (Z_BUF_ERROR, consumed, produced);
             }
@@ -639,7 +695,13 @@ impl Deflater {
     }
 
     /// C: `deflateTune`
-    pub fn tune(&mut self, good_length: i32, max_lazy: i32, nice_length: i32, max_chain: i32) -> i32 {
+    pub fn tune(
+        &mut self,
+        good_length: i32,
+        max_lazy: i32,
+        nice_length: i32,
+        max_chain: i32,
+    ) -> i32 {
         if !self.state_ok() {
             return Z_STREAM_ERROR;
         }
@@ -668,10 +730,18 @@ impl Deflater {
                     }
                     if let Some(n) = &h.name {
                         // do { wraplen++ } while (*str++): the length up to and including the first zero
-                        w += n.iter().position(|&c| c == 0).map_or(n.len() as u64, |p| p as u64) + 1;
+                        w += n
+                            .iter()
+                            .position(|&c| c == 0)
+                            .map_or(n.len() as u64, |p| p as u64)
+                            + 1;
                     }
                     if let Some(c) = &h.comment {
-                        w += c.iter().position(|&c| c == 0).map_or(c.len() as u64, |p| p as u64) + 1;
+                        w += c
+                            .iter()
+                            .position(|&c| c == 0)
+                            .map_or(c.len() as u64, |p| p as u64)
+                            + 1;
                     }
                     if h.hcrc != 0 {
                         w += 2;
@@ -683,7 +753,11 @@ impl Deflater {
         };
         // if not default parameters, return one of the conservative bounds
         if self.w_bits != 15 || self.hash_bits != 8 + 7 {
-            return (if self.w_bits <= self.hash_bits && self.level != 0 { fixedlen } else { storelen }) + wraplen;
+            return (if self.w_bits <= self.hash_bits && self.level != 0 {
+                fixedlen
+            } else {
+                storelen
+            }) + wraplen;
         }
         // default settings: return tight bound for that case -- ~0.03% overhead plus a small constant
         source_len + (source_len >> 12) + (source_len >> 14) + (source_len >> 25) + 13 - 6 + wraplen
@@ -706,7 +780,8 @@ impl Deflater {
             return;
         }
         let l = len as usize;
-        io.out[io.opos..io.opos + l].copy_from_slice(&self.pending_buf[self.pending_out..self.pending_out + l]);
+        io.out[io.opos..io.opos + l]
+            .copy_from_slice(&self.pending_buf[self.pending_out..self.pending_out + l]);
         io.opos += l;
         self.pending_out += l;
         self.total_out += l as u64;
@@ -725,7 +800,12 @@ impl Deflater {
 
     /// C: `deflate`. Returns (ret, bytes of `input` consumed, bytes of `output` produced).
     pub fn deflate(&mut self, input: &[u8], output: &mut [u8], flush: i32) -> (i32, usize, usize) {
-        let mut io = Io { inp: input, ipos: 0, out: output, opos: 0 };
+        let mut io = Io {
+            inp: input,
+            ipos: 0,
+            out: output,
+            opos: 0,
+        };
         let r = self.deflate_io(&mut io, flush);
         (r, io.ipos, io.opos)
     }
@@ -968,7 +1048,10 @@ impl Deflater {
         }
 
         // Start a new block or continue the current one.
-        if io.avail_in() != 0 || self.lookahead != 0 || (flush != Z_NO_FLUSH && self.status != FINISH_STATE) {
+        if io.avail_in() != 0
+            || self.lookahead != 0
+            || (flush != Z_NO_FLUSH && self.status != FINISH_STATE)
+        {
             let bstate = if self.level == 0 {
                 self.deflate_stored(io, flush)
             } else if self.strategy == Z_HUFFMAN_ONLY {
@@ -1096,7 +1179,11 @@ impl Deflater {
         let mut best_len = self.prev_length as i32; // best match length so far
         let mut nice_match = self.nice_match; // stop if match long enough
         let max_dist = self.w_size - MIN_LOOKAHEAD;
-        let limit = if self.strstart > max_dist { self.strstart - max_dist } else { 0 };
+        let limit = if self.strstart > max_dist {
+            self.strstart - max_dist
+        } else {
+            0
+        };
         let wmask = self.w_mask;
         let strend = scan + MAX_MATCH;
         let w = &self.window;
@@ -1164,7 +1251,11 @@ impl Deflater {
 
     // C: deflate.c:FLUSH_BLOCK_ONLY
     fn flush_block_only(&mut self, io: &mut Io, last: i32) {
-        let buf = if self.block_start >= 0 { Some(self.block_start as usize) } else { None };
+        let buf = if self.block_start >= 0 {
+            Some(self.block_start as usize)
+        } else {
+            None
+        };
         self.tr_flush_block(buf, (self.strstart as i64 - self.block_start) as u64, last);
         self.block_start = self.strstart as i64;
         self.flush_pending(io);
@@ -1229,12 +1320,18 @@ impl Deflater {
             // If the stored block would be less than min_block in length, or if unable to copy all of the
             // available input when flushing, then try copying to the window and the pending buffer instead.
             if len < min_block
-                && ((len == 0 && flush != Z_FINISH) || flush == Z_NO_FLUSH || len != left.wrapping_add(io.avail_in()))
+                && ((len == 0 && flush != Z_FINISH)
+                    || flush == Z_NO_FLUSH
+                    || len != left.wrapping_add(io.avail_in()))
             {
                 break;
             }
             // Make a dummy stored block in pending to get the header bytes, including any pending bits.
-            last = if flush == Z_FINISH && len == left.wrapping_add(io.avail_in()) { 1 } else { 0 };
+            last = if flush == Z_FINISH && len == left.wrapping_add(io.avail_in()) {
+                1
+            } else {
+                0
+            };
             self.tr_stored_block(None, 0, last as i32);
             // Replace the lengths in the dummy stored block with len.
             let p = self.pending;
@@ -1286,7 +1383,8 @@ impl Deflater {
                     // Slide the window down.
                     self.strstart -= self.w_size;
                     let n = self.strstart as usize;
-                    self.window.copy_within(self.w_size as usize..self.w_size as usize + n, 0);
+                    self.window
+                        .copy_within(self.w_size as usize..self.w_size as usize + n, 0);
                     if self.matches < 2 {
                         self.matches += 1; // add a pending slide_hash()
                     }
@@ -1311,7 +1409,11 @@ impl Deflater {
         }
 
         // If flushing and all input has been consumed, then done.
-        if flush != Z_NO_FLUSH && flush != Z_FINISH && io.avail_in() == 0 && self.strstart as i64 == self.block_start {
+        if flush != Z_NO_FLUSH
+            && flush != Z_FINISH
+            && io.avail_in() == 0
+            && self.strstart as i64 == self.block_start
+        {
             return BlockState::BlockDone;
         }
 
@@ -1322,7 +1424,8 @@ impl Deflater {
             self.block_start -= self.w_size as i64;
             self.strstart -= self.w_size;
             let n = self.strstart as usize;
-            self.window.copy_within(self.w_size as usize..self.w_size as usize + n, 0);
+            self.window
+                .copy_within(self.w_size as usize..self.w_size as usize + n, 0);
             if self.matches < 2 {
                 self.matches += 1; // add a pending slide_hash()
             }
@@ -1348,15 +1451,22 @@ impl Deflater {
         // stored block to pending instead, if we have enough input for a worthy block, or if flushing and there
         // is enough room for the remaining input as a stored block in the pending buffer.
         have = (self.bi_valid as u32).wrapping_add(42) >> 3; // number of header bytes
-        // maximum stored block length that will fit in pending:
+                                                             // maximum stored block length that will fit in pending:
         have = (self.pending_buf_size - have as u64).min(MAX_STORED as u64) as u32;
         min_block = have.min(self.w_size);
         left = (self.strstart as i64 - self.block_start) as u32;
         if left >= min_block
-            || ((left != 0 || flush == Z_FINISH) && flush != Z_NO_FLUSH && io.avail_in() == 0 && left <= have)
+            || ((left != 0 || flush == Z_FINISH)
+                && flush != Z_NO_FLUSH
+                && io.avail_in() == 0
+                && left <= have)
         {
             len = left.min(have);
-            last = if flush == Z_FINISH && io.avail_in() == 0 && len == left { 1 } else { 0 };
+            last = if flush == Z_FINISH && io.avail_in() == 0 && len == left {
+                1
+            } else {
+                0
+            };
             self.tr_stored_block(Some(self.block_start as usize), len as u64, last as i32);
             self.block_start += len as i64;
             self.flush_pending(io);
@@ -1398,7 +1508,10 @@ impl Deflater {
             }
             let bflush;
             if self.match_length >= MIN_MATCH as u32 {
-                bflush = self.tally_dist(self.strstart.wrapping_sub(self.match_start), self.match_length - MIN_MATCH as u32);
+                bflush = self.tally_dist(
+                    self.strstart.wrapping_sub(self.match_start),
+                    self.match_length - MIN_MATCH as u32,
+                );
                 self.lookahead -= self.match_length;
                 // Insert new strings in the hash table only if the match length is not too large. This saves time
                 // but degrades compression.
@@ -1418,7 +1531,8 @@ impl Deflater {
                     self.strstart += self.match_length;
                     self.match_length = 0;
                     self.ins_h = self.window[self.strstart as usize] as u32;
-                    self.ins_h = self.update_hash(self.ins_h, self.window[self.strstart as usize + 1]);
+                    self.ins_h =
+                        self.update_hash(self.ins_h, self.window[self.strstart as usize + 1]);
                     // If lookahead < MIN_MATCH, ins_h is garbage, but it does not matter since it will be
                     // recomputed at next deflate call.
                 }
@@ -1435,7 +1549,11 @@ impl Deflater {
                 }
             }
         }
-        self.insert = if self.strstart < MIN_MATCH as u32 - 1 { self.strstart } else { MIN_MATCH as u32 - 1 };
+        self.insert = if self.strstart < MIN_MATCH as u32 - 1 {
+            self.strstart
+        } else {
+            MIN_MATCH as u32 - 1
+        };
         if flush == Z_FINISH {
             self.flush_block_only(io, 1);
             if io.avail_out() == 0 {
@@ -1477,7 +1595,9 @@ impl Deflater {
             self.prev_length = self.match_length;
             self.prev_match = self.match_start;
             self.match_length = MIN_MATCH as u32 - 1;
-            if hash_head != 0 && self.prev_length < self.max_lazy_match && self.strstart.wrapping_sub(hash_head) <= max_dist
+            if hash_head != 0
+                && self.prev_length < self.max_lazy_match
+                && self.strstart.wrapping_sub(hash_head) <= max_dist
             {
                 self.match_length = self.longest_match(hash_head);
                 // longest_match() sets match_start
@@ -1495,7 +1615,10 @@ impl Deflater {
             // match:
             if self.prev_length >= MIN_MATCH as u32 && self.match_length <= self.prev_length {
                 // Do not insert strings in hash table beyond this.
-                let max_insert = self.strstart.wrapping_add(self.lookahead).wrapping_sub(MIN_MATCH as u32);
+                let max_insert = self
+                    .strstart
+                    .wrapping_add(self.lookahead)
+                    .wrapping_sub(MIN_MATCH as u32);
                 let bflush = self.tally_dist(
                     self.strstart.wrapping_sub(1).wrapping_sub(self.prev_match),
                     self.prev_length - MIN_MATCH as u32,
@@ -1547,7 +1670,11 @@ impl Deflater {
             self.tally_lit(self.window[self.strstart as usize - 1]);
             self.match_available = 0;
         }
-        self.insert = if self.strstart < MIN_MATCH as u32 - 1 { self.strstart } else { MIN_MATCH as u32 - 1 };
+        self.insert = if self.strstart < MIN_MATCH as u32 - 1 {
+            self.strstart
+        } else {
+            MIN_MATCH as u32 - 1
+        };
         if flush == Z_FINISH {
             self.flush_block_only(io, 1);
             if io.avail_out() == 0 {
@@ -1585,13 +1712,16 @@ impl Deflater {
                 let mut scan = self.strstart as usize - 1;
                 let prev = w[scan];
                 scan += 1;
-                if prev == w[scan] && {
-                    scan += 1;
-                    prev == w[scan]
-                } && {
-                    scan += 1;
-                    prev == w[scan]
-                } {
+                if prev == w[scan]
+                    && {
+                        scan += 1;
+                        prev == w[scan]
+                    }
+                    && {
+                        scan += 1;
+                        prev == w[scan]
+                    }
+                {
                     let strend = self.strstart as usize + MAX_MATCH;
                     loop {
                         let mut all = true;
