@@ -543,3 +543,35 @@ pub fn port_write_archive(entries: &[EntrySpec], opts: &WriteOptions) -> WriteRe
     rep.bytes = out.lock().unwrap().clone();
     rep
 }
+
+/// Compare two write reports (statuses, format identity, close status, then the bytes).
+#[track_caller]
+pub fn assert_writes_equal(what: &str, c: &WriteReport, r: &WriteReport) {
+    assert_eq!(c.errors, r.errors, "{what}: write errors differ");
+    assert_eq!(c.format_code, r.format_code, "{what}: format code");
+    assert_eq!(c.format_name, r.format_name, "{what}: format name");
+    assert_eq!(c.close, r.close, "{what}: close status");
+    archive_difftest::assert_bytes_equal(what, &c.bytes, &r.bytes);
+}
+
+/// Replace the run-dependent parts of a WARC stream (record time of the writer and UUIDs).
+pub fn normalize_warc(b: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let rest = &b[i..];
+        if rest.starts_with(b"WARC-Date: ") {
+            let end = rest.iter().position(|&c| c == b'\n').unwrap_or(rest.len());
+            out.extend_from_slice(b"WARC-Date: <T>\r");
+            i += end;
+        } else if rest.starts_with(b"WARC-Record-ID: ") {
+            let end = rest.iter().position(|&c| c == b'\n').unwrap_or(rest.len());
+            out.extend_from_slice(b"WARC-Record-ID: <U>\r");
+            i += end;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    out
+}

@@ -74,7 +74,7 @@ fn fixed(mut e: EntrySpec, uid: i64, gid: i64, mtime: i64) -> EntrySpec {
 
 /// A varied entry set with fixed ownership and times: all file types, long names, unicode,
 /// hardlinks (with matching ino/nlink), big sizes, zero-size files.
-pub fn entry_set(seed: u64, n: usize, binary_safe: bool) -> Vec<EntrySpec> {
+pub fn entry_set(seed: u64, n: usize, binary_safe: bool, big: bool) -> Vec<EntrySpec> {
     let mut rng = Rng(seed | 1);
     let mut v = Vec::new();
     let names = [
@@ -99,8 +99,8 @@ pub fn entry_set(seed: u64, n: usize, binary_safe: bool) -> Vec<EntrySpec> {
                     0 => 0,
                     1 => rng.below(10) as usize,
                     2 => rng.below(600) as usize,
-                    3 => rng.below(20000) as usize,
-                    _ => 1 + rng.below(70000) as usize,
+                    3 => rng.below(if big { 20000 } else { 300 }) as usize,
+                    _ => 1 + rng.below(if big { 70000 } else { 200 }) as usize,
                 };
                 let mut data = rng.bytes(len);
                 if !binary_safe {
