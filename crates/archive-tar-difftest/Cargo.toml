@@ -1,0 +1,12 @@
+[package]
+name = "archive-tar-difftest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Differential tests of the tar-family reader/writers (port vs the C oracle)"
+
+[dependencies]
+archive = { path = "../archive" }
+archive-oracle = { path = "../archive-oracle" }
+archive-difftest = { path = "../archive-difftest" }
