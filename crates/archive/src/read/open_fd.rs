@@ -81,7 +81,7 @@ impl ReadSource for FdSource {
             return 0;
         }
         let file = self.file.as_mut().expect("fd source open");
-        let mut errno = 0;
+        let errno;
         match file.stream_position() {
             Ok(old) => {
                 let old = old as i64;

@@ -57,7 +57,6 @@ impl FilenameSource {
         // Only flush and close if open succeeded.
         match std::mem::replace(&mut self.input, Input::None) {
             Input::None => {}
-            Input::Stdin | Input::File(_) if false => {}
             Input::Stdin => {
                 // Pipes and sockets must be flushed; stdin is never closed.
                 if !self.is_reg_or_dev {
@@ -198,7 +197,7 @@ impl ReadSource for FilenameSource {
             Input::File(f) => f,
             _ => return 0,
         };
-        let mut errno = 0;
+        let errno;
         match f.stream_position() {
             Ok(old) => {
                 let old = old as i64;

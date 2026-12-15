@@ -7,7 +7,6 @@
 use super::ArchiveRead;
 use crate::entry::Entry;
 use crate::error::*;
-use crate::util::*;
 
 /// What `archive_read_extract2` needs from the "disk" archive (`struct archive
 /// *ad`, an `archive_write_disk`): the L3 `ArchiveWriteDisk` implements this.
