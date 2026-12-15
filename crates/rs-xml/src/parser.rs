@@ -169,6 +169,69 @@ pub struct Parser {
     restart: bool,
     cdata: bool,
     more_len: usize,
+    /// Model of expat's input buffer (capacity, consumed offset, end offset) and its re-parse deferral heuristic.
+    eb: ExpatBuf,
+}
+
+/// expat 2.6 does not re-tokenize a partial token until the buffered data has doubled; that makes its character
+/// data chunking depend on how the input was split, so the same buffer arithmetic is reproduced here.
+#[derive(Default)]
+struct ExpatBuf {
+    cap: usize,
+    ptr: usize,
+    end: usize,
+    had_before: usize,
+    last_req: usize,
+    have_now: usize,
+}
+
+const XML_CONTEXT_BYTES: usize = 1024;
+
+impl ExpatBuf {
+    /// `XML_GetBuffer(len)` + `callProcessor`'s deferral test; true when the parse attempt is skipped.
+    fn defer(&mut self, len: usize, is_final: bool) -> bool {
+        if len > self.cap - self.end {
+            let keep = self.ptr.min(XML_CONTEXT_BYTES);
+            let needed = len + (self.end - self.ptr) + keep;
+            if needed <= self.cap {
+                if keep < self.ptr {
+                    let off = self.ptr - keep;
+                    self.end -= off;
+                    self.ptr -= off;
+                }
+            } else {
+                let mut bs = self.cap - self.ptr;
+                if bs == 0 {
+                    bs = 1024;
+                }
+                loop {
+                    bs *= 2;
+                    if bs >= needed {
+                        break;
+                    }
+                }
+                self.end = (self.end - self.ptr) + keep;
+                self.ptr = keep;
+                self.cap = bs;
+            }
+        }
+        self.last_req = len;
+        self.end += len;
+        self.have_now = self.end - self.ptr;
+        if is_final {
+            return false;
+        }
+        let mut available = self.ptr - self.ptr.min(XML_CONTEXT_BYTES);
+        available += self.cap - self.end;
+        let enough = self.have_now >= 2 * self.had_before || self.last_req > available;
+        !enough
+    }
+
+    /// After a processing attempt that consumed `c` bytes.
+    fn consumed(&mut self, c: usize) {
+        self.ptr += c;
+        self.had_before = if c == 0 { self.have_now } else { 0 };
+    }
 }
 
 impl Parser {
@@ -205,6 +268,7 @@ impl Parser {
             restart: false,
             cdata: false,
             more_len: 0,
+            eb: ExpatBuf::default(),
         }
     }
 
@@ -241,7 +305,17 @@ impl Parser {
             Enc::Latin1 => latin1_to_utf8(data, &mut self.buf),
             Enc::Ascii => self.buf.extend(data.iter().map(|&b| if b >= 0x80 { 0xFF } else { b })),
         }
+        if data.is_empty() && !is_final {
+            return Ok(());
+        }
         self.fin = is_final;
+        let model = self.mode == Mode::Expat && !data.is_empty();
+        if model && self.eb.defer(data.len(), is_final) {
+            // expat would not even try to tokenize yet
+            self.fin = false;
+            return Ok(());
+        }
+        let start_pos = self.bpos;
         let mut buf = std::mem::take(&mut self.buf);
         let mut pos = self.bpos;
         let r = loop {
@@ -260,6 +334,9 @@ impl Parser {
         };
         self.bpos = pos;
         self.buf = buf;
+        if model {
+            self.eb.consumed(pos - start_pos);
+        }
         if let Err(k) = r {
             return Err(self.fail(k));
         }

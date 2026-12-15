@@ -90,14 +90,15 @@ impl Parser {
                             if !fin {
                                 return Ok(Step::More);
                             }
-                            if !in_frame {
-                                return Err(ErrorKind::NoElements.into());
-                            }
                         }
                     }
                 }
                 *pos += n;
                 self.text(b"\n")?;
+                if n == 1 && b == b'\r' && *pos >= d.len() && !in_frame {
+                    // trailing CR at the end of the final buffer inside the document element
+                    return Err(ErrorKind::NoElements.into());
+                }
                 Ok(Step::Progress)
             }
             _ => self.content_data(d, pos, fin, in_frame),
@@ -150,7 +151,8 @@ impl Parser {
                                 q += 1;
                                 continue;
                             }
-                            break;
+                            // expat returns XML_TOK_INVALID for the whole run, the text before it is never reported
+                            return Err(ErrorKind::InvalidToken.into());
                         }
                     }
                     break;
@@ -173,12 +175,12 @@ impl Parser {
         if !fin {
             return Ok(Step::More);
         }
-        if !in_frame {
-            return Err(ErrorKind::NoElements.into());
-        }
         let s = *pos;
         *pos = d.len();
         self.text(&d[s..])?;
+        if !in_frame {
+            return Err(ErrorKind::NoElements.into());
+        }
         Ok(Step::Progress)
     }
 
@@ -464,7 +466,8 @@ impl Parser {
                 }
             }
         }
-        self.emit(Event::Start { name: ename.clone(), attrs, empty: raw.empty });
+        // expat reports no "empty element" flag: `<a/>` is just a start followed by an end
+        self.emit(Event::Start { name: ename.clone(), attrs, empty: false });
         if raw.empty {
             self.emit(Event::End { name: ename });
             if self.stack.is_empty() {

@@ -317,6 +317,12 @@ impl Parser {
         let known = self.dtd.param.get(name).map(|p| (p.open, p.text.clone()));
         let had_refs = self.dtd.has_pe_refs;
         self.dtd.has_pe_refs = true;
+        if self.mode == Mode::Expat {
+            // expat never expands parameter entities (not even internal ones) with its default settings: the
+            // reference is skipped, and unless the document is standalone, so is everything declared after it
+            self.dtd.skip_decls = !self.dtd.standalone;
+            return Ok(());
+        }
         match known {
             None => {
                 let must_fail = match self.mode {
