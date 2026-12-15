@@ -8,7 +8,6 @@ use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::ops::{Deref, DerefMut};
 
-use crate::check_magic::archive_check_magic;
 use crate::entry::Entry;
 use crate::error::*;
 use crate::util::*;
@@ -583,10 +582,6 @@ impl ArchiveRead {
         let r = f(&mut *imp, self);
         self.formats[i].imp = Some(imp);
         r
-    }
-
-    pub(crate) fn active_format_slot(&self) -> Option<usize> {
-        self.format
     }
 
     // ----- client sources -----
@@ -1493,7 +1488,14 @@ impl ArchiveRead {
                 avail: len as isize,
             },
             Loc::Client(start, len) => Ahead {
-                data: Some(&self.filters[idx].client_buff[start..start + len]),
+                // A zero-length "pointer" (min == 0 with nothing buffered) is
+                // non-NULL in C; the client buffer may be empty with a stale
+                // `client_next`, so never slice it for len == 0.
+                data: Some(if len == 0 {
+                    &[]
+                } else {
+                    &self.filters[idx].client_buff[start..start + len]
+                }),
                 avail: len as isize,
             },
         }

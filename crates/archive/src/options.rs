@@ -156,7 +156,7 @@ pub fn archive_set_options<T: DerefMut<Target = Archive>>(
     }
     let options = match options {
         None => return Status::Ok,
-        Some(o) if o.is_empty() => return Status::Ok,
+        Some("") => return Status::Ok,
         Some(o) => o,
     };
 
@@ -172,7 +172,7 @@ pub fn archive_set_options<T: DerefMut<Target = Archive>>(
         s = rest;
 
         let ignore_wrong_module =
-            module.is_none() && opt.map_or(false, |o| o == "__ignore_wrong_module_name__");
+            module.is_none() && (opt == Some("__ignore_wrong_module_name__"));
         if ignore_wrong_module {
             // Ignore module name error.
             if val.is_some() {

@@ -186,7 +186,7 @@ pub fn entry_filetype_unsupported(ar: &mut ArchiveWrite, entry: &Entry, format: 
         AE_IFSOCK => Some("sockets"),
         _ => None,
     };
-    let pathname = entry.pathname().unwrap_or_default();
+    let pathname = String::from_utf8_lossy(entry.pathname().unwrap_or_default()).into_owned();
     match name {
         Some(n) => ar.set_error(
             ARCHIVE_ERRNO_FILE_FORMAT,
