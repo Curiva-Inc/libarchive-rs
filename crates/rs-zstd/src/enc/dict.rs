@@ -81,6 +81,7 @@ pub fn reset_match_state(ms: &mut MatchState, c: &CParams, use_row: ParamSwitch,
 /// C: ZSTD_loadDictionaryContent
 pub fn load_dictionary_content(
     ms: &mut MatchState,
+    ldm: Option<&mut super::ldm::LdmState>,
     params: &AppliedParams,
     src: &[u8],
     dtlm: Dtlm,
@@ -99,7 +100,11 @@ pub fn load_dictionary_content(
     }
     ms.window.update(src, false);
     let iend_idx = ms.window.end_index();
-    // TODO(ldm): load the dictionary into the LDM state when LDM is enabled.
+    if let Some(ls) = ldm {
+        if params.ldm_params.enable_ldm == ParamSwitch::Enable {
+            ls.load_dictionary(src, params.force_window, &params.ldm_params);
+        }
+    }
     if params.c_params.strategy < Strategy::BtUltra {
         let max_dict_size: usize = 8usize << params.c_params.hash_log.max(params.c_params.chain_log).min(28);
         if src.len() > max_dict_size {
@@ -230,6 +235,7 @@ pub fn load_c_entropy(bs: &mut CBlockState, dict: &[u8]) -> Res<usize> {
 fn load_zstd_dictionary(
     bs: &mut CBlockState,
     ms: &mut MatchState,
+    ldm: Option<&mut super::ldm::LdmState>,
     params: &AppliedParams,
     dict: &[u8],
     dtlm: Dtlm,
@@ -237,7 +243,7 @@ fn load_zstd_dictionary(
 ) -> Res<u32> {
     let dict_id = if params.f_params.no_dict_id_flag { 0 } else { rd32(dict, 4) };
     let e_size = load_c_entropy(bs, dict)?;
-    load_dictionary_content(ms, params, &dict[e_size..], dtlm, tfp)?;
+    load_dictionary_content(ms, ldm, params, &dict[e_size..], dtlm, tfp)?;
     Ok(dict_id)
 }
 
@@ -245,6 +251,7 @@ fn load_zstd_dictionary(
 pub fn compress_insert_dictionary(
     bs: &mut CBlockState,
     ms: &mut MatchState,
+    ldm: Option<&mut super::ldm::LdmState>,
     params: &AppliedParams,
     dict: &[u8],
     content_type: DictContentType,
@@ -259,17 +266,17 @@ pub fn compress_insert_dictionary(
     }
     bs.reset();
     if content_type == DictContentType::RawContent {
-        load_dictionary_content(ms, params, dict, dtlm, tfp)?;
+        load_dictionary_content(ms, ldm, params, dict, dtlm, tfp)?;
         return Ok(0);
     }
     if rd32(dict, 0) != ZSTD_MAGIC_DICTIONARY {
         if content_type == DictContentType::Auto {
-            load_dictionary_content(ms, params, dict, dtlm, tfp)?;
+            load_dictionary_content(ms, ldm, params, dict, dtlm, tfp)?;
             return Ok(0);
         }
         return Err(ZErr::DictionaryWrong);
     }
-    load_zstd_dictionary(bs, ms, params, dict, dtlm, tfp)
+    load_zstd_dictionary(bs, ms, ldm, params, dict, dtlm, tfp)
 }
 
 impl CDict {
@@ -311,6 +318,7 @@ impl CDict {
         let r = compress_insert_dictionary(
             &mut cd.c_block_state,
             &mut cd.ms,
+            None,
             &params,
             &content,
             content_type,

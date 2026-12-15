@@ -127,7 +127,7 @@ fn finish(diffs: Vec<String>) {
 }
 
 fn levels_fast() -> Vec<i32> {
-    vec![-3, 1, 2]
+    vec![-3, 1, 3, 5, 9, 15, 19]
 }
 
 #[test]
@@ -268,4 +268,31 @@ fn nb_workers_roundtrip_and_size() {
             println!("nbWorkers=2 {name} L{l}: oracle {} bytes, rs {} bytes (delta {:+})", o.len(), r.len(), r.len() as i64 - o.len() as i64);
         }
     }
+}
+
+#[test]
+fn streaming_with_ldm() {
+    let blk = random(300_000, 21);
+    let mut src = Vec::new();
+    for i in 0..5 {
+        src.extend_from_slice(&blk);
+        src.extend_from_slice(&text(120_000, 40 + i));
+    }
+    let mut diffs = Vec::new();
+    for l in [1, 3, 9, 19, 22] {
+        for (step, fe, pledged) in [(65_536usize, 0usize, None), (100_000, 3, None), (1 << 20, 0, Some(src.len() as u64))] {
+            let p: Params = vec![(P_LEVEL, l), (P_ENABLE_LDM, 1), (P_CHECKSUM, 1)];
+            check(
+                &format!("ldm stream L{l} step{step} fe{fe} pl{pledged:?}"),
+                oracle_stream(&src, &p, step, fe, pledged),
+                rs_stream(&src, &p, step, fe, pledged),
+                &src,
+                &mut diffs,
+            );
+        }
+    }
+    // level 22 default (LDM auto-enabled for window >= 128MB class) with unknown size
+    let p: Params = vec![(P_LEVEL, 22)];
+    check("L22 stream unknown size", oracle_stream(&src, &p, 70_000, 0, None), rs_stream(&src, &p, 70_000, 0, None), &src, &mut diffs);
+    finish(diffs);
 }
