@@ -54,6 +54,9 @@ fn main() {
     println!("cargo:rustc-link-lib=static=charset_shim");
     println!("cargo:rerun-if-changed=csrc/shim.c");
     println!("cargo:rerun-if-changed=csrc/config.h");
-    println!("cargo:rerun-if-changed={}", lib.join("archive_string.c").display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        lib.join("archive_string.c").display()
+    );
     println!("cargo:rerun-if-env-changed=LIBARCHIVE_ORACLE_SRC");
 }

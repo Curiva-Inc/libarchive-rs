@@ -59,6 +59,7 @@ pub enum IconvErr {
 /// A glibc iconv descriptor.
 pub struct Iconv {
     cd: *mut c_void,
+    buf: Vec<u8>,
 }
 
 impl Iconv {
@@ -71,7 +72,10 @@ impl Iconv {
         if cd as isize == -1 {
             None
         } else {
-            Some(Iconv { cd })
+            Some(Iconv {
+                cd,
+                buf: Vec::new(),
+            })
         }
     }
 
@@ -81,7 +85,11 @@ impl Iconv {
     pub fn step(&mut self, input: &[u8], out: &mut Vec<u8>) -> (usize, IconvErr) {
         let mut consumed = 0usize;
         loop {
-            let mut buf = vec![0u8; 4096.max(input.len() * 4 + 16)];
+            let want = 4096.max(input.len() * 4 + 16);
+            if self.buf.len() < want {
+                self.buf.resize(want, 0);
+            }
+            let buf = &mut self.buf;
             let mut inp = input[consumed..].as_ptr() as *mut c_char;
             let mut inleft = input.len() - consumed;
             let start_left = inleft;
@@ -105,6 +113,34 @@ impl Iconv {
                 e => panic!("unexpected iconv errno {e}"),
             }
         }
+    }
+}
+
+impl Iconv {
+    /// `iconv(cd, NULL, NULL, &out, &outleft)`: flush any buffered character
+    /// and reset the conversion state; appends the flushed bytes to `out`.
+    pub fn flush(&mut self, out: &mut Vec<u8>) {
+        let mut buf = [0u8; 64];
+        let mut outp = buf.as_mut_ptr() as *mut c_char;
+        let mut outleft = buf.len();
+        // SAFETY: a NULL inbuf asks iconv to flush into the valid output buffer.
+        let r = unsafe {
+            iconv(
+                self.cd,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &mut outp,
+                &mut outleft,
+            )
+        };
+        assert_ne!(r, usize::MAX, "iconv flush failed");
+        out.extend_from_slice(&buf[..buf.len() - outleft]);
+    }
+
+    /// Reset conversion state, discarding any buffered output.
+    pub fn reset(&mut self) {
+        let mut sink = Vec::new();
+        self.flush(&mut sink);
     }
 }
 
@@ -150,7 +186,9 @@ impl CArchive {
     pub fn new(current_code: &str) -> CArchive {
         let c = CString::new(current_code).unwrap();
         // SAFETY: valid C string; shim_new copies it.
-        CArchive { a: unsafe { shim_new(c.as_ptr()) } }
+        CArchive {
+            a: unsafe { shim_new(c.as_ptr()) },
+        }
     }
 
     /// `archive_string_conversion_from_charset`.
@@ -201,7 +239,13 @@ impl CConv {
         // SAFETY: `buf` is readable for input.len() (+2 terminator bytes the C
         // may peek at for UTF-16); out/len are valid for writing.
         let r = unsafe {
-            shim_strncat_l(self.sc, buf.as_ptr() as *const c_void, input.len(), &mut out, &mut len)
+            shim_strncat_l(
+                self.sc,
+                buf.as_ptr() as *const c_void,
+                input.len(),
+                &mut out,
+                &mut len,
+            )
         };
         // SAFETY: shim allocated len+2 bytes at out.
         let v = unsafe { std::slice::from_raw_parts(out, len).to_vec() };
