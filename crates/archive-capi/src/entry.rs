@@ -533,7 +533,9 @@ capi! { fn archive_entry_acl_next(e: *mut Entry, want: c_int, t: *mut c_int, per
 unsafe fn malloc_copy<T: Copy + Default>(v: &[T]) -> *mut T {
     let sz = std::mem::size_of::<T>();
     let p = libc::malloc((v.len() + 1) * sz) as *mut T;
-    if p.is_null() { return p; }
+    if p.is_null() {
+        return p;
+    }
     std::ptr::copy_nonoverlapping(v.as_ptr(), p, v.len());
     *p.add(v.len()) = T::default();
     p
@@ -651,13 +653,20 @@ capi! { fn archive_entry_linkresolver_free(lr: *mut LinkResolver) {
 
 /// Take ownership of the entry behind `*pp` (leaving `*pp` dangling until rewritten).
 unsafe fn take_entry(pp: *mut *mut Entry) -> Option<Entry> {
-    if pp.is_null() || (*pp).is_null() { return None; }
+    if pp.is_null() || (*pp).is_null() {
+        return None;
+    }
     drop_aux(*pp);
     Some(*Box::from_raw(*pp))
 }
 unsafe fn put_entry(pp: *mut *mut Entry, e: Option<Entry>) {
-    if pp.is_null() { return; }
-    *pp = match e { Some(e) => Box::into_raw(Box::new(e)), None => null_mut() };
+    if pp.is_null() {
+        return;
+    }
+    *pp = match e {
+        Some(e) => Box::into_raw(Box::new(e)),
+        None => null_mut(),
+    };
 }
 capi! { fn archive_entry_linkify(lr: *mut LinkResolver, entry: *mut *mut Entry, spare: *mut *mut Entry) {
     let l = match lr.as_mut() { Some(l) => l, None => return };

@@ -6,12 +6,12 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::rc::Rc;
 
 use archive::check_magic::archive_check_magic;
-use archive::error::ARCHIVE_ERRNO_MISC;
-use archive::util::*;
-use archive::virtual_::ArchiveObject;
 use archive::disk::read_disk::ArchiveReadDisk;
 use archive::disk::write_disk::ArchiveWriteDisk;
+use archive::error::ARCHIVE_ERRNO_MISC;
 use archive::match_::ArchiveMatch;
+use archive::util::*;
+use archive::virtual_::ArchiveObject;
 use archive::{ArchiveRead, ArchiveWrite};
 
 pub enum Kind {
@@ -200,7 +200,12 @@ pub unsafe fn with_write<R>(
 macro_rules! with_kind {
     ($fn:ident, $variant:ident, $ty:ty, $magic:expr) => {
         /// Run `f` on the archive of this kind, or fail like `archive_check_magic`.
-        pub unsafe fn $fn<R>(a: *mut Handle, name: &str, fatal: R, f: impl FnOnce(&mut $ty) -> R) -> R {
+        pub unsafe fn $fn<R>(
+            a: *mut Handle,
+            name: &str,
+            fatal: R,
+            f: impl FnOnce(&mut $ty) -> R,
+        ) -> R {
             if a.is_null() {
                 return fatal;
             }
@@ -218,11 +223,26 @@ macro_rules! with_kind {
         }
     };
 }
-with_kind!(with_rdisk, ReadDisk, ArchiveReadDisk, ARCHIVE_READ_DISK_MAGIC);
-with_kind!(with_wdisk, WriteDisk, ArchiveWriteDisk, ARCHIVE_WRITE_DISK_MAGIC);
+with_kind!(
+    with_rdisk,
+    ReadDisk,
+    ArchiveReadDisk,
+    ARCHIVE_READ_DISK_MAGIC
+);
+with_kind!(
+    with_wdisk,
+    WriteDisk,
+    ArchiveWriteDisk,
+    ARCHIVE_WRITE_DISK_MAGIC
+);
 
 /// Run `f` on the match archive `a`.
-pub unsafe fn with_match<R>(a: *mut Handle, name: &str, fatal: R, f: impl FnOnce(&mut ArchiveMatch) -> R) -> R {
+pub unsafe fn with_match<R>(
+    a: *mut Handle,
+    name: &str,
+    fatal: R,
+    f: impl FnOnce(&mut ArchiveMatch) -> R,
+) -> R {
     if a.is_null() {
         return fatal;
     }

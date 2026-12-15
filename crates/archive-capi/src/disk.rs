@@ -30,14 +30,22 @@ pub unsafe fn extract2(a: *mut Handle, e: *mut Entry, ad: *mut Handle) -> c_int 
     }
     // The disk writer lives in another handle, so borrowing it next to `a` is disjoint.
     let adk: *mut Kind = &mut (*ad).kind;
-    with_read(a, "archive_read_extract2", ARCHIVE_FATAL, |ar| match &mut *adk {
-        // SAFETY: `e` is a live entry owned by the client.
-        Kind::WriteDisk(w) => ar.extract2(&mut *e, &mut **w).code(),
-        _ => {
-            ar.set_error(ARCHIVE_ERRNO_MISC, "archive_read_extract2: not a write_disk archive");
-            ARCHIVE_FATAL
-        }
-    })
+    with_read(
+        a,
+        "archive_read_extract2",
+        ARCHIVE_FATAL,
+        |ar| match &mut *adk {
+            // SAFETY: `e` is a live entry owned by the client.
+            Kind::WriteDisk(w) => ar.extract2(&mut *e, &mut **w).code(),
+            _ => {
+                ar.set_error(
+                    ARCHIVE_ERRNO_MISC,
+                    "archive_read_extract2: not a write_disk archive",
+                );
+                ARCHIVE_FATAL
+            }
+        },
+    )
 }
 
 capi! { fn archive_write_disk_new() -> *mut Handle, null_mut() => {
@@ -93,7 +101,11 @@ impl Drop for CReadLookup {
 
 fn wlookup(d: *mut c_void, f: GidLookup, c: Cleanup) -> Option<Box<dyn WriteDiskLookup>> {
     match f {
-        Some(f) => Some(Box::new(CWriteLookup { data: d, f, cleanup: c })),
+        Some(f) => Some(Box::new(CWriteLookup {
+            data: d,
+            f,
+            cleanup: c,
+        })),
         None => {
             if let Some(c) = c {
                 // SAFETY: client cleanup callback.
@@ -105,7 +117,11 @@ fn wlookup(d: *mut c_void, f: GidLookup, c: Cleanup) -> Option<Box<dyn WriteDisk
 }
 fn rlookup(d: *mut c_void, f: NameLookup, c: Cleanup) -> Option<Box<dyn ReadDiskLookup>> {
     match f {
-        Some(f) => Some(Box::new(CReadLookup { data: d, f, cleanup: c })),
+        Some(f) => Some(Box::new(CReadLookup {
+            data: d,
+            f,
+            cleanup: c,
+        })),
         None => {
             if let Some(c) = c {
                 // SAFETY: client cleanup callback.
@@ -220,7 +236,10 @@ pub(crate) fn disk_read_data(o: &mut dyn ArchiveObject, buff: &mut [u8]) -> isiz
                 ar.read_data_buf = data;
                 ar.read_data_pos = 0;
                 ar.read_data_offset = off;
-                if r == Status::Eof && ar.read_data_offset == ar.read_data_output_offset && ar.read_data_remaining == 0 {
+                if r == Status::Eof
+                    && ar.read_data_offset == ar.read_data_output_offset
+                    && ar.read_data_remaining == 0
+                {
                     return bytes_read as isize;
                 }
                 if r < Status::Ok {
@@ -230,7 +249,10 @@ pub(crate) fn disk_read_data(o: &mut dyn ArchiveObject, buff: &mut [u8]) -> isiz
         }
         let ar = o.archive_mut();
         if ar.read_data_offset < ar.read_data_output_offset {
-            ar.set_error(ARCHIVE_ERRNO_FILE_FORMAT, "Encountered out-of-order sparse blocks");
+            ar.set_error(
+                ARCHIVE_ERRNO_FILE_FORMAT,
+                "Encountered out-of-order sparse blocks",
+            );
             return Status::Retry.code() as isize;
         }
         let len = if ar.read_data_output_offset + (s as i64) < ar.read_data_offset {

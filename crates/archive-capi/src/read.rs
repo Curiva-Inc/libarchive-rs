@@ -19,7 +19,7 @@ use archive::{ArchiveRead, ReadSource};
 
 use crate::common::raw_slice;
 use crate::handle::{with_read, Handle, Kind, Side};
-use crate::strings::{cstr, cstring, wstring};
+use crate::strings::{cstring, wstring};
 
 // ---------------------------------------------------------------------------------------------
 // Client callbacks
@@ -68,7 +68,9 @@ impl ReadSource for CNode {
         };
         let mut p: *const c_void = std::ptr::null();
         // SAFETY: client callback; `p` receives a buffer valid until the next callback.
-        let n = self.side.call(a, || unsafe { f(self.h, self.data, &mut p) });
+        let n = self
+            .side
+            .call(a, || unsafe { f(self.h, self.data, &mut p) });
         if n < 0 {
             return Err(Status::Fatal);
         }
@@ -89,7 +91,9 @@ impl ReadSource for CNode {
         match self.cb.skip.get() {
             None => 0,
             // SAFETY: client callback.
-            Some(f) => self.side.call(a, || unsafe { f(self.h, self.data, request) }),
+            Some(f) => self
+                .side
+                .call(a, || unsafe { f(self.h, self.data, request) }),
         }
     }
 
@@ -169,8 +173,12 @@ macro_rules! rd {
 
 macro_rules! check_new {
     ($ar:expr, $name:expr) => {
-        if archive_check_magic(&mut $ar.archive, ARCHIVE_READ_MAGIC, ARCHIVE_STATE_NEW, $name)
-            == Status::Fatal
+        if archive_check_magic(
+            &mut $ar.archive,
+            ARCHIVE_READ_MAGIC,
+            ARCHIVE_STATE_NEW,
+            $name,
+        ) == Status::Fatal
         {
             return ARCHIVE_FATAL;
         }
@@ -466,15 +474,12 @@ capi! { fn archive_read_extract_set_skip_file(a: *mut Handle, dev: i64, ino: i64
 capi! { fn archive_read_extract_set_progress_callback(a: *mut Handle, cb: Option<unsafe extern "C" fn(*mut c_void)>, data: *mut c_void) {
     with_read(a, "archive_read_extract_set_progress_callback", (), |ar| {
         let side = (*a).side.clone();
-        match cb {
-            Some(f) => {
-                ar.extract_set_progress_callback(Box::new(move || {
-                    // SAFETY: client callback.
-                    let _ = &side;
-                    unsafe { f(data) }
-                }));
-            }
-            None => {}
+        if let Some(f) = cb {
+            ar.extract_set_progress_callback(Box::new(move || {
+                // SAFETY: client callback.
+                let _ = &side;
+                unsafe { f(data) }
+            }));
         }
     })
 } }

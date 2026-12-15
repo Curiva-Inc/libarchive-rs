@@ -57,7 +57,11 @@ pub unsafe extern "C" fn archive_string_ensure(a: *mut CString_, s: usize) -> *m
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn archive_strncat(a: *mut CString_, p: *const c_void, n: usize) -> *mut CString_ {
+pub unsafe extern "C" fn archive_strncat(
+    a: *mut CString_,
+    p: *const c_void,
+    n: usize,
+) -> *mut CString_ {
     let src = p as *const u8;
     let mut len = 0usize;
     while len < n && *src.add(len) != 0 {
@@ -118,7 +122,7 @@ pub unsafe extern "C" fn archive_string_dirname(a: *mut CString_) -> *mut CStrin
         r.length -= 1;
     }
     if r.length == 0 {
-        return archive_strcat(a, b".\0".as_ptr() as *const c_void);
+        return archive_strcat(a, c".".as_ptr() as *const c_void);
     }
     while r.length > 1 && *r.s.add(r.length - 1) == b'/' as c_char {
         r.length -= 1;
@@ -128,7 +132,11 @@ pub unsafe extern "C" fn archive_string_dirname(a: *mut CString_) -> *mut CStrin
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn archive_string_sprintf(a: *mut CString_, fmt: *const c_char, mut args: ...) {
+pub unsafe extern "C" fn archive_string_sprintf(
+    a: *mut CString_,
+    fmt: *const c_char,
+    mut args: ...
+) {
     // C: `archive_string_ensure(as, 64)` first (absolute size), NULL format empties the string.
     if archive_string_ensure(a, 64).is_null() {
         return;
@@ -143,7 +151,6 @@ pub unsafe extern "C" fn archive_string_sprintf(a: *mut CString_, fmt: *const c_
     archive_strncat(a, out.as_ptr() as *const c_void, out.len());
 }
 
-
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -154,17 +161,27 @@ use rs_digest::Digest;
 use crate::handle::{with_read, with_write, Handle};
 use crate::strings::{cstr, fill_buf, intern, wchar_t, wstr};
 
-fn to_rust(a: &CString_) -> ArchiveString {
-    // SAFETY: `a.s` holds `a.length` bytes.
-    let b = if a.s.is_null() { &[][..] } else { unsafe { std::slice::from_raw_parts(a.s as *const u8, a.length) } };
-    ArchiveString::from_bytes(b)
-}
-
 // ---- archive_strncpy_l ----
 
 #[no_mangle]
-pub unsafe extern "C" fn archive_strncpy_l(a: *mut CString_, p: *const c_void, n: usize, sc: *mut StringConv) -> c_int {
-    let src: &[u8] = if p.is_null() { &[] } else { std::slice::from_raw_parts(p as *const u8, if n == usize::MAX { libc::strlen(p as *const c_char) } else { n }) };
+pub unsafe extern "C" fn archive_strncpy_l(
+    a: *mut CString_,
+    p: *const c_void,
+    n: usize,
+    sc: *mut StringConv,
+) -> c_int {
+    let src: &[u8] = if p.is_null() {
+        &[]
+    } else {
+        std::slice::from_raw_parts(
+            p as *const u8,
+            if n == usize::MAX {
+                libc::strlen(p as *const c_char)
+            } else {
+                n
+            },
+        )
+    };
     let mut out = ArchiveString::new();
     let r = out.strncpy_l(src, src.len(), sc.as_ref());
     let bytes = out.as_bytes();
@@ -190,7 +207,11 @@ unsafe fn sconv(a: *mut Handle, charset: *const c_char, best: c_int, to: bool) -
     if let Some(&p) = m.get(&key) {
         return p as *mut StringConv;
     }
-    let r = if to { StringConv::to_charset(&name, best != 0) } else { StringConv::from_charset(&name, best != 0) };
+    let r = if to {
+        StringConv::to_charset(&name, best != 0)
+    } else {
+        StringConv::from_charset(&name, best != 0)
+    };
     match r {
         Ok(sc) => {
             let p = Box::into_raw(Box::new(sc));
@@ -206,20 +227,35 @@ unsafe fn sconv(a: *mut Handle, charset: *const c_char, best: c_int, to: bool) -
     }
 }
 #[no_mangle]
-pub unsafe extern "C" fn archive_string_conversion_to_charset(a: *mut Handle, c: *const c_char, best: c_int) -> *mut StringConv {
+pub unsafe extern "C" fn archive_string_conversion_to_charset(
+    a: *mut Handle,
+    c: *const c_char,
+    best: c_int,
+) -> *mut StringConv {
     sconv(a, c, best, true)
 }
 #[no_mangle]
-pub unsafe extern "C" fn archive_string_conversion_from_charset(a: *mut Handle, c: *const c_char, best: c_int) -> *mut StringConv {
+pub unsafe extern "C" fn archive_string_conversion_from_charset(
+    a: *mut Handle,
+    c: *const c_char,
+    best: c_int,
+) -> *mut StringConv {
     sconv(a, c, best, false)
 }
 #[no_mangle]
-pub unsafe extern "C" fn archive_string_conversion_charset_name(sc: *mut StringConv) -> *const c_char {
-    match sc.as_ref() { Some(s) => intern(s.charset_name()), None => std::ptr::null() }
+pub unsafe extern "C" fn archive_string_conversion_charset_name(
+    sc: *mut StringConv,
+) -> *const c_char {
+    match sc.as_ref() {
+        Some(s) => intern(s.charset_name()),
+        None => std::ptr::null(),
+    }
 }
 #[no_mangle]
 pub unsafe extern "C" fn archive_string_conversion_set_opt(sc: *mut StringConv, opt: c_int) {
-    if let Some(s) = sc.as_mut() { s.set_opt(opt); }
+    if let Some(s) = sc.as_mut() {
+        s.set_opt(opt);
+    }
 }
 
 // ---- archive_mstring ----
@@ -258,13 +294,28 @@ pub unsafe extern "C" fn archive_mstring_copy_mbs(p: *mut CMString, s: *const c_
     ms(p).copy_mbs(cstr(s))
 }
 #[no_mangle]
-pub unsafe extern "C" fn archive_mstring_copy_mbs_len(p: *mut CMString, s: *const c_char, n: usize) -> c_int {
+pub unsafe extern "C" fn archive_mstring_copy_mbs_len(
+    p: *mut CMString,
+    s: *const c_char,
+    n: usize,
+) -> c_int {
     ms(p).copy_mbs_len(cstr_n(s), n)
 }
-unsafe fn cstr_n<'a>(s: *const c_char) -> Option<&'a [u8]> { cstr(s) }
+unsafe fn cstr_n<'a>(s: *const c_char) -> Option<&'a [u8]> {
+    cstr(s)
+}
 #[no_mangle]
-pub unsafe extern "C" fn archive_mstring_copy_mbs_len_l(p: *mut CMString, s: *const c_char, n: usize, sc: *mut StringConv) -> c_int {
-    let src: Option<&[u8]> = if s.is_null() { None } else { Some(std::slice::from_raw_parts(s as *const u8, n)) };
+pub unsafe extern "C" fn archive_mstring_copy_mbs_len_l(
+    p: *mut CMString,
+    s: *const c_char,
+    n: usize,
+    sc: *mut StringConv,
+) -> c_int {
+    let src: Option<&[u8]> = if s.is_null() {
+        None
+    } else {
+        Some(std::slice::from_raw_parts(s as *const u8, n))
+    };
     ms(p).copy_mbs_len_l(src, n, sc.as_ref())
 }
 #[no_mangle]
@@ -276,67 +327,114 @@ pub unsafe extern "C" fn archive_mstring_copy_wcs(p: *mut CMString, s: *const wc
     ms(p).copy_wcs(wstr(s))
 }
 #[no_mangle]
-pub unsafe extern "C" fn archive_mstring_copy_wcs_len(p: *mut CMString, s: *const wchar_t, n: usize) -> c_int {
-    let w: Option<&[u32]> = if s.is_null() { None } else { Some(std::slice::from_raw_parts(s as *const u32, n)) };
+pub unsafe extern "C" fn archive_mstring_copy_wcs_len(
+    p: *mut CMString,
+    s: *const wchar_t,
+    n: usize,
+) -> c_int {
+    let w: Option<&[u32]> = if s.is_null() {
+        None
+    } else {
+        Some(std::slice::from_raw_parts(s as *const u32, n))
+    };
     ms(p).copy_wcs_len(w, n)
 }
 #[no_mangle]
-pub unsafe extern "C" fn archive_mstring_get_mbs(_a: *mut Handle, p: *mut CMString, out: *mut *const c_char) -> c_int {
+pub unsafe extern "C" fn archive_mstring_get_mbs(
+    _a: *mut Handle,
+    p: *mut CMString,
+    out: *mut *const c_char,
+) -> c_int {
     let (r, s) = ms(p).get_mbs();
     *out = crate::strings::cptr(s);
     r
 }
 #[no_mangle]
-pub unsafe extern "C" fn archive_mstring_get_utf8(_a: *mut Handle, p: *mut CMString, out: *mut *const c_char) -> c_int {
+pub unsafe extern "C" fn archive_mstring_get_utf8(
+    _a: *mut Handle,
+    p: *mut CMString,
+    out: *mut *const c_char,
+) -> c_int {
     let (r, s) = ms(p).get_utf8();
     *out = crate::strings::cptr(s);
     r
 }
 #[no_mangle]
-pub unsafe extern "C" fn archive_mstring_get_wcs(_a: *mut Handle, p: *mut CMString, out: *mut *const wchar_t) -> c_int {
+pub unsafe extern "C" fn archive_mstring_get_wcs(
+    _a: *mut Handle,
+    p: *mut CMString,
+    out: *mut *const wchar_t,
+) -> c_int {
     let (r, s) = ms(p).get_wcs();
     *out = crate::strings::wptr(s);
     r
 }
 #[no_mangle]
-pub unsafe extern "C" fn archive_mstring_get_mbs_l(_a: *mut Handle, p: *mut CMString, out: *mut *const c_char, len: *mut usize, sc: *mut StringConv) -> c_int {
+pub unsafe extern "C" fn archive_mstring_get_mbs_l(
+    _a: *mut Handle,
+    p: *mut CMString,
+    out: *mut *const c_char,
+    len: *mut usize,
+    sc: *mut StringConv,
+) -> c_int {
     let (r, s) = ms(p).get_mbs_l(sc.as_ref());
     match s {
         Some(c) => {
-            if !len.is_null() { *len = c.len(); }
+            if !len.is_null() {
+                *len = c.len();
+            }
             match c {
                 // Borrowed: the mstring's own NUL-terminated MBS.
                 std::borrow::Cow::Borrowed(b) => *out = b.as_ptr() as *const c_char,
                 // Converted: kept in a buffer owned by the mstring.
                 std::borrow::Cow::Owned(v) => {
-                    if (*p).conv.is_null() { (*p).conv = Box::into_raw(Box::new(Vec::new())); }
+                    if (*p).conv.is_null() {
+                        (*p).conv = Box::into_raw(Box::new(Vec::new()));
+                    }
                     *out = fill_buf(&mut *(*p).conv, &v);
                 }
             }
         }
         None => {
-            if !len.is_null() { *len = 0; }
+            if !len.is_null() {
+                *len = 0;
+            }
             *out = std::ptr::null();
         }
     }
     r
 }
 #[no_mangle]
-pub unsafe extern "C" fn archive_mstring_update_utf8(_a: *mut Handle, p: *mut CMString, s: *const c_char) -> c_int {
+pub unsafe extern "C" fn archive_mstring_update_utf8(
+    _a: *mut Handle,
+    p: *mut CMString,
+    s: *const c_char,
+) -> c_int {
     ms(p).update_utf8(cstr(s))
 }
 
 // ---- pathmatch ----
 
 #[no_mangle]
-pub unsafe extern "C" fn __archive_pathmatch(p: *const c_char, s: *const c_char, flags: c_int) -> c_int {
+pub unsafe extern "C" fn __archive_pathmatch(
+    p: *const c_char,
+    s: *const c_char,
+    flags: c_int,
+) -> c_int {
     archive::pathmatch::archive_pathmatch_opt(cstr(p), cstr(s), flags) as c_int
 }
 #[no_mangle]
-pub unsafe extern "C" fn __archive_pathmatch_w(p: *const wchar_t, s: *const wchar_t, flags: c_int) -> c_int {
+pub unsafe extern "C" fn __archive_pathmatch_w(
+    p: *const wchar_t,
+    s: *const wchar_t,
+    flags: c_int,
+) -> c_int {
     let (p, s) = (wstr(p).unwrap_or(&[]), wstr(s).unwrap_or(&[]));
     // SAFETY: u32 and i32 have the same layout.
-    let (p, s) = (std::slice::from_raw_parts(p.as_ptr() as *const i32, p.len()), std::slice::from_raw_parts(s.as_ptr() as *const i32, s.len()));
+    let (p, s) = (
+        std::slice::from_raw_parts(p.as_ptr() as *const i32, p.len()),
+        std::slice::from_raw_parts(s.as_ptr() as *const i32, s.len()),
+    );
     archive::pathmatch::archive_pathmatch_w(p, s, flags) as c_int
 }
 
@@ -364,19 +462,30 @@ pub unsafe extern "C" fn __archive_cmdline_parse(d: *mut CCmdline, cmd: *const c
     let mut c = archive::cmdline::ArchiveCmdline::new();
     let r = c.parse(cstr(cmd).unwrap_or(b""));
     // Whatever was parsed before an error stays in the structure (C builds it incrementally).
-    if let Some(p) = &c.path { (*d).path = dup_bytes(p); }
+    if let Some(p) = &c.path {
+        (*d).path = dup_bytes(p);
+    }
     let n = c.argv.len();
     (*d).argv = libc::calloc(n + 1, std::mem::size_of::<*mut c_char>()) as *mut *mut c_char;
-    for (i, a) in c.argv.iter().enumerate() { *(*d).argv.add(i) = dup_bytes(a); }
+    for (i, a) in c.argv.iter().enumerate() {
+        *(*d).argv.add(i) = dup_bytes(a);
+    }
     (*d).argc = n as c_int;
-    match r { Ok(()) => 0, Err(e) => e }
+    match r {
+        Ok(()) => 0,
+        Err(e) => e,
+    }
 }
 #[no_mangle]
 pub unsafe extern "C" fn __archive_cmdline_free(d: *mut CCmdline) -> c_int {
-    if d.is_null() { return 0; }
+    if d.is_null() {
+        return 0;
+    }
     libc::free((*d).path as *mut c_void);
     if !(*d).argv.is_null() {
-        for i in 0..(*d).argc as usize { libc::free(*(*d).argv.add(i) as *mut c_void); }
+        for i in 0..(*d).argc as usize {
+            libc::free(*(*d).argv.add(i) as *mut c_void);
+        }
         libc::free((*d).argv as *mut c_void);
     }
     libc::free(d as *mut c_void);
@@ -389,8 +498,14 @@ unsafe extern "C" fn d_init<D: Digest>(ctx: *mut *mut c_void) -> c_int {
     *ctx = Box::into_raw(Box::new(D::new())) as *mut c_void;
     0
 }
-unsafe extern "C" fn d_update<D: Digest>(ctx: *mut *mut c_void, buf: *const c_void, n: usize) -> c_int {
-    if n > 0 { (*(*ctx as *mut D)).update(std::slice::from_raw_parts(buf as *const u8, n)); }
+unsafe extern "C" fn d_update<D: Digest>(
+    ctx: *mut *mut c_void,
+    buf: *const c_void,
+    n: usize,
+) -> c_int {
+    if n > 0 {
+        (*(*ctx as *mut D)).update(std::slice::from_raw_parts(buf as *const u8, n));
+    }
     0
 }
 unsafe extern "C" fn d_final<D: Digest>(ctx: *mut *mut c_void, out: *mut c_void) -> c_int {
@@ -408,35 +523,67 @@ type Fin = unsafe extern "C" fn(*mut *mut c_void, *mut c_void) -> c_int;
 #[repr(C)]
 pub struct DigestTable([(Init, Upd, Fin); 6]);
 unsafe impl Sync for DigestTable {}
-macro_rules! dg { ($t:ty) => { (d_init::<$t> as Init, d_update::<$t> as Upd, d_final::<$t> as Fin) }; }
+macro_rules! dg {
+    ($t:ty) => {
+        (
+            d_init::<$t> as Init,
+            d_update::<$t> as Upd,
+            d_final::<$t> as Fin,
+        )
+    };
+}
 #[no_mangle]
 pub static __archive_digest: DigestTable = DigestTable([
-    dg!(rs_digest::Md5), dg!(rs_digest::Rmd160), dg!(rs_digest::Sha1),
-    dg!(rs_digest::Sha256), dg!(rs_digest::Sha384), dg!(rs_digest::Sha512),
+    dg!(rs_digest::Md5),
+    dg!(rs_digest::Rmd160),
+    dg!(rs_digest::Sha1),
+    dg!(rs_digest::Sha256),
+    dg!(rs_digest::Sha384),
+    dg!(rs_digest::Sha512),
 ]);
 
 // ---- read / write private helpers ----
 
 #[no_mangle]
-pub unsafe extern "C" fn __archive_read_ahead(a: *mut Handle, min: usize, avail: *mut isize) -> *const c_void {
+pub unsafe extern "C" fn __archive_read_ahead(
+    a: *mut Handle,
+    min: usize,
+    avail: *mut isize,
+) -> *const c_void {
     with_read(a, "__archive_read_ahead", std::ptr::null(), |ar| {
         let r = ar.read_ahead(min);
-        if !avail.is_null() { *avail = r.avail; }
-        match r.data { Some(d) => d.as_ptr() as *const c_void, None => std::ptr::null() }
+        if !avail.is_null() {
+            *avail = r.avail;
+        }
+        match r.data {
+            Some(d) => d.as_ptr() as *const c_void,
+            None => std::ptr::null(),
+        }
     })
 }
 #[no_mangle]
 pub unsafe extern "C" fn __archive_read_reset_passphrase(a: *mut Handle) {
-    with_read(a, "__archive_read_reset_passphrase", (), |ar| ar.reset_passphrase())
+    with_read(a, "__archive_read_reset_passphrase", (), |ar| {
+        ar.reset_passphrase()
+    })
 }
 #[no_mangle]
 pub unsafe extern "C" fn __archive_read_next_passphrase(a: *mut Handle) -> *const c_char {
-    let p = with_read(a, "__archive_read_next_passphrase", None, |ar| ar.next_passphrase());
-    match p { Some(p) => fill_buf(&mut (*a).bufs.scratch, p.as_bytes()), None => std::ptr::null() }
+    let p = with_read(a, "__archive_read_next_passphrase", None, |ar| {
+        ar.next_passphrase()
+    });
+    match p {
+        Some(p) => fill_buf(&mut (*a).bufs.scratch, p.as_bytes()),
+        None => std::ptr::null(),
+    }
 }
 #[no_mangle]
 pub unsafe extern "C" fn __archive_write_get_passphrase(a: *mut Handle) -> *const c_char {
-    let p = with_write(a, "__archive_write_get_passphrase", None, |ar| ar.get_passphrase());
-    match p { Some(p) => fill_buf(&mut (*a).bufs.scratch, p.as_bytes()), None => std::ptr::null() }
+    let p = with_write(a, "__archive_write_get_passphrase", None, |ar| {
+        ar.get_passphrase()
+    });
+    match p {
+        Some(p) => fill_buf(&mut (*a).bufs.scratch, p.as_bytes()),
+        None => std::ptr::null(),
+    }
 }
-
