@@ -34,6 +34,7 @@ pub struct Pair {
     pub rs: Converter,
     pub label: String,
     pub history: Vec<Vec<u8>>,
+    pub params: (String, String, Dir, bool),
 }
 
 /// Build both converters; `None` when the C side refuses (and then Rust must
@@ -61,7 +62,7 @@ pub fn make_pair(locale: &str, charset: &str, dir: Dir, best_effort: bool) -> Op
     };
     let label = format!("{dir:?} {charset} locale={locale} best_effort={best_effort}");
     match (c, rs) {
-        (Some(c), Some(rs)) => Some(Pair { arch, c, rs, label, history: Vec::new() }),
+        (Some(c), Some(rs)) => Some(Pair { arch, c, rs, label, history: Vec::new(), params: (locale.to_string(), charset.to_string(), dir, best_effort) }),
         (None, None) => None,
         (c, rs) => panic!(
             "{label}: C conv {:?}, Rust conv {:?}",
@@ -72,17 +73,17 @@ pub fn make_pair(locale: &str, charset: &str, dir: Dir, best_effort: bool) -> Op
 }
 
 impl Pair {
-    /// Convert on both sides and compare. Returns the (shared) result.
-    pub fn check(&mut self, input: &[u8]) -> (i32, Vec<u8>) {
+    /// Run one input on both sides. `Err` carries a description of the mismatch.
+    fn try_check(&mut self, input: &[u8]) -> Result<(i32, Vec<u8>), String> {
         if self.label.contains(" UHC ") && self.label.starts_with("From") && ub_uhc(input) {
             // glibc reports an error after consuming the last bytes; C then
             // underflows `remaining` and reads out of bounds. See deviations.
-            return (0, Vec::new());
+            return Ok((0, Vec::new()));
         }
         if let Ok(dir) = std::env::var("CHARSET_TRACE_DIR") {
             // Debug aid: remember the input about to run, so a crash in the C side can be attributed.
             let name: String = self.label.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
-            let _ = std::fs::write(format!("{dir}/{name}.last"), format!("{} {:02x?}\nhistory {:02x?}\n", self.label, input, self.history));
+            let _ = std::fs::write(format!("{dir}/{name}.last"), format!("{} {:02x?}\n", self.label, input));
         }
         let (cr, cout) = self.c.strncat_l(input);
         let mut rout = Vec::new();
@@ -92,22 +93,58 @@ impl Pair {
             ConvStatus::Replaced => -1,
         };
         self.history.push(input.to_vec());
-        if self.history.len() > 8 {
-            self.history.remove(0);
+        if (cr, &cout) != (rr, &rout) {
+            return Err(format!(
+                "C   -> {cr:?} {cout:02x?}\n  Rust-> {rr:?} {rout:02x?}"
+            ));
         }
-        assert_eq!(
-            (cr, &cout),
-            (rr, &rout),
-            "{}: input {:02x?}\n  previous inputs {:02x?}\n  C   -> {:?} {:02x?}\n  Rust-> {:?} {:02x?}",
-            self.label,
-            input,
-            self.history,
-            cr,
-            cout,
-            rr,
-            rout
-        );
-        (cr, cout)
+        Ok((cr, cout))
+    }
+
+    /// `archive_string_conversion_set_opt` on both sides.
+    pub fn set_opt(&mut self, opt: u32) {
+        self.c.set_opt(opt as i32);
+        self.rs.set_opt(opt);
+    }
+
+    /// Convert on both sides and compare. Returns the (shared) result. On a
+    /// mismatch the earlier inputs are greedily shrunk to a minimal sequence.
+    pub fn check(&mut self, input: &[u8]) -> (i32, Vec<u8>) {
+        match self.try_check(input) {
+            Ok(r) => r,
+            Err(msg) => {
+                let mut seq = self.history.clone();
+                let mut i = 0;
+                while i + 1 < seq.len() {
+                    let mut t = seq.clone();
+                    t.remove(i);
+                    if self.replay_fails(&t) {
+                        seq = t;
+                    } else {
+                        i += 1;
+                    }
+                }
+                panic!(
+                    "{}: mismatch\n  minimal input sequence (one convert call each, same converter) {:02x?}\n  {}\n  (last of full run: {})",
+                    self.label, seq, self.replay_fails_msg(&seq), msg
+                );
+            }
+        }
+    }
+
+    fn replay_fails_msg(&self, seq: &[Vec<u8>]) -> String {
+        let (loc, cs, dir, be) = self.params.clone();
+        let mut p = make_pair(&loc, &cs, dir, be).unwrap();
+        for s in seq {
+            if let Err(m) = p.try_check(s) {
+                return m;
+            }
+        }
+        String::new()
+    }
+
+    fn replay_fails(&self, seq: &[Vec<u8>]) -> bool {
+        !self.replay_fails_msg(seq).is_empty()
     }
 }
 

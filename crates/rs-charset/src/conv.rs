@@ -132,7 +132,12 @@ impl Converter {
             // DEVIATION: the C code retries "CP932" as "SJIS" when iconv_open
             // fails; CP932 is implemented here, so that path cannot trigger
             // (it was also dead in C: it tested `sc->flag` before assigning it).
-            Ctx::open(tc, fc)
+            // iconv_open("") means "the locale's charset".
+            let loc = match locale {
+                Locale::Utf8 => "UTF-8",
+                Locale::Ascii => "ANSI_X3.4-1968",
+            };
+            Ctx::open(if tc.is_empty() { loc } else { tc }, if fc.is_empty() { loc } else { fc })
         };
 
         let mut sc = Converter {
