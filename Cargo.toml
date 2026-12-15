@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/rs-zlib"]
+members = ["crates/rs-zlib", "crates/archive"]
 
 [workspace.package]
 version = "0.1.0"
