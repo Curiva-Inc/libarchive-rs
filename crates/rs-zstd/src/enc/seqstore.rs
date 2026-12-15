@@ -101,7 +101,9 @@ impl SeqStore {
         let mut n = 0usize;
         for (i, s) in self.sequences.iter().enumerate() {
             n += s.lit_length as usize;
-            if i as u32 == self.long_length_pos && self.long_length_type == LongLengthType::LiteralLength {
+            if i as u32 == self.long_length_pos
+                && self.long_length_type == LongLengthType::LiteralLength
+            {
                 n += 0x10000;
             }
         }
@@ -113,7 +115,9 @@ impl SeqStore {
         let mut n = 0usize;
         for (i, s) in self.sequences.iter().enumerate() {
             n += s.ml_base as usize + MINMATCH;
-            if i as u32 == self.long_length_pos && self.long_length_type == LongLengthType::MatchLength {
+            if i as u32 == self.long_length_pos
+                && self.long_length_type == LongLengthType::MatchLength
+            {
                 n += 0x10000;
             }
         }
@@ -122,9 +126,9 @@ impl SeqStore {
 }
 
 static LL_CODE: [u8; 64] = [
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 16, 17, 17, 18, 18, 19, 19, 20, 20, 20, 20, 21, 21,
-    21, 21, 22, 22, 22, 22, 22, 22, 22, 22, 23, 23, 23, 23, 23, 23, 23, 23, 24, 24, 24, 24, 24, 24, 24, 24, 24, 24,
-    24, 24, 24, 24, 24, 24,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 16, 17, 17, 18, 18, 19, 19, 20, 20,
+    20, 20, 21, 21, 21, 21, 22, 22, 22, 22, 22, 22, 22, 22, 23, 23, 23, 23, 23, 23, 23, 23, 24, 24,
+    24, 24, 24, 24, 24, 24, 24, 24, 24, 24, 24, 24, 24, 24,
 ];
 
 /// C: ZSTD_LLcode
@@ -138,11 +142,12 @@ pub fn ll_code(lit_length: u32) -> u32 {
 }
 
 static ML_CODE: [u8; 128] = [
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
-    31, 32, 32, 33, 33, 34, 34, 35, 35, 36, 36, 36, 36, 37, 37, 37, 37, 38, 38, 38, 38, 38, 38, 38, 38, 39, 39, 39,
-    39, 39, 39, 39, 39, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 41, 41, 41, 41, 41, 41, 41,
-    41, 41, 41, 41, 41, 41, 41, 41, 41, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42,
-    42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
+    26, 27, 28, 29, 30, 31, 32, 32, 33, 33, 34, 34, 35, 35, 36, 36, 36, 36, 37, 37, 37, 37, 38, 38,
+    38, 38, 38, 38, 38, 38, 39, 39, 39, 39, 39, 39, 39, 39, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40,
+    40, 40, 40, 40, 40, 40, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 41, 42, 42,
+    42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42, 42,
+    42, 42, 42, 42, 42, 42,
 ];
 
 /// C: ZSTD_MLcode
@@ -182,7 +187,11 @@ pub fn update_rep(rep: &mut [u32; 3], off_base: u32, ll0: u32) {
     } else {
         let rep_code = off_base - 1 + ll0;
         if rep_code > 0 {
-            let current_offset = if rep_code == ZSTD_REP_NUM as u32 { rep[0].wrapping_sub(1) } else { rep[rep_code as usize] };
+            let current_offset = if rep_code == ZSTD_REP_NUM as u32 {
+                rep[0].wrapping_sub(1)
+            } else {
+                rep[rep_code as usize]
+            };
             rep[2] = if rep_code >= 2 { rep[1] } else { rep[2] };
             rep[1] = rep[0];
             rep[0] = current_offset;

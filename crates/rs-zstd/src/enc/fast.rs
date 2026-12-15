@@ -1,6 +1,5 @@
 //! Fast strategy. C: lib/compress/zstd_fast.c
 
-use super::params::*;
 use super::seqstore::*;
 use super::window::*;
 
@@ -52,7 +51,13 @@ pub fn fill_hash_table(ms: &mut MatchState, end: usize, dtlm: Dtlm, tfp: TableFi
 }
 
 /// C: ZSTD_compressBlock_fast (dispatch on minMatch / targetLength).
-pub fn compress_block_fast(ms: &mut MatchState, seq: &mut SeqStore, rep: &mut [u32; 3], src: usize, size: usize) -> usize {
+pub fn compress_block_fast(
+    ms: &mut MatchState,
+    seq: &mut SeqStore,
+    rep: &mut [u32; 3],
+    src: usize,
+    size: usize,
+) -> usize {
     let cp = *ms.cp();
     let has_step = cp.target_length > 1;
     let mls = match cp.min_match {
@@ -85,7 +90,8 @@ fn fast_nodict(
     let end_index = (istart + src_size) as u32;
     let dict_limit = ms.window.dict_limit;
     let loaded = ms.loaded_dict_end;
-    let prefix_start_index = lowest_prefix_index(dict_limit, loaded, end_index, cp.window_log) as usize;
+    let prefix_start_index =
+        lowest_prefix_index(dict_limit, loaded, end_index, cp.window_log) as usize;
     let iend = istart + src_size;
     let ilimit = iend.saturating_sub(HASH_READ_SIZE);
     let mut anchor = istart;
@@ -201,7 +207,10 @@ fn fast_nodict(
             rep_offset1 = (ip0 - match0) as u32;
             offcode = offset_to_offbase(rep_offset1);
             mlength = 4;
-            while ip0 > anchor && match0 > prefix_start_index && pre.at(ip0 - 1) == pre.at(match0 - 1) {
+            while ip0 > anchor
+                && match0 > prefix_start_index
+                && pre.at(ip0 - 1) == pre.at(match0 - 1)
+            {
                 ip0 -= 1;
                 match0 -= 1;
                 mlength += 1;
@@ -217,7 +226,8 @@ fn fast_nodict(
             ht[hash_ptr(&pre, ip0 - 2, hlog, mls)] = (ip0 - 2) as u32;
             if rep_offset2 > 0 {
                 while ip0 <= ilimit && pre.rd32(ip0) == pre.rd32(ip0 - rep_offset2 as usize) {
-                    let r_length = count(&pre, ip0 + 4, &pre, ip0 + 4 - rep_offset2 as usize, iend) + 4;
+                    let r_length =
+                        count(&pre, ip0 + 4, &pre, ip0 + 4 - rep_offset2 as usize, iend) + 4;
                     std::mem::swap(&mut rep_offset1, &mut rep_offset2);
                     ht[hash_ptr(&pre, ip0, hlog, mls)] = ip0 as u32;
                     ip0 += r_length;
@@ -233,8 +243,16 @@ fn fast_nodict(
     } else {
         offset_saved2
     };
-    rep[0] = if rep_offset1 != 0 { rep_offset1 } else { offset_saved1 };
-    rep[1] = if rep_offset2 != 0 { rep_offset2 } else { offset_saved2 };
+    rep[0] = if rep_offset1 != 0 {
+        rep_offset1
+    } else {
+        offset_saved1
+    };
+    rep[1] = if rep_offset2 != 0 {
+        rep_offset2
+    } else {
+        offset_saved2
+    };
     iend - anchor
 }
 
@@ -288,8 +306,10 @@ pub fn compress_block_fast_dict_match_state(
     'outer: while ip1 <= ilimit {
         let mut hash0 = hash_ptr(&pre, ip0, hlog, mls);
         let dict_hash_and_tag0 = hash_ptr(&pre, ip0, dict_hbits, mls);
-        let mut dict_match_index_and_tag = dict_hash_table[dict_hash_and_tag0 >> SHORT_CACHE_TAG_BITS];
-        let mut dict_tags_match = compare_packed_tags(dict_match_index_and_tag as usize, dict_hash_and_tag0);
+        let mut dict_match_index_and_tag =
+            dict_hash_table[dict_hash_and_tag0 >> SHORT_CACHE_TAG_BITS];
+        let mut dict_tags_match =
+            compare_packed_tags(dict_match_index_and_tag as usize, dict_hash_and_tag0);
         let mut match_index = ht[hash0];
         let mut curr = ip0 as u32;
         let mut step = step_size;
@@ -308,7 +328,9 @@ pub fn compress_block_fast_dict_match_state(
             let hash1 = hash_ptr(&pre, ip1, hlog, mls);
             let dict_hash_and_tag1 = hash_ptr(&pre, ip1, dict_hbits, mls);
             ht[hash0] = curr;
-            if prefix_start_index.wrapping_sub(1).wrapping_sub(rep_index) >= 3 && rep_match == pre.rd32(ip0 + 1) {
+            if prefix_start_index.wrapping_sub(1).wrapping_sub(rep_index) >= 3
+                && rep_match == pre.rd32(ip0 + 1)
+            {
                 let ml = if rep_in_dict {
                     count_2segments(
                         &pre,
@@ -324,16 +346,36 @@ pub fn compress_block_fast_dict_match_state(
                 } + 4;
                 mlength = ml;
                 ip0 += 1;
-                seq.store_seq(pre.slice(anchor, ip0 - anchor), REPCODE1_TO_OFFBASE, mlength);
+                seq.store_seq(
+                    pre.slice(anchor, ip0 - anchor),
+                    REPCODE1_TO_OFFBASE,
+                    mlength,
+                );
                 break;
             }
             if dict_tags_match {
                 let dict_match_index = dict_match_index_and_tag >> SHORT_CACHE_TAG_BITS;
                 let mut dict_match = dict_match_index as usize;
-                if dict_match_index > dict_start_index && dpre.rd32(dict_match) == pre.rd32(ip0) && match_index <= prefix_start_index {
-                    let offset = curr.wrapping_sub(dict_match_index).wrapping_sub(dict_index_delta);
-                    let mut ml = count_2segments(&pre, ip0 + 4, &dpre, dict_match + 4, iend, dict_end, prefix_start) + 4;
-                    while ip0 > anchor && dict_match > dict_start && pre.at(ip0 - 1) == dpre.at(dict_match - 1) {
+                if dict_match_index > dict_start_index
+                    && dpre.rd32(dict_match) == pre.rd32(ip0)
+                    && match_index <= prefix_start_index
+                {
+                    let offset = curr
+                        .wrapping_sub(dict_match_index)
+                        .wrapping_sub(dict_index_delta);
+                    let mut ml = count_2segments(
+                        &pre,
+                        ip0 + 4,
+                        &dpre,
+                        dict_match + 4,
+                        iend,
+                        dict_end,
+                        prefix_start,
+                    ) + 4;
+                    while ip0 > anchor
+                        && dict_match > dict_start
+                        && pre.at(ip0 - 1) == dpre.at(dict_match - 1)
+                    {
                         ip0 -= 1;
                         dict_match -= 1;
                         ml += 1;
@@ -341,7 +383,11 @@ pub fn compress_block_fast_dict_match_state(
                     mlength = ml;
                     offset_2 = offset_1;
                     offset_1 = offset;
-                    seq.store_seq(pre.slice(anchor, ip0 - anchor), offset_to_offbase(offset), mlength);
+                    seq.store_seq(
+                        pre.slice(anchor, ip0 - anchor),
+                        offset_to_offbase(offset),
+                        mlength,
+                    );
                     break;
                 }
             }
@@ -357,11 +403,16 @@ pub fn compress_block_fast_dict_match_state(
                 mlength = ml;
                 offset_2 = offset_1;
                 offset_1 = offset;
-                seq.store_seq(pre.slice(anchor, ip0 - anchor), offset_to_offbase(offset), mlength);
+                seq.store_seq(
+                    pre.slice(anchor, ip0 - anchor),
+                    offset_to_offbase(offset),
+                    mlength,
+                );
                 break;
             }
             dict_match_index_and_tag = dict_hash_table[dict_hash_and_tag1 >> SHORT_CACHE_TAG_BITS];
-            dict_tags_match = compare_packed_tags(dict_match_index_and_tag as usize, dict_hash_and_tag1);
+            dict_tags_match =
+                compare_packed_tags(dict_match_index_and_tag as usize, dict_hash_and_tag1);
             match_index = ht[hash1];
             if ip1 >= next_step {
                 step += 1;
@@ -389,7 +440,9 @@ pub fn compress_block_fast_dict_match_state(
                 } else {
                     pre.rd32(rep_index2 as usize)
                 };
-                if prefix_start_index.wrapping_sub(1).wrapping_sub(rep_index2) >= 3 && rep_match2 == pre.rd32(ip0) {
+                if prefix_start_index.wrapping_sub(1).wrapping_sub(rep_index2) >= 3
+                    && rep_match2 == pre.rd32(ip0)
+                {
                     let rep_length2 = if in_dict {
                         count_2segments(
                             &pre,
@@ -444,7 +497,11 @@ pub fn compress_block_fast_ext_dict(
     let dict_start_index = low_limit;
     let dict_start = dict_start_index as usize;
     let dict_limit = ms.window.dict_limit;
-    let prefix_start_index = if dict_limit < low_limit { low_limit } else { dict_limit };
+    let prefix_start_index = if dict_limit < low_limit {
+        low_limit
+    } else {
+        dict_limit
+    };
     let prefix_start = prefix_start_index as usize;
     let dict_end = prefix_start;
     let iend = istart + src_size;
@@ -498,7 +555,11 @@ pub fn compress_block_fast_ext_dict(
             {
                 let current2 = ip2 as u32;
                 let rep_index = current2.wrapping_sub(offset_1);
-                let rep_seg = if (rep_index as usize) < prefix_start { &eseg } else { &pre };
+                let rep_seg = if (rep_index as usize) < prefix_start {
+                    &eseg
+                } else {
+                    &pre
+                };
                 let rval = if prefix_start_index.wrapping_sub(rep_index) >= 4 && offset_1 > 0 {
                     rep_seg.rd32(rep_index as usize)
                 } else {
@@ -509,7 +570,11 @@ pub fn compress_block_fast_ext_dict(
                 if pre.rd32(ip2) == rval {
                     ip0 = ip2;
                     match0 = rep_index as usize;
-                    match_end = if rep_index < prefix_start_index { dict_end } else { iend };
+                    match_end = if rep_index < prefix_start_index {
+                        dict_end
+                    } else {
+                        iend
+                    };
                     mlength = (pre.at(ip0 - 1) == rep_seg.at(match0.wrapping_sub(1))) as usize;
                     ip0 -= mlength;
                     match0 -= mlength;
@@ -578,7 +643,8 @@ pub fn compress_block_fast_ext_dict(
             offcode = offset_to_offbase(offset);
             mlength = 4;
             let ms_seg = seg_of(idx);
-            while ip0 > anchor && match0 > low_match_ptr && pre.at(ip0 - 1) == ms_seg.at(match0 - 1) {
+            while ip0 > anchor && match0 > low_match_ptr && pre.at(ip0 - 1) == ms_seg.at(match0 - 1)
+            {
                 ip0 -= 1;
                 match0 -= 1;
                 mlength += 1;
@@ -588,9 +654,25 @@ pub fn compress_block_fast_ext_dict(
         {
             let m_in_dict = match0 < prefix_start;
             mlength += if m_in_dict {
-                count_2segments(&pre, ip0 + mlength, &eseg, match0 + mlength, iend, match_end, prefix_start)
+                count_2segments(
+                    &pre,
+                    ip0 + mlength,
+                    &eseg,
+                    match0 + mlength,
+                    iend,
+                    match_end,
+                    prefix_start,
+                )
             } else {
-                count_2segments(&pre, ip0 + mlength, &pre, match0 + mlength, iend, match_end, prefix_start)
+                count_2segments(
+                    &pre,
+                    ip0 + mlength,
+                    &pre,
+                    match0 + mlength,
+                    iend,
+                    match_end,
+                    prefix_start,
+                )
             };
         }
         seq.store_seq(pre.slice(anchor, ip0 - anchor), offcode, mlength);
@@ -611,7 +693,15 @@ pub fn compress_block_fast_ext_dict(
                     && rep_seg.rd32(rep_index2 as usize) == pre.rd32(ip0)
                 {
                     let rep_end2 = if in_dict { dict_end } else { iend };
-                    let rep_length2 = count_2segments(&pre, ip0 + 4, rep_seg, rep_index2 as usize + 4, iend, rep_end2, prefix_start) + 4;
+                    let rep_length2 = count_2segments(
+                        &pre,
+                        ip0 + 4,
+                        rep_seg,
+                        rep_index2 as usize + 4,
+                        iend,
+                        rep_end2,
+                        prefix_start,
+                    ) + 4;
                     std::mem::swap(&mut offset_1, &mut offset_2);
                     seq.store_seq(&[], REPCODE1_TO_OFFBASE, rep_length2);
                     ht[hash_ptr(&pre, ip0, hlog, mls)] = ip0 as u32;
@@ -628,7 +718,15 @@ pub fn compress_block_fast_ext_dict(
     } else {
         offset_saved2
     };
-    rep[0] = if offset_1 != 0 { offset_1 } else { offset_saved1 };
-    rep[1] = if offset_2 != 0 { offset_2 } else { offset_saved2 };
+    rep[0] = if offset_1 != 0 {
+        offset_1
+    } else {
+        offset_saved1
+    };
+    rep[1] = if offset_2 != 0 {
+        offset_2
+    } else {
+        offset_saved2
+    };
     iend - anchor
 }

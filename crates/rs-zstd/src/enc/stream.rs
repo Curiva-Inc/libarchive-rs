@@ -67,11 +67,17 @@ impl CCtx {
 
     /// C: ZSTD_CCtx_reset
     pub fn reset(&mut self, directive: ResetDirective) -> Res<()> {
-        if matches!(directive, ResetDirective::SessionOnly | ResetDirective::SessionAndParameters) {
+        if matches!(
+            directive,
+            ResetDirective::SessionOnly | ResetDirective::SessionAndParameters
+        ) {
             self.stream_stage = StreamStage::Init;
             self.pledged_src_size_plus_one = 0;
         }
-        if matches!(directive, ResetDirective::Parameters | ResetDirective::SessionAndParameters) {
+        if matches!(
+            directive,
+            ResetDirective::Parameters | ResetDirective::SessionAndParameters
+        ) {
             if self.stream_stage != StreamStage::Init {
                 return Err(ZErr::StageWrong);
             }
@@ -97,7 +103,11 @@ impl CCtx {
     }
 
     /// C: ZSTD_CCtx_loadDictionary_advanced
-    pub fn load_dictionary_advanced(&mut self, dict: &[u8], content_type: DictContentType) -> Res<()> {
+    pub fn load_dictionary_advanced(
+        &mut self,
+        dict: &[u8],
+        content_type: DictContentType,
+    ) -> Res<()> {
         if self.stream_stage != StreamStage::Init {
             return Err(ZErr::StageWrong);
         }
@@ -197,7 +207,14 @@ impl CCtx {
         let applied = resolve_params(&params, c, params.compression_level);
         // DEVIATION: nbWorkers > 0 runs the single-threaded encoder (valid frames, sizes may differ).
         let dict_arg = prefix_dict.as_ref().map(|(d, t)| (d.as_slice(), *t));
-        self.compress_begin_internal(dict_arg, Dtlm::Fast, self.cdict.clone(), &applied, pledged, BufferedPolicy::Buffered)?;
+        self.compress_begin_internal(
+            dict_arg,
+            Dtlm::Fast,
+            self.cdict.clone(),
+            &applied,
+            pledged,
+            BufferedPolicy::Buffered,
+        )?;
         self.in_to_compress = 0;
         self.in_buff_pos = 0;
         if self.applied.in_buffer_mode == 0 {
@@ -214,11 +231,14 @@ impl CCtx {
 
     fn check_buffer_stability(&self, out: &OutBuffer<'_>, inp: &InBuffer<'_>) -> Res<()> {
         if self.applied.in_buffer_mode == BM_STABLE
-            && (self.expected_in_buffer_addr != inp.src.as_ptr() as usize || self.expected_in_buffer_pos != inp.pos)
+            && (self.expected_in_buffer_addr != inp.src.as_ptr() as usize
+                || self.expected_in_buffer_pos != inp.pos)
         {
             return Err(ZErr::StabilityConditionNotRespected);
         }
-        if self.applied.out_buffer_mode == BM_STABLE && self.expected_out_buffer_size != out.dst.len() - out.pos {
+        if self.applied.out_buffer_mode == BM_STABLE
+            && self.expected_out_buffer_size != out.dst.len() - out.pos
+        {
             return Err(ZErr::StabilityConditionNotRespected);
         }
         Ok(())
@@ -236,7 +256,12 @@ impl CCtx {
     }
 
     /// C: ZSTD_compressStream_generic
-    fn compress_stream_generic(&mut self, out: &mut OutBuffer<'_>, inp: &mut InBuffer<'_>, flush_mode: EndOp) -> Res<usize> {
+    fn compress_stream_generic(
+        &mut self,
+        out: &mut OutBuffer<'_>,
+        inp: &mut InBuffer<'_>,
+        flush_mode: EndOp,
+    ) -> Res<usize> {
         let iend = inp.src.len();
         let mut ip = inp.pos;
         let oend = out.dst.len();
@@ -290,22 +315,46 @@ impl CCtx {
                     }
                     // compress current block
                     let o_size0 = oend - op;
-                    let i_size = if !in_stable { self.in_buff_pos - self.in_to_compress } else { (iend - ip).min(self.block_size) };
+                    let i_size = if !in_stable {
+                        self.in_buff_pos - self.in_to_compress
+                    } else {
+                        (iend - ip).min(self.block_size)
+                    };
                     let direct = o_size0 >= compress_bound(i_size) || out_stable;
-                    let mut out_tmp = if direct { Vec::new() } else { std::mem::take(&mut self.out_buff) };
-                    let in_tmp = if !in_stable { std::mem::take(&mut self.in_buff) } else { Vec::new() };
+                    let mut out_tmp = if direct {
+                        Vec::new()
+                    } else {
+                        std::mem::take(&mut self.out_buff)
+                    };
+                    let in_tmp = if !in_stable {
+                        std::mem::take(&mut self.in_buff)
+                    } else {
+                        Vec::new()
+                    };
                     let last_block;
                     let res: Res<usize>;
                     {
-                        let dst: &mut [u8] = if direct { &mut out.dst[op..] } else { &mut out_tmp[..self.out_buff_size] };
+                        let dst: &mut [u8] = if direct {
+                            &mut out.dst[op..]
+                        } else {
+                            &mut out_tmp[..self.out_buff_size]
+                        };
                         if !in_stable {
                             last_block = flush_mode == EndOp::End && ip == iend;
                             let src = &in_tmp[self.in_to_compress..self.in_to_compress + i_size];
-                            res = if last_block { self.compress_end(dst, src) } else { self.compress_continue(dst, src) };
+                            res = if last_block {
+                                self.compress_end(dst, src)
+                            } else {
+                                self.compress_continue(dst, src)
+                            };
                         } else {
                             last_block = flush_mode == EndOp::End && ip + i_size == iend;
                             let src = &inp.src[ip..ip + i_size];
-                            res = if last_block { self.compress_end(dst, src) } else { self.compress_continue(dst, src) };
+                            res = if last_block {
+                                self.compress_end(dst, src)
+                            } else {
+                                self.compress_continue(dst, src)
+                            };
                         }
                     }
                     if !in_stable {
@@ -371,7 +420,12 @@ impl CCtx {
     }
 
     /// C: ZSTD_compressStream2. Returns the minimum number of bytes left to flush.
-    pub fn compress_stream2(&mut self, out: &mut OutBuffer<'_>, inp: &mut InBuffer<'_>, end_op: EndOp) -> Res<usize> {
+    pub fn compress_stream2(
+        &mut self,
+        out: &mut OutBuffer<'_>,
+        inp: &mut InBuffer<'_>,
+        end_op: EndOp,
+    ) -> Res<usize> {
         if out.pos > out.dst.len() {
             return Err(ZErr::DstSizeTooSmall);
         }
@@ -381,7 +435,10 @@ impl CCtx {
         if self.stream_stage == StreamStage::Init {
             let input_size = inp.src.len() - inp.pos;
             let total_input_size = input_size + self.stable_in_not_consumed;
-            if self.requested.in_buffer_mode == BM_STABLE && end_op == EndOp::Continue && total_input_size < ZSTD_BLOCKSIZE_MAX {
+            if self.requested.in_buffer_mode == BM_STABLE
+                && end_op == EndOp::Continue
+                && total_input_size < ZSTD_BLOCKSIZE_MAX
+            {
                 if self.stable_in_not_consumed != 0 {
                     if inp.src.as_ptr() as usize != self.expected_in_buffer_addr {
                         return Err(ZErr::StabilityConditionNotRespected);
@@ -395,7 +452,11 @@ impl CCtx {
                 self.expected_in_buffer_size = inp.src.len();
                 self.expected_in_buffer_pos = inp.pos;
                 self.stable_in_not_consumed += input_size;
-                return Ok(if self.requested.format == FormatE::Zstd1 { 5 } else { 1 });
+                return Ok(if self.requested.format == FormatE::Zstd1 {
+                    5
+                } else {
+                    1
+                });
             }
             self.init_compress_stream2(end_op, total_input_size)?;
             self.set_buffer_expectations(out, inp);
@@ -426,7 +487,11 @@ impl CCtx {
     }
 
     /// C: ZSTD_compressStream (returns the next input size hint)
-    pub fn compress_stream(&mut self, out: &mut OutBuffer<'_>, inp: &mut InBuffer<'_>) -> Res<usize> {
+    pub fn compress_stream(
+        &mut self,
+        out: &mut OutBuffer<'_>,
+        inp: &mut InBuffer<'_>,
+    ) -> Res<usize> {
         self.compress_stream2(out, inp, EndOp::Continue)?;
         Ok(self.next_input_size_hint())
     }
@@ -441,8 +506,16 @@ impl CCtx {
     pub fn end_stream(&mut self, out: &mut OutBuffer<'_>) -> Res<usize> {
         let mut inp = InBuffer::new(&[]);
         let remaining = self.compress_stream2(out, &mut inp, EndOp::End)?;
-        let last_block_size = if self.frame_ended { 0 } else { ZSTD_BLOCKHEADERSIZE };
-        let checksum_size = if self.frame_ended { 0 } else { self.applied.f_params.checksum_flag as usize * 4 };
+        let last_block_size = if self.frame_ended {
+            0
+        } else {
+            ZSTD_BLOCKHEADERSIZE
+        };
+        let checksum_size = if self.frame_ended {
+            0
+        } else {
+            self.applied.f_params.checksum_flag as usize * 4
+        };
         Ok(remaining + last_block_size + checksum_size)
     }
 

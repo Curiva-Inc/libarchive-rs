@@ -33,7 +33,12 @@ pub fn bitmix(mut val: u64, len: u64) -> u64 {
 }
 
 /// C: ZSTD_reset_matchState (tables are always cleaned, index always restarted).
-pub fn reset_match_state(ms: &mut MatchState, c: &CParams, use_row: ParamSwitch, target: ResetTarget) {
+pub fn reset_match_state(
+    ms: &mut MatchState,
+    c: &CParams,
+    use_row: ParamSwitch,
+    target: ResetTarget,
+) {
     let chain_size = if allocate_chain_table(c.strategy, use_row, false) {
         1usize << c.chain_log
     } else {
@@ -45,7 +50,11 @@ pub fn reset_match_state(ms: &mut MatchState, c: &CParams, use_row: ParamSwitch,
     } else {
         0
     };
-    let h3_size = if hash_log3 != 0 { 1usize << hash_log3 } else { 0 };
+    let h3_size = if hash_log3 != 0 {
+        1usize << hash_log3
+    } else {
+        0
+    };
     ms.window = Window::new();
     ms.hash_log3 = hash_log3;
     ms.lazy_skipping = false;
@@ -106,7 +115,12 @@ pub fn load_dictionary_content(
         }
     }
     if params.c_params.strategy < Strategy::BtUltra {
-        let max_dict_size: usize = 8usize << params.c_params.hash_log.max(params.c_params.chain_log).min(28);
+        let max_dict_size: usize = 8usize
+            << params
+                .c_params
+                .hash_log
+                .max(params.c_params.chain_log)
+                .min(28);
         if src.len() > max_dict_size {
             src = &src[src.len() - max_dict_size..];
         }
@@ -142,7 +156,11 @@ pub fn load_dictionary_content(
 }
 
 /// C: ZSTD_dictNCountRepeat
-fn dict_ncount_repeat(norm: &[i16], dict_max_symbol_value: u32, max_symbol_value: u32) -> FseRepeat {
+fn dict_ncount_repeat(
+    norm: &[i16],
+    dict_max_symbol_value: u32,
+    max_symbol_value: u32,
+) -> FseRepeat {
     if dict_max_symbol_value < max_symbol_value {
         return FseRepeat::Check;
     }
@@ -160,8 +178,12 @@ pub fn load_c_entropy(bs: &mut CBlockState, dict: &[u8]) -> Res<usize> {
     bs.entropy.huf.repeat_mode = HufRepeatMode(HufRepeat::Check);
     {
         let mut max_symbol_value = 255u32;
-        let (huf_header_size, has_zero_weights) = huf::read_ctable(&mut bs.entropy.huf.ctable, &mut max_symbol_value, &dict[pos.min(dict.len())..])
-            .map_err(|_| ZErr::DictionaryCorrupted)?;
+        let (huf_header_size, has_zero_weights) = huf::read_ctable(
+            &mut bs.entropy.huf.ctable,
+            &mut max_symbol_value,
+            &dict[pos.min(dict.len())..],
+        )
+        .map_err(|_| ZErr::DictionaryCorrupted)?;
         if !has_zero_weights {
             bs.entropy.huf.repeat_mode = HufRepeatMode(HufRepeat::Valid);
         }
@@ -174,24 +196,41 @@ pub fn load_c_entropy(bs: &mut CBlockState, dict: &[u8]) -> Res<usize> {
     let mut offcode_max_value = MAX_OFF as u32;
     {
         let mut offcode_log = 0u32;
-        let n = fse::read_ncount(&mut offcode_ncount, &mut offcode_max_value, &mut offcode_log, &dict[pos.min(dict.len())..])
-            .map_err(|_| ZErr::DictionaryCorrupted)?;
+        let n = fse::read_ncount(
+            &mut offcode_ncount,
+            &mut offcode_max_value,
+            &mut offcode_log,
+            &dict[pos.min(dict.len())..],
+        )
+        .map_err(|_| ZErr::DictionaryCorrupted)?;
         if offcode_log > OFF_FSE_LOG {
             return Err(ZErr::DictionaryCorrupted);
         }
-        fse::build_ctable(&mut bs.entropy.fse.offcode, &offcode_ncount, MAX_OFF as u32, offcode_log)
-            .map_err(|_| ZErr::DictionaryCorrupted)?;
+        fse::build_ctable(
+            &mut bs.entropy.fse.offcode,
+            &offcode_ncount,
+            MAX_OFF as u32,
+            offcode_log,
+        )
+        .map_err(|_| ZErr::DictionaryCorrupted)?;
         pos += n;
     }
     {
         let mut norm = [0i16; MAX_ML + 1];
         let mut max_value = MAX_ML as u32;
         let mut log = 0u32;
-        let n = fse::read_ncount(&mut norm, &mut max_value, &mut log, &dict[pos.min(dict.len())..]).map_err(|_| ZErr::DictionaryCorrupted)?;
+        let n = fse::read_ncount(
+            &mut norm,
+            &mut max_value,
+            &mut log,
+            &dict[pos.min(dict.len())..],
+        )
+        .map_err(|_| ZErr::DictionaryCorrupted)?;
         if log > ML_FSE_LOG {
             return Err(ZErr::DictionaryCorrupted);
         }
-        fse::build_ctable(&mut bs.entropy.fse.matchlength, &norm, max_value, log).map_err(|_| ZErr::DictionaryCorrupted)?;
+        fse::build_ctable(&mut bs.entropy.fse.matchlength, &norm, max_value, log)
+            .map_err(|_| ZErr::DictionaryCorrupted)?;
         bs.entropy.fse.matchlength_repeat = dict_ncount_repeat(&norm, max_value, MAX_ML as u32);
         pos += n;
     }
@@ -199,11 +238,18 @@ pub fn load_c_entropy(bs: &mut CBlockState, dict: &[u8]) -> Res<usize> {
         let mut norm = [0i16; MAX_LL + 1];
         let mut max_value = MAX_LL as u32;
         let mut log = 0u32;
-        let n = fse::read_ncount(&mut norm, &mut max_value, &mut log, &dict[pos.min(dict.len())..]).map_err(|_| ZErr::DictionaryCorrupted)?;
+        let n = fse::read_ncount(
+            &mut norm,
+            &mut max_value,
+            &mut log,
+            &dict[pos.min(dict.len())..],
+        )
+        .map_err(|_| ZErr::DictionaryCorrupted)?;
         if log > LL_FSE_LOG {
             return Err(ZErr::DictionaryCorrupted);
         }
-        fse::build_ctable(&mut bs.entropy.fse.litlength, &norm, max_value, log).map_err(|_| ZErr::DictionaryCorrupted)?;
+        fse::build_ctable(&mut bs.entropy.fse.litlength, &norm, max_value, log)
+            .map_err(|_| ZErr::DictionaryCorrupted)?;
         bs.entropy.fse.litlength_repeat = dict_ncount_repeat(&norm, max_value, MAX_LL as u32);
         pos += n;
     }
@@ -221,7 +267,11 @@ pub fn load_c_entropy(bs: &mut CBlockState, dict: &[u8]) -> Res<usize> {
             let max_offset = dict_content_size as u32 + (128 << 10);
             offcode_max = highbit32(max_offset);
         }
-        bs.entropy.fse.offcode_repeat = dict_ncount_repeat(&offcode_ncount, offcode_max_value, offcode_max.min(MAX_OFF as u32));
+        bs.entropy.fse.offcode_repeat = dict_ncount_repeat(
+            &offcode_ncount,
+            offcode_max_value,
+            offcode_max.min(MAX_OFF as u32),
+        );
         for u in 0..3 {
             if bs.rep[u] == 0 || bs.rep[u] as usize > dict_content_size {
                 return Err(ZErr::DictionaryCorrupted);
@@ -241,7 +291,11 @@ fn load_zstd_dictionary(
     dtlm: Dtlm,
     tfp: TableFillPurpose,
 ) -> Res<u32> {
-    let dict_id = if params.f_params.no_dict_id_flag { 0 } else { rd32(dict, 4) };
+    let dict_id = if params.f_params.no_dict_id_flag {
+        0
+    } else {
+        rd32(dict, 4)
+    };
     let e_size = load_c_entropy(bs, dict)?;
     load_dictionary_content(ms, ldm, params, &dict[e_size..], dtlm, tfp)?;
     Ok(dict_id)
@@ -282,21 +336,39 @@ pub fn compress_insert_dictionary(
 impl CDict {
     /// C: ZSTD_createCDict (dictionary copied, content type auto).
     pub fn new(dict: &[u8], level: i32) -> Res<CDict> {
-        let c = get_cparams_internal(level, ZSTD_CONTENTSIZE_UNKNOWN, dict.len(), CParamMode::CreateCDict);
+        let c = get_cparams_internal(
+            level,
+            ZSTD_CONTENTSIZE_UNKNOWN,
+            dict.len(),
+            CParamMode::CreateCDict,
+        );
         let mut p = CCtxParams::new(0);
         p.c_params = cparams_to_raw(&c);
         let mut cd = CDict::new_advanced2(dict, DictContentType::Auto, &p)?;
-        cd.compression_level = if level == 0 { ZSTD_CLEVEL_DEFAULT } else { level };
+        cd.compression_level = if level == 0 {
+            ZSTD_CLEVEL_DEFAULT
+        } else {
+            level
+        };
         Ok(cd)
     }
 
     /// C: ZSTD_createCDict_advanced2 (without dedicated dict search).
-    pub fn new_advanced2(dict: &[u8], content_type: DictContentType, original: &CCtxParams) -> Res<CDict> {
+    pub fn new_advanced2(
+        dict: &[u8],
+        content_type: DictContentType,
+        original: &CCtxParams,
+    ) -> Res<CDict> {
         let mut p = original.clone();
         if p.enable_dedicated_dict_search {
             return Err(ZErr::ParameterUnsupported); // DEVIATION: dedicated dict search is not ported
         }
-        let c = get_cparams_from_cctx_params(&p, ZSTD_CONTENTSIZE_UNKNOWN, dict.len(), CParamMode::CreateCDict);
+        let c = get_cparams_from_cctx_params(
+            &p,
+            ZSTD_CONTENTSIZE_UNKNOWN,
+            dict.len(),
+            CParamMode::CreateCDict,
+        );
         p.c_params = cparams_to_raw(&c);
         let use_row = resolve_row_match_finder_mode(p.use_row_match_finder, &c);
         let mut params = super::ctx::resolve_params(&p, c, ZSTD_CLEVEL_DEFAULT);

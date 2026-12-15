@@ -12,7 +12,8 @@ use super::util::*;
 use super::{Res, Strategy, ZErr};
 use crate::common::consts::*;
 
-pub const ZSTD_MAX_FSE_HEADERS_SIZE: usize = (((MAX_ML + 1) * 9 + (MAX_LL + 1) * 9 + (MAX_OFF + 1) * 8 + 7) / 8) as usize;
+pub const ZSTD_MAX_FSE_HEADERS_SIZE: usize =
+    (((MAX_ML + 1) * 9 + (MAX_LL + 1) * 9 + (MAX_OFF + 1) * 8 + 7) / 8) as usize;
 pub const SUSPECT_UNCOMPRESSIBLE_LITERAL_RATIO: usize = 20;
 pub const COMPRESS_LITERALS_SIZE_MIN: usize = 63;
 pub const HUF_OPTIMAL_DEPTH_THRESHOLD: Strategy = Strategy::BtUltra;
@@ -117,7 +118,8 @@ pub fn build_sequences_statistics(
     // literal lengths
     {
         let mut max = MAX_LL as u32;
-        let most_frequent = hist::count_simple(&mut count, &mut max, &ss.ll_code[..nb_seq]) as usize;
+        let most_frequent =
+            hist::count_simple(&mut count, &mut max, &ss.ll_code[..nb_seq]) as usize;
         next.litlength_repeat = prev.litlength_repeat;
         stats.ll_type = sequences::select_encoding_type(
             &mut next.litlength_repeat,
@@ -154,7 +156,8 @@ pub fn build_sequences_statistics(
     // offsets
     {
         let mut max = MAX_OFF as u32;
-        let most_frequent = hist::count_simple(&mut count, &mut max, &ss.of_code[..nb_seq]) as usize;
+        let most_frequent =
+            hist::count_simple(&mut count, &mut max, &ss.of_code[..nb_seq]) as usize;
         let default_policy = if max <= DEFAULT_MAX_OFF as u32 {
             DefaultPolicy::Allowed
         } else {
@@ -196,7 +199,8 @@ pub fn build_sequences_statistics(
     // match lengths
     {
         let mut max = MAX_ML as u32;
-        let most_frequent = hist::count_simple(&mut count, &mut max, &ss.ml_code[..nb_seq]) as usize;
+        let most_frequent =
+            hist::count_simple(&mut count, &mut max, &ss.ml_code[..nb_seq]) as usize;
         next.matchlength_repeat = prev.matchlength_repeat;
         stats.ml_type = sequences::select_encoding_type(
             &mut next.matchlength_repeat,
@@ -251,7 +255,8 @@ pub fn entropy_compress_seq_store_internal(
     {
         let num_sequences = nb_seq;
         let num_literals = ss.lit.len();
-        let suspect = num_sequences == 0 || (num_literals / num_sequences >= SUSPECT_UNCOMPRESSIBLE_LITERAL_RATIO);
+        let suspect = num_sequences == 0
+            || (num_literals / num_sequences >= SUSPECT_UNCOMPRESSIBLE_LITERAL_RATIO);
         let c_size = literals::compress_literals(
             &mut dst[op..],
             &ss.lit,
@@ -285,8 +290,17 @@ pub fn entropy_compress_seq_store_internal(
     }
     let seq_head = op;
     op += 1;
-    let stats = build_sequences_statistics(ss, nb_seq, &prev.fse, &mut next.fse, &mut dst[op..], strategy)?;
-    dst[seq_head] = (((stats.ll_type as u32) << 6) + ((stats.of_type as u32) << 4) + ((stats.ml_type as u32) << 2)) as u8;
+    let stats = build_sequences_statistics(
+        ss,
+        nb_seq,
+        &prev.fse,
+        &mut next.fse,
+        &mut dst[op..],
+        strategy,
+    )?;
+    dst[seq_head] = (((stats.ll_type as u32) << 6)
+        + ((stats.of_type as u32) << 4)
+        + ((stats.ml_type as u32) << 2)) as u8;
     let last_count_size = stats.last_count_size;
     op += stats.size;
     let long_offsets = stats.long_offsets;
@@ -416,21 +430,38 @@ fn build_block_entropy_stats_literals(
             return Ok(0);
         }
     }
-    if repeat == HufRepeat::Check && !huf::validate_ctable(&prev_huf.ctable, &count, max_symbol_value) {
+    if repeat == HufRepeat::Check
+        && !huf::validate_ctable(&prev_huf.ctable, &count, max_symbol_value)
+    {
         repeat = HufRepeat::None;
     }
     next_huf.ctable = HufCTable::default();
-    huff_log = huf::optimal_table_log(huff_log, src_size, max_symbol_value, &mut next_huf.ctable, &count, huf_flags);
+    huff_log = huf::optimal_table_log(
+        huff_log,
+        src_size,
+        max_symbol_value,
+        &mut next_huf.ctable,
+        &count,
+        huf_flags,
+    );
     let max_bits = huf::build_ctable(&mut next_huf.ctable, &count, max_symbol_value, huff_log)?;
     huff_log = max_bits;
     let new_c_size = huf::estimate_compressed_size(&next_huf.ctable, &count, max_symbol_value);
-    let h_size = match huf::write_ctable(&mut meta.huf_des_buffer, &next_huf.ctable, max_symbol_value, huff_log) {
+    let h_size = match huf::write_ctable(
+        &mut meta.huf_des_buffer,
+        &next_huf.ctable,
+        max_symbol_value,
+        huff_log,
+    ) {
         Ok(n) => n,
         Err(_) => usize::MAX,
     };
     if repeat != HufRepeat::None {
         let old_c_size = huf::estimate_compressed_size(&prev_huf.ctable, &count, max_symbol_value);
-        if old_c_size < src_size && (old_c_size <= h_size.wrapping_add(new_c_size) || h_size.wrapping_add(12) >= src_size) {
+        if old_c_size < src_size
+            && (old_c_size <= h_size.wrapping_add(new_c_size)
+                || h_size.wrapping_add(12) >= src_size)
+        {
             *next_huf = prev_huf.clone();
             meta.h_type = SymbolEncodingType::Repeat;
             return Ok(0);
@@ -491,7 +522,11 @@ pub fn build_block_entropy_stats(
     meta: &mut EntropyCTablesMetadata,
 ) -> Res<()> {
     let huf_use_opt_depth = params.c_params.strategy >= HUF_OPTIMAL_DEPTH_THRESHOLD;
-    let huf_flags = if huf_use_opt_depth { huf::FLAG_OPTIMAL_DEPTH } else { 0 };
+    let huf_flags = if huf_use_opt_depth {
+        huf::FLAG_OPTIMAL_DEPTH
+    } else {
+        0
+    };
     meta.huf.huf_des_size = build_block_entropy_stats_literals(
         &ss.lit,
         &prev.huf,
@@ -500,12 +535,18 @@ pub fn build_block_entropy_stats(
         literals_compression_is_disabled(params.literal_compression_mode, &params.c_params),
         huf_flags,
     )?;
-    meta.fse.fse_tables_size = build_block_entropy_stats_sequences(ss, &prev.fse, &mut next.fse, params, &mut meta.fse)?;
+    meta.fse.fse_tables_size =
+        build_block_entropy_stats_sequences(ss, &prev.fse, &mut next.fse, params, &mut meta.fse)?;
     Ok(())
 }
 
 /// C: ZSTD_estimateBlockSize_literal
-fn estimate_block_size_literal(literals: &[u8], huf: &HufCTables, meta: &HufCTablesMetadata, write_entropy: bool) -> usize {
+fn estimate_block_size_literal(
+    literals: &[u8],
+    huf: &HufCTables,
+    meta: &HufCTablesMetadata,
+    write_entropy: bool,
+) -> usize {
     let lit_size = literals.len();
     let header_size = 3 + (lit_size >= 1024) as usize + (lit_size >= 16 * 1024) as usize;
     let single_stream = lit_size < 256;
@@ -546,7 +587,9 @@ fn estimate_block_size_symbol_type(
     let mut max = max_code;
     hist::count_simple(&mut count, &mut max, &code_table[..nb_seq]);
     let mut bits: usize = match ty {
-        SymbolEncodingType::Basic => sequences::cross_entropy_cost(default_norm, default_norm_log, &count, max),
+        SymbolEncodingType::Basic => {
+            sequences::cross_entropy_cost(default_norm, default_norm_log, &count, max)
+        }
         SymbolEncodingType::Rle => 0,
         _ => match sequences::fse_bit_cost(fse_ctable, &count, max) {
             Ok(v) => v,
@@ -563,13 +606,45 @@ fn estimate_block_size_symbol_type(
 }
 
 /// C: ZSTD_estimateBlockSize_sequences
-fn estimate_block_size_sequences(ss: &SeqStore, fse: &FseCTables, meta: &FseCTablesMetadata, write_entropy: bool) -> usize {
+fn estimate_block_size_sequences(
+    ss: &SeqStore,
+    fse: &FseCTables,
+    meta: &FseCTablesMetadata,
+    write_entropy: bool,
+) -> usize {
     let nb_seq = ss.sequences.len();
     let header = 1 + 1 + (nb_seq >= 128) as usize + (nb_seq >= LONGNBSEQ) as usize;
     let mut est = 0usize;
-    est += estimate_block_size_symbol_type(meta.of_type, &ss.of_code, nb_seq, MAX_OFF as u32, &fse.offcode, None, &OF_DEFAULT_NORM, OF_DEFAULT_NORM_LOG);
-    est += estimate_block_size_symbol_type(meta.ll_type, &ss.ll_code, nb_seq, MAX_LL as u32, &fse.litlength, Some(&LL_BITS), &LL_DEFAULT_NORM, LL_DEFAULT_NORM_LOG);
-    est += estimate_block_size_symbol_type(meta.ml_type, &ss.ml_code, nb_seq, MAX_ML as u32, &fse.matchlength, Some(&ML_BITS), &ML_DEFAULT_NORM, ML_DEFAULT_NORM_LOG);
+    est += estimate_block_size_symbol_type(
+        meta.of_type,
+        &ss.of_code,
+        nb_seq,
+        MAX_OFF as u32,
+        &fse.offcode,
+        None,
+        &OF_DEFAULT_NORM,
+        OF_DEFAULT_NORM_LOG,
+    );
+    est += estimate_block_size_symbol_type(
+        meta.ll_type,
+        &ss.ll_code,
+        nb_seq,
+        MAX_LL as u32,
+        &fse.litlength,
+        Some(&LL_BITS),
+        &LL_DEFAULT_NORM,
+        LL_DEFAULT_NORM_LOG,
+    );
+    est += estimate_block_size_symbol_type(
+        meta.ml_type,
+        &ss.ml_code,
+        nb_seq,
+        MAX_ML as u32,
+        &fse.matchlength,
+        Some(&ML_BITS),
+        &ML_DEFAULT_NORM,
+        ML_DEFAULT_NORM_LOG,
+    );
     if write_entropy {
         est += meta.fse_tables_size;
     }
@@ -585,7 +660,12 @@ pub fn build_entropy_statistics_and_estimate_sub_block_size(
     meta: &mut EntropyCTablesMetadata,
 ) -> Res<usize> {
     build_block_entropy_stats(ss, prev, next, params, meta)?;
-    let literals_size = estimate_block_size_literal(&ss.lit, &next.huf, &meta.huf, meta.huf.h_type == SymbolEncodingType::Compressed);
+    let literals_size = estimate_block_size_literal(
+        &ss.lit,
+        &next.huf,
+        &meta.huf,
+        meta.huf.h_type == SymbolEncodingType::Compressed,
+    );
     let seq_size = estimate_block_size_sequences(ss, &next.fse, &meta.fse, true);
     Ok(seq_size + literals_size + ZSTD_BLOCKHEADERSIZE)
 }

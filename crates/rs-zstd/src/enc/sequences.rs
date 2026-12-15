@@ -23,18 +23,19 @@ pub const SET_COMPRESSED: SymbolEncodingType = SymbolEncodingType::Compressed;
 pub const SET_REPEAT: SymbolEncodingType = SymbolEncodingType::Repeat;
 
 static K_INVERSE_PROBABILITY_LOG256: [u32; 256] = [
-    0, 2048, 1792, 1642, 1536, 1453, 1386, 1329, 1280, 1236, 1197, 1162, 1130, 1100, 1073, 1047, 1024, 1001, 980,
-    960, 941, 923, 906, 889, 874, 859, 844, 830, 817, 804, 791, 779, 768, 756, 745, 734, 724, 714, 704, 694, 685,
-    676, 667, 658, 650, 642, 633, 626, 618, 610, 603, 595, 588, 581, 574, 567, 561, 554, 548, 542, 535, 529, 523,
-    517, 512, 506, 500, 495, 489, 484, 478, 473, 468, 463, 458, 453, 448, 443, 438, 434, 429, 424, 420, 415, 411,
-    407, 402, 398, 394, 390, 386, 382, 377, 373, 370, 366, 362, 358, 354, 350, 347, 343, 339, 336, 332, 329, 325,
-    322, 318, 315, 311, 308, 305, 302, 298, 295, 292, 289, 286, 282, 279, 276, 273, 270, 267, 264, 261, 258, 256,
-    253, 250, 247, 244, 241, 239, 236, 233, 230, 228, 225, 222, 220, 217, 215, 212, 209, 207, 204, 202, 199, 197,
-    194, 192, 190, 187, 185, 182, 180, 178, 175, 173, 171, 168, 166, 164, 162, 159, 157, 155, 153, 151, 149, 146,
-    144, 142, 140, 138, 136, 134, 132, 130, 128, 126, 123, 121, 119, 117, 115, 114, 112, 110, 108, 106, 104, 102,
-    100, 98, 96, 94, 93, 91, 89, 87, 85, 83, 82, 80, 78, 76, 74, 73, 71, 69, 67, 66, 64, 62, 61, 59, 57, 55, 54,
-    52, 50, 49, 47, 46, 44, 42, 41, 39, 37, 36, 34, 33, 31, 30, 28, 26, 25, 23, 22, 20, 19, 17, 16, 14, 13, 11,
-    10, 8, 7, 5, 4, 2, 1,
+    0, 2048, 1792, 1642, 1536, 1453, 1386, 1329, 1280, 1236, 1197, 1162, 1130, 1100, 1073, 1047,
+    1024, 1001, 980, 960, 941, 923, 906, 889, 874, 859, 844, 830, 817, 804, 791, 779, 768, 756,
+    745, 734, 724, 714, 704, 694, 685, 676, 667, 658, 650, 642, 633, 626, 618, 610, 603, 595, 588,
+    581, 574, 567, 561, 554, 548, 542, 535, 529, 523, 517, 512, 506, 500, 495, 489, 484, 478, 473,
+    468, 463, 458, 453, 448, 443, 438, 434, 429, 424, 420, 415, 411, 407, 402, 398, 394, 390, 386,
+    382, 377, 373, 370, 366, 362, 358, 354, 350, 347, 343, 339, 336, 332, 329, 325, 322, 318, 315,
+    311, 308, 305, 302, 298, 295, 292, 289, 286, 282, 279, 276, 273, 270, 267, 264, 261, 258, 256,
+    253, 250, 247, 244, 241, 239, 236, 233, 230, 228, 225, 222, 220, 217, 215, 212, 209, 207, 204,
+    202, 199, 197, 194, 192, 190, 187, 185, 182, 180, 178, 175, 173, 171, 168, 166, 164, 162, 159,
+    157, 155, 153, 151, 149, 146, 144, 142, 140, 138, 136, 134, 132, 130, 128, 126, 123, 121, 119,
+    117, 115, 114, 112, 110, 108, 106, 104, 102, 100, 98, 96, 94, 93, 91, 89, 87, 85, 83, 82, 80,
+    78, 76, 74, 73, 71, 69, 67, 66, 64, 62, 61, 59, 57, 55, 54, 52, 50, 49, 47, 46, 44, 42, 41, 39,
+    37, 36, 34, 33, 31, 30, 28, 26, 25, 23, 22, 20, 19, 17, 16, 14, 13, 11, 10, 8, 7, 5, 4, 2, 1,
 ];
 
 /// C: ZSTD_useLowProbCount
@@ -47,7 +48,14 @@ fn ncount_cost(count: &[u32], max: u32, nb_seq: usize, fse_log: u32) -> Res<usiz
     let mut wksp = [0u8; fse::FSE_NCOUNTBOUND];
     let mut norm = [0i16; MAX_SEQ + 1];
     let table_log = fse::optimal_table_log(fse_log, nb_seq, max);
-    fse::normalize_count(&mut norm, table_log, count, nb_seq, max, use_low_prob_count(nb_seq))?;
+    fse::normalize_count(
+        &mut norm,
+        table_log,
+        count,
+        nb_seq,
+        max,
+        use_low_prob_count(nb_seq),
+    )?;
     fse::write_ncount(&mut wksp, &norm, max, table_log)
 }
 
@@ -59,7 +67,8 @@ fn entropy_cost(count: &[u32], max: u32, total: usize) -> usize {
         if count[s] != 0 && norm == 0 {
             norm = 1;
         }
-        cost = cost.wrapping_add(count[s].wrapping_mul(K_INVERSE_PROBABILITY_LOG256[norm as usize]));
+        cost =
+            cost.wrapping_add(count[s].wrapping_mul(K_INVERSE_PROBABILITY_LOG256[norm as usize]));
     }
     (cost >> 8) as usize
 }
@@ -93,7 +102,9 @@ pub fn cross_entropy_cost(norm: &[i16], accuracy_log: u32, count: &[u32], max: u
     for s in 0..=max as usize {
         let norm_acc: u32 = if norm[s] != -1 { norm[s] as u32 } else { 1 };
         let norm256 = norm_acc << shift;
-        cost = cost.wrapping_add(count[s].wrapping_mul(K_INVERSE_PROBABILITY_LOG256[norm256 as usize]) as usize);
+        cost = cost.wrapping_add(
+            count[s].wrapping_mul(K_INVERSE_PROBABILITY_LOG256[norm256 as usize]) as usize,
+        );
     }
     cost >> 8
 }
@@ -130,14 +141,19 @@ pub fn select_encoding_type(
             if *repeat_mode == FseRepeat::Valid && nb_seq < static_fse_nb_seq_max {
                 return Ok(SET_REPEAT);
             }
-            if nb_seq < dynamic_fse_nb_seq_min || most_frequent < (nb_seq >> (default_norm_log - 1)) {
+            if nb_seq < dynamic_fse_nb_seq_min || most_frequent < (nb_seq >> (default_norm_log - 1))
+            {
                 *repeat_mode = FseRepeat::None;
                 return Ok(SET_BASIC);
             }
         }
     } else {
         // error values are compared as huge numbers (ERROR(GENERIC) = (size_t)-1)
-        let basic_cost = if allowed { cross_entropy_cost(default_norm, default_norm_log, count, max) } else { generic_error() };
+        let basic_cost = if allowed {
+            cross_entropy_cost(default_norm, default_norm_log, count, max)
+        } else {
+            generic_error()
+        };
         let repeat_cost = if *repeat_mode != FseRepeat::None {
             fse_bit_cost(prev_ctable, count, max).unwrap_or_else(|_| generic_error())
         } else {
@@ -204,7 +220,14 @@ pub fn build_ctable(
                 count[code_table[nb_seq - 1] as usize] -= 1;
                 nb_seq_1 -= 1;
             }
-            fse::normalize_count(&mut norm, table_log, count, nb_seq_1, max, use_low_prob_count(nb_seq_1))?;
+            fse::normalize_count(
+                &mut norm,
+                table_log,
+                count,
+                nb_seq_1,
+                max,
+                use_low_prob_count(nb_seq_1),
+            )?;
             let ncount_size = fse::write_ncount(dst, &norm, max, table_log)?;
             fse::build_ctable(next_ctable, &norm, max, table_log)?;
             Ok(ncount_size)
@@ -240,8 +263,14 @@ pub fn encode_sequences(
     const STREAM_ACCUMULATOR_MIN: u32 = 57;
     {
         let last = &sequences[nb_seq - 1];
-        block_stream.add_bits(last.lit_length as u64, LL_BITS[ll_code_table[nb_seq - 1] as usize] as u32);
-        block_stream.add_bits(last.ml_base as u64, ML_BITS[ml_code_table[nb_seq - 1] as usize] as u32);
+        block_stream.add_bits(
+            last.lit_length as u64,
+            LL_BITS[ll_code_table[nb_seq - 1] as usize] as u32,
+        );
+        block_stream.add_bits(
+            last.ml_base as u64,
+            ML_BITS[ml_code_table[nb_seq - 1] as usize] as u32,
+        );
         if long_offsets {
             let of_bits = of_code_table[nb_seq - 1] as u32;
             let extra_bits = of_bits - of_bits.min(STREAM_ACCUMULATOR_MIN - 1);
@@ -281,7 +310,10 @@ pub fn encode_sequences(
                     block_stream.add_bits(sequences[n].off_base as u64, extra_bits);
                     block_stream.flush_bits();
                 }
-                block_stream.add_bits((sequences[n].off_base >> extra_bits) as u64, of_bits - extra_bits);
+                block_stream.add_bits(
+                    (sequences[n].off_base >> extra_bits) as u64,
+                    of_bits - extra_bits,
+                );
             } else {
                 block_stream.add_bits(sequences[n].off_base as u64, of_bits);
             }

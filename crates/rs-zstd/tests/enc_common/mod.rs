@@ -19,8 +19,22 @@ pub struct OutBuf {
 extern "C" {
     pub fn ZSTD_createCCtx() -> *mut c_void;
     pub fn ZSTD_freeCCtx(c: *mut c_void) -> usize;
-    pub fn ZSTD_compress(dst: *mut c_void, cap: usize, src: *const c_void, size: usize, level: c_int) -> usize;
-    pub fn ZSTD_decompress_usingDict(d: *mut c_void, dst: *mut c_void, cap: usize, src: *const c_void, size: usize, dict: *const c_void, dn: usize) -> usize;
+    pub fn ZSTD_compress(
+        dst: *mut c_void,
+        cap: usize,
+        src: *const c_void,
+        size: usize,
+        level: c_int,
+    ) -> usize;
+    pub fn ZSTD_decompress_usingDict(
+        d: *mut c_void,
+        dst: *mut c_void,
+        cap: usize,
+        src: *const c_void,
+        size: usize,
+        dict: *const c_void,
+        dn: usize,
+    ) -> usize;
     pub fn ZSTD_createDCtx() -> *mut c_void;
     pub fn ZSTD_freeDCtx(d: *mut c_void) -> usize;
     pub fn ZSTD_decompress(dst: *mut c_void, cap: usize, src: *const c_void, size: usize) -> usize;
@@ -32,13 +46,46 @@ extern "C" {
     pub fn ZSTD_CCtx_loadDictionary(c: *mut c_void, d: *const c_void, n: usize) -> usize;
     pub fn ZSTD_CCtx_refCDict(c: *mut c_void, cd: *const c_void) -> usize;
     pub fn ZSTD_CCtx_refPrefix(c: *mut c_void, d: *const c_void, n: usize) -> usize;
-    pub fn ZSTD_compressStream2(c: *mut c_void, out: *mut OutBuf, inp: *mut InBuf, op: c_int) -> usize;
-    pub fn ZSTD_compress2(c: *mut c_void, dst: *mut c_void, cap: usize, src: *const c_void, n: usize) -> usize;
-    pub fn ZSTD_compress_usingDict(c: *mut c_void, dst: *mut c_void, cap: usize, src: *const c_void, n: usize, d: *const c_void, dn: usize, level: c_int) -> usize;
+    pub fn ZSTD_compressStream2(
+        c: *mut c_void,
+        out: *mut OutBuf,
+        inp: *mut InBuf,
+        op: c_int,
+    ) -> usize;
+    pub fn ZSTD_compress2(
+        c: *mut c_void,
+        dst: *mut c_void,
+        cap: usize,
+        src: *const c_void,
+        n: usize,
+    ) -> usize;
+    pub fn ZSTD_compress_usingDict(
+        c: *mut c_void,
+        dst: *mut c_void,
+        cap: usize,
+        src: *const c_void,
+        n: usize,
+        d: *const c_void,
+        dn: usize,
+        level: c_int,
+    ) -> usize;
     pub fn ZSTD_createCDict(d: *const c_void, n: usize, level: c_int) -> *mut c_void;
     pub fn ZSTD_freeCDict(c: *mut c_void) -> usize;
-    pub fn ZSTD_compress_usingCDict(c: *mut c_void, dst: *mut c_void, cap: usize, src: *const c_void, n: usize, cd: *const c_void) -> usize;
-    pub fn ZDICT_trainFromBuffer(dict: *mut c_void, cap: usize, samples: *const c_void, sizes: *const usize, nb: c_uint) -> usize;
+    pub fn ZSTD_compress_usingCDict(
+        c: *mut c_void,
+        dst: *mut c_void,
+        cap: usize,
+        src: *const c_void,
+        n: usize,
+        cd: *const c_void,
+    ) -> usize;
+    pub fn ZDICT_trainFromBuffer(
+        dict: *mut c_void,
+        cap: usize,
+        samples: *const c_void,
+        sizes: *const usize,
+        nb: c_uint,
+    ) -> usize;
     pub fn ZDICT_isError(code: usize) -> c_uint;
 }
 
@@ -73,7 +120,25 @@ impl Rng {
 }
 
 pub fn text(n: usize, seed: u64) -> Vec<u8> {
-    let words = ["the ", "quick ", "brown ", "fox ", "jumps ", "over ", "lazy ", "dog ", "compression ", "zstandard ", "archive ", "entropy ", "block ", "match ", "literal ", "sequence ", "\n"];
+    let words = [
+        "the ",
+        "quick ",
+        "brown ",
+        "fox ",
+        "jumps ",
+        "over ",
+        "lazy ",
+        "dog ",
+        "compression ",
+        "zstandard ",
+        "archive ",
+        "entropy ",
+        "block ",
+        "match ",
+        "literal ",
+        "sequence ",
+        "\n",
+    ];
     let mut r = Rng(seed | 1);
     let mut v = Vec::with_capacity(n + 16);
     while v.len() < n {
@@ -147,22 +212,45 @@ pub fn decode(c: &[u8], n: usize) -> Vec<u8> {
     unsafe {
         let mut o = vec![0u8; n.max(1)];
         let r = ZSTD_decompress(o.as_mut_ptr().cast(), o.len(), c.as_ptr().cast(), c.len());
-        assert_eq!(ZSTD_isError(r), 0, "oracle cannot decode our output (err {r:x})");
+        assert_eq!(
+            ZSTD_isError(r),
+            0,
+            "oracle cannot decode our output (err {r:x})"
+        );
         o.truncate(r);
         o
     }
 }
 
 pub fn first_diff(a: &[u8], b: &[u8]) -> Option<usize> {
-    a.iter().zip(b.iter()).position(|(x, y)| x != y).or(if a.len() != b.len() { Some(a.len().min(b.len())) } else { None })
+    a.iter()
+        .zip(b.iter())
+        .position(|(x, y)| x != y)
+        .or(if a.len() != b.len() {
+            Some(a.len().min(b.len()))
+        } else {
+            None
+        })
 }
 
 pub fn decode_dict(c: &[u8], n: usize, dict: &[u8]) -> Vec<u8> {
     unsafe {
         let d = ZSTD_createDCtx();
         let mut o = vec![0u8; n.max(1)];
-        let r = ZSTD_decompress_usingDict(d, o.as_mut_ptr().cast(), o.len(), c.as_ptr().cast(), c.len(), dict.as_ptr().cast(), dict.len());
-        assert_eq!(ZSTD_isError(r), 0, "oracle cannot decode our output with dict (err {r:x})");
+        let r = ZSTD_decompress_usingDict(
+            d,
+            o.as_mut_ptr().cast(),
+            o.len(),
+            c.as_ptr().cast(),
+            c.len(),
+            dict.as_ptr().cast(),
+            dict.len(),
+        );
+        assert_eq!(
+            ZSTD_isError(r),
+            0,
+            "oracle cannot decode our output with dict (err {r:x})"
+        );
         ZSTD_freeDCtx(d);
         o.truncate(r);
         o

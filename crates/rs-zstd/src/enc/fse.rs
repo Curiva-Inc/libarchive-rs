@@ -96,7 +96,8 @@ pub fn build_ctable(
     for s in 0..=max_symbol_value as usize {
         match normalized_counter[s] {
             0 => {
-                ct.symbol_tt[s].delta_nb_bits = ((table_log + 1) << 16).wrapping_sub(1 << table_log);
+                ct.symbol_tt[s].delta_nb_bits =
+                    ((table_log + 1) << 16).wrapping_sub(1 << table_log);
             }
             -1 | 1 => {
                 ct.symbol_tt[s].delta_nb_bits = (table_log << 16).wrapping_sub(1 << table_log);
@@ -117,7 +118,8 @@ pub fn build_ctable(
 
 /// C: FSE_NCountWriteBound
 pub fn ncount_write_bound(max_symbol_value: u32, table_log: u32) -> usize {
-    let max_header_size = (((max_symbol_value as usize + 1) * table_log as usize + 4 + 2) / 8) + 1 + 2;
+    let max_header_size =
+        (((max_symbol_value as usize + 1) * table_log as usize + 4 + 2) / 8) + 1 + 2;
     if max_symbol_value != 0 {
         max_header_size
     } else {
@@ -247,7 +249,13 @@ pub fn write_ncount(
         return Err(ZErr::Generic);
     }
     let safe = buffer.len() >= ncount_write_bound(max_symbol_value, table_log);
-    write_ncount_generic(buffer, normalized_counter, max_symbol_value, table_log, safe)
+    write_ncount_generic(
+        buffer,
+        normalized_counter,
+        max_symbol_value,
+        table_log,
+        safe,
+    )
 }
 
 fn fse_min_table_log(src_size: usize, max_symbol_value: u32) -> u32 {
@@ -257,7 +265,12 @@ fn fse_min_table_log(src_size: usize, max_symbol_value: u32) -> u32 {
 }
 
 /// C: FSE_optimalTableLog_internal
-pub fn optimal_table_log_internal(max_table_log: u32, src_size: usize, max_symbol_value: u32, minus: u32) -> u32 {
+pub fn optimal_table_log_internal(
+    max_table_log: u32,
+    src_size: usize,
+    max_symbol_value: u32,
+    minus: u32,
+) -> u32 {
     let max_bits_src = highbit32((src_size - 1) as u32).wrapping_sub(minus);
     let mut table_log = max_table_log;
     let min_bits = fse_min_table_log(src_size, max_symbol_value);
@@ -363,7 +376,8 @@ fn normalize_m2(
     {
         let v_step_log: u64 = 62 - table_log as u64;
         let mid: u64 = (1u64 << (v_step_log - 1)) - 1;
-        let r_step: u64 = ((((1u64 << v_step_log) * to_distribute as u64) + mid) / (total as u32) as u64) as u64;
+        let r_step: u64 =
+            ((((1u64 << v_step_log) * to_distribute as u64) + mid) / (total as u32) as u64) as u64;
         let mut tmp_total: u64 = mid;
         for s in 0..=max_symbol_value as usize {
             if norm[s] == NOT_YET_ASSIGNED {
@@ -429,7 +443,9 @@ pub fn normalize_count(
                 let mut proba = (((count[s] as u64).wrapping_mul(step)) >> scale) as i16;
                 if proba < 8 {
                     let rest_to_beat = v_step * RTB_TABLE[proba as usize] as u64;
-                    let lhs = (count[s] as u64).wrapping_mul(step).wrapping_sub((proba as u64) << scale);
+                    let lhs = (count[s] as u64)
+                        .wrapping_mul(step)
+                        .wrapping_sub((proba as u64) << scale);
                     proba += (lhs > rest_to_beat) as i16;
                 }
                 if proba > largest_p {
@@ -441,9 +457,17 @@ pub fn normalize_count(
             }
         }
         if -still_to_distribute >= (normalized_counter[largest] >> 1) as i32 {
-            normalize_m2(normalized_counter, table_log, count, total, max_symbol_value, low_prob_count)?;
+            normalize_m2(
+                normalized_counter,
+                table_log,
+                count,
+                total,
+                max_symbol_value,
+                low_prob_count,
+            )?;
         } else {
-            normalized_counter[largest] = normalized_counter[largest].wrapping_add(still_to_distribute as i16);
+            normalized_counter[largest] =
+                normalized_counter[largest].wrapping_add(still_to_distribute as i16);
         }
     }
     Ok(table_log)
@@ -473,9 +497,9 @@ pub struct BitC<'a> {
 }
 
 const BIT_MASK: [u32; 32] = [
-    0, 1, 3, 7, 0xF, 0x1F, 0x3F, 0x7F, 0xFF, 0x1FF, 0x3FF, 0x7FF, 0xFFF, 0x1FFF, 0x3FFF, 0x7FFF, 0xFFFF,
-    0x1FFFF, 0x3FFFF, 0x7FFFF, 0xFFFFF, 0x1FFFFF, 0x3FFFFF, 0x7FFFFF, 0xFFFFFF, 0x1FFFFFF, 0x3FFFFFF,
-    0x7FFFFFF, 0xFFFFFFF, 0x1FFFFFFF, 0x3FFFFFFF, 0x7FFFFFFF,
+    0, 1, 3, 7, 0xF, 0x1F, 0x3F, 0x7F, 0xFF, 0x1FF, 0x3FF, 0x7FF, 0xFFF, 0x1FFF, 0x3FFF, 0x7FFF,
+    0xFFFF, 0x1FFFF, 0x3FFFF, 0x7FFFF, 0xFFFFF, 0x1FFFFF, 0x3FFFFF, 0x7FFFFF, 0xFFFFFF, 0x1FFFFFF,
+    0x3FFFFFF, 0x7FFFFFF, 0xFFFFFFF, 0x1FFFFFFF, 0x3FFFFFFF, 0x7FFFFFFF,
 ];
 
 impl<'a> BitC<'a> {
@@ -484,7 +508,13 @@ impl<'a> BitC<'a> {
             return Err(ZErr::DstSizeTooSmall);
         }
         let end_ptr = dst.len() - 8;
-        Ok(BitC { container: 0, bit_pos: 0, dst, ptr: 0, end_ptr })
+        Ok(BitC {
+            container: 0,
+            bit_pos: 0,
+            dst,
+            ptr: 0,
+            end_ptr,
+        })
     }
     #[inline(always)]
     pub fn add_bits(&mut self, value: u64, nb_bits: u32) {
@@ -531,7 +561,10 @@ pub struct CState {
 
 impl CState {
     fn init(ct: &FseCTable) -> Self {
-        CState { value: 1i64 << ct.table_log, state_log: ct.table_log }
+        CState {
+            value: 1i64 << ct.table_log,
+            state_log: ct.table_log,
+        }
     }
     pub fn init2(ct: &FseCTable, symbol: u32) -> Self {
         let mut st = CState::init(ct);
