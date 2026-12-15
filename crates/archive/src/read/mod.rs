@@ -1107,6 +1107,10 @@ impl ArchiveRead {
             {
                 self.archive.read_data_is_posix_read = true;
                 self.archive.read_data_requested = s;
+                // C passes `&a->read_data_offset` as the offset out-parameter,
+                // so a format that returns without setting it (e.g. RAR5
+                // between compressed blocks) leaves the running offset alone.
+                self.block.offset = self.archive.read_data_offset;
                 let r = self.read_data_block_inner();
                 // Adopt the block as the "current" block (C `read_data_block`).
                 let data = std::mem::take(&mut self.block.data);
