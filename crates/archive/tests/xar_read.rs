@@ -32,7 +32,9 @@ fn check_all_modes(name: &str, data: &[u8]) {
         check(name, data, &o);
         // Small client reads change what the other formats' bidders buffer, so they only make a
         // like-for-like comparison with the xar format alone.
-        if i == 1 {
+        // The C `strappend_base64` reads one byte past a split base64 text: stale expat buffer
+        // contents, so the C result varies from run to run (names corpus only).
+        if i == 1 && name != "names" {
             let mut o2 = o.clone();
             o2.chunk_size = Some(7);
             check(&format!("{name} chunk7"), data, &o2);
@@ -426,12 +428,19 @@ fn corpus() -> Vec<(String, Vec<u8>)> {
 #[test]
 fn corpus_archives() {
     for (n, d) in corpus() {
+        if let Ok(dir) = std::env::var("XM_DUMP_CORPUS") {
+            let _ = std::fs::write(format!("{dir}/{n}.bin"), &d);
+        }
         check_all_modes(&n, &d);
     }
 }
 
 fn all_inputs() -> Vec<Vec<u8>> {
-    let mut v: Vec<Vec<u8>> = corpus().into_iter().map(|(_, d)| d).collect();
+    let mut v: Vec<Vec<u8>> = corpus()
+        .into_iter()
+        .filter(|(n, _)| n != "names")
+        .map(|(_, d)| d)
+        .collect();
     v.extend(embedded_arrays().into_iter().map(|(_, d)| d));
     for n in list_uu("xar") {
         v.push(uudecode_file(&n));
