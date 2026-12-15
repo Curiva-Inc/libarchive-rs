@@ -3,17 +3,26 @@
 Headline metric: `cargo xtask upstream-tests --lib rust --suite libarchive` (the unchanged upstream C runner linked
 against `crates/archive-capi`) versus the C oracle baseline of 642 pass / 689 (`docs/oracle.md`).
 
-Measured on `port/capi` at its merge with `main` (c3531f4 + disk, tar, rfilters, wfilters, sevenzip merged):
+Measured on `port/capi` merged with `main` (disk, tar, rfilters, wfilters, sevenzip; no zip/rar/iso/mtree/xar yet):
 
     TOTAL libarchive/rust: 689 tests: 333 pass, 295 fail, 49 skip, 12 timeout
 
-Measured on a scratch integration branch that additionally merged every `port/*` branch that had work at the time
-(cpio, zip, iso, iso-read, xarmtree, rar, bzip2, charset, zstd-enc) plus the capi disk/match wiring below:
+Measured on a scratch integration branch (`port/capi` + every other `port/*` branch that had unmerged work on
+2026-12-15: charset, iso, iso-read, rar, xarmtree, zip) with the capi disk/match wiring below:
 
-    TOTAL libarchive/rust: 689 tests: 429 pass, 211 fail, 45 skip, 4 timeout     (before the AE_SET fix: +1)
+    TOTAL libarchive/rust: 689 tests: 583 pass, 58 fail, 48 skip, 0 timeout
 
-The 4 skips more/less than C (47) are `xar` (reader reports "unsupported on this platform"), and
-`read_format_rar_unicode_CP932` (needs the charset locale model below).
+C baseline: 642 pass, 0 fail, 47 skip. Remaining gap on the integration branch (58 tests):
+
+* 50 tests depend on the locale model (list below): `*_filename_encoding_*`, `read_format_*_filename*`,
+  `archive_string_update_utf8_koi8`, `read_format_rar_unicode_CP932`, `read_format_cab_filename`;
+* 3 RAR5 (`read_format_rar5_block_by_block`, `read_format_rar5_only_unsupported_exfld`, `read_format_rar5_encrypted`:
+  "Encountered out-of-order sparse blocks" from `archive_read_data` on a RAR5 entry);
+* `read_format_7zip_encryption_header` (7zip: `archive_entry_is_data_encrypted` not set for header-encrypted archives);
+* `archive_write_set_format_by_name_xar` (xar writer not ported);
+* `archive_string_update_utf8_utf8` (capi: `struct archive_mstring` layout, below).
+
+The 48 skips are the C ones plus `xar` reader tests (xar reading reported unsupported on this platform).
 
 ## What `archive-capi` owns and has done
 
@@ -29,7 +38,7 @@ Known capi-side gaps (small):
 | `struct archive_mstring` is opaque (a hidden pointer in word 0); tests poking `aes_set` / `aes_utf8.s` need the C layout | `archive_string_update_utf8_utf8`, `archive_string_update_utf8_koi8` |
 | non-UTF-8 file names given to `archive_read_open_filename` are converted lossily | none observed |
 
-## Failures owned by format / filter / charset workers
+## Failures on `main` owned by format / filter / charset workers
 
 Counts are tests that FAIL or TIME OUT in the main-only run (`307` rows; a test is listed once, under the first
 matching owner; the split is by test name and first error line, so treat it as a work list, not a proof).
@@ -104,3 +113,7 @@ every entry point (`handle::sync_locale`), but `archive::string::Locale` only ha
 non-UTF-8 locale is treated as UTF-8. Needed: a `Locale` carrying a charset name (`nl_langinfo(CODESET)`), used by
 `locale_charset()` and by the MBS<->WCS helpers (`mbrtowc` of a single-byte / eucJP / SJIS locale). capi will map
 `setlocale`'s name to that charset as soon as the variant exists (one function: `sync_locale`).
+
+### Locale-dependent failures on the integration branch (50)
+
+`gnutar_filename_encoding_CP1251_UTF8`, `gnutar_filename_encoding_CP932_UTF8`, `gnutar_filename_encoding_EUCJP_CP932`, `gnutar_filename_encoding_EUCJP_UTF8`, `gnutar_filename_encoding_KOI8R_CP866`, `gnutar_filename_encoding_KOI8R_UTF8`, `pax_filename_encoding_CP1251`, `pax_filename_encoding_CP932`, `pax_filename_encoding_EUCJP`, `pax_filename_encoding_KOI8R`, `read_format_cab_filename`, `read_format_cpio_filename_CP866_CP1251`, `read_format_cpio_filename_CP866_KOI8R`, `read_format_cpio_filename_KOI8R_CP1251`, `read_format_cpio_filename_KOI8R_CP866`, `read_format_cpio_filename_UTF8_CP1251`, `read_format_cpio_filename_UTF8_CP866`, `read_format_cpio_filename_UTF8_CP932`, `read_format_cpio_filename_UTF8_KOI8R`, `read_format_cpio_filename_UTF8_eucJP`, `read_format_cpio_filename_eucJP_CP932`, `read_format_gtar_filename_CP866_CP1251`, `read_format_gtar_filename_CP866_KOI8R`, `read_format_gtar_filename_KOI8R_CP1251`, `read_format_gtar_filename_KOI8R_CP866`, `read_format_gtar_filename_eucJP_CP932`, `read_format_lha_filename`, `read_format_tar_filename`, `read_format_ustar_filename`, `read_format_zip_filename_CP866_CP1251`, `read_format_zip_filename_CP866_KOI8R`, `read_format_zip_filename_CP932_CP932`, `read_format_zip_filename_CP932_eucJP`, `read_format_zip_filename_KOI8R_CP1251`, `read_format_zip_filename_KOI8R_CP866`, `read_format_zip_filename_UTF8_CP1251`, `read_format_zip_filename_UTF8_CP866`, `read_format_zip_filename_UTF8_CP932`, `read_format_zip_filename_UTF8_KOI8R`, `read_format_zip_filename_UTF8_eucJP`, `ustar_filename_encoding_CP1251_UTF8`, `ustar_filename_encoding_CP932_UTF8`, `ustar_filename_encoding_EUCJP_CP932`, `ustar_filename_encoding_EUCJP_UTF8`, `ustar_filename_encoding_KOI8R_CP866`, `ustar_filename_encoding_KOI8R_UTF8`, `zip_filename_encoding_CP932`, `zip_filename_encoding_EUCJP`, `zip_filename_encoding_KOI8R`, `zip_filename_encoding_ru_RU_CP1251`
