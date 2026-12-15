@@ -88,17 +88,22 @@ fn run_in(exe: &Path, dir: &Path, args: &[&str], stdin: &[u8]) -> Outcome {
     }
 }
 
-/// Run C then Rust in the same prepared directory; panic on any difference.
-fn same_dir(args: &[&str], stdin: &[u8]) -> Outcome {
+/// Run C then Rust in the same prepared directory; `Err` carries the diff.
+fn try_same_dir(args: &[&str], stdin: &[u8]) -> Result<Outcome, String> {
     let dir = tempdir();
     make_tree(&dir);
     let c = run_in(&c_tool("bsdcpio"), &dir, args, stdin);
     let r = run_in(Path::new(RUST), &dir, args, stdin);
     let _ = fs::remove_dir_all(&dir);
-    if let Some(d) = diff(&c, &r) {
-        panic!("C and Rust differ for {:?}\n{}", args, d);
+    match diff(&c, &r) {
+        Some(d) => Err(format!("C and Rust differ for {:?}\n{}", args, d)),
+        None => Ok(c),
     }
-    c
+}
+
+/// Run C then Rust in the same prepared directory; panic on any difference.
+fn same_dir(args: &[&str], stdin: &[u8]) -> Outcome {
+    try_same_dir(args, stdin).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// Same, but compare the output after decoding it with the C `bsdcat` (compressors need not
@@ -261,10 +266,22 @@ fn long_option_spellings() {
 
 #[test]
 fn out_every_format() {
+    let mut bad = vec![];
     for f in FORMATS {
-        same_dir(&["-o", "-H", f], LIST);
-        same_dir(&["-o", "--quiet", "--format", f], LIST);
+        for a in [vec!["-o", "-H", f], vec!["-o", "--quiet", "--format", f]] {
+            if let Err(e) = try_same_dir(&a, LIST) {
+                bad.push((
+                    f.to_string(),
+                    e.lines()
+                        .filter(|l| l.contains("bsdcpio:") || l.contains("exit code"))
+                        .take(2)
+                        .collect::<Vec<_>>()
+                        .join(" | "),
+                ));
+            }
+        }
     }
+    assert!(bad.is_empty(), "formats differing: {bad:#?}");
 }
 
 #[test]
