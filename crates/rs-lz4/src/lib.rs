@@ -3,6 +3,17 @@
 //! Zero dependencies, no `unsafe`. Behaviour (compressed bytes, return values,
 //! error codes) follows the C reference `lib/lz4.c`, `lib/lz4hc.c`,
 //! `lib/lz4frame.c` at tag `v1.9.4` on a 64-bit little-endian target.
+//!
+//! Known deviations from the C (all in call sequences that are undefined behaviour in C):
+//! * `frame::Dctx::decompress` reports `src_consumed = dst_written = 0` on an error, where C
+//!   leaves `*srcSizePtr`/`*dstSizePtr` at their input values; output written before the error
+//!   in the same call is not compared.
+//! * An invalid `block_mode` (> 1) combined with a mid-stream `flush` is not modelled (C then
+//!   overwrites its own dictionary inside the tmp buffer).
+//! * A `block_checksum_flag` > 1 is accepted but its (C: out-of-bounds) effect is not modelled.
+//! * `frame::CompressOptions::src_contiguous` replaces the C pointer-equality test used to
+//!   detect that `src` continues the previous `src` in memory (see `block::Stream`'s
+//!   `contiguous` argument).
 #![forbid(unsafe_code)]
 
 pub mod block;
