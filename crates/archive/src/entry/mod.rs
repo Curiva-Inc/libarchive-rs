@@ -10,7 +10,7 @@
 //! * No `struct archive *` back pointer: conversions never report errors to an archive.
 //! * `stat()` / `copy_stat()` use the crate's own [`Stat`] (Linux field set) instead of
 //!   `struct stat`; `archive-capi` converts.
-//! * Windows-only `archive_entry_copy_bhfi` is not ported (non-Windows target).
+//! * `archive_entry_copy_bhfi` (Windows) is the platform-independent `Entry::copy_bhfi`.
 //!
 //! C: libarchive/archive_entry.c, archive_entry_private.h, archive_entry_sparse.c,
 //! archive_entry_xattr.c, archive_entry_strmode.c, archive_entry_stat.c, archive_entry_copy_stat.c
@@ -23,6 +23,7 @@ use crate::string::ArchiveMString;
 
 #[path = "../acl.rs"]
 pub mod acl;
+mod bhfi;
 pub mod fflags;
 pub mod link_resolver;
 mod sparse;
@@ -34,6 +35,7 @@ mod tests;
 mod tests_string;
 mod xattr;
 
+pub use bhfi::ByHandleFileInfo;
 pub use link_resolver::LinkResolver;
 pub use stat::Stat;
 

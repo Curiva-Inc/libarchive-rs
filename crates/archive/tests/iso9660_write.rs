@@ -43,6 +43,16 @@ fn first_diff_desc(a: &[u8], b: &[u8]) -> String {
     }
 }
 
+/// Close statuses are equal. "Can't read temporary file(0)" is raised by the C with whatever `errno` the thread
+/// happened to hold (a read that returned 0 sets none), so only code and message are compared for it.
+fn same_close(c: &archive_oracle::Status, r: &archive_oracle::Status) -> bool {
+    if c == r {
+        return true;
+    }
+    let stale = c.message.as_deref() == Some(&b"Can't read temporary file(0)"[..]);
+    stale && c.code == r.code && c.message == r.message
+}
+
 /// Write with both, assert identical bytes / errors; returns the C report.
 fn compare(name: &str, entries: &[EntrySpec], wo: &WriteOptions) -> archive_oracle::WriteReport {
     eprintln!("case {name}");
@@ -51,7 +61,7 @@ fn compare(name: &str, entries: &[EntrySpec], wo: &WriteOptions) -> archive_orac
         wait_for_second_start();
         let c = archive_oracle::write_archive(entries, wo);
         let r = rs_write_archive(entries, wo);
-        let same_err = c.errors == r.errors && c.close == r.close;
+        let same_err = c.errors == r.errors && same_close(&c.close, &r.close);
         if c.bytes == r.bytes
             && same_err
             && c.format_code == r.format_code
@@ -163,7 +173,12 @@ fn compare_normalised(name: &str, entries: &[EntrySpec], wo: &WriteOptions) {
     let c = archive_oracle::write_archive(entries, wo);
     let r = rs_write_archive(entries, wo);
     assert_eq!(c.errors, r.errors, "{name}: errors");
-    assert_eq!(c.close, r.close, "{name}: close");
+    assert!(
+        same_close(&c.close, &r.close),
+        "{name}: close C {:?} R {:?}",
+        c.close,
+        r.close
+    );
     let (nc, nr) = (normalise_times(&c.bytes), normalise_times(&r.bytes));
     assert!(nc == nr, "{name}: {}", first_diff_desc(&nc, &nr));
 }

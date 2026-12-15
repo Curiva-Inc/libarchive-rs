@@ -2,10 +2,9 @@
 //!
 //! C: libarchive/archive_read_open_file.c (`archive_read_open_FILE`)
 
+use crate::plat::MetadataExt;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::MetadataExt;
 
 use super::{ArchiveRead, ReadSource};
 use crate::error::*;
@@ -119,7 +118,7 @@ impl ArchiveRead {
                 mine.size = st.len() as i64;
             }
         }
-        let _ = mine.file.as_raw_fd();
+        let _ = crate::plat::raw_fd(&mine.file);
         self.open(Box::new(mine))
     }
 }

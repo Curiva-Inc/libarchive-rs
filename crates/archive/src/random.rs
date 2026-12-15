@@ -11,6 +11,7 @@
 //! (seeded from the clock and process id, exactly the C's last resort), so
 //! `archive_random` never fails.
 
+#[cfg(unix)]
 use std::io::Read;
 use std::sync::Mutex;
 
@@ -36,6 +37,26 @@ static ARC4: Mutex<Arc4> = Mutex::new(Arc4 {
     stir_pid: 0,
     count: 0,
 });
+
+/// Kernel randomness: `/dev/urandom` on Unix.
+#[cfg(unix)]
+fn os_random(rnd: &mut [u8]) -> bool {
+    std::fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(rnd))
+        .is_ok()
+}
+
+/// DEVIATION: the C build for Windows asks `BCryptGenRandom`/`RtlGenRandom`; std seeds every `RandomState` from the
+/// same kernel source (`BCryptGenRandom`), so the keys of fresh `RandomState`s are used as the kernel entropy.
+#[cfg(windows)]
+fn os_random(rnd: &mut [u8]) -> bool {
+    use std::hash::{BuildHasher, Hasher, RandomState};
+    for chunk in rnd.chunks_mut(8) {
+        let v = RandomState::new().build_hasher().finish().to_le_bytes();
+        chunk.copy_from_slice(&v[..chunk.len()]);
+    }
+    true
+}
 
 impl Arc4 {
     // C: libarchive/archive_random.c:185 (arc4_init)
@@ -67,9 +88,7 @@ impl Arc4 {
             self.init();
             self.initialized = true;
         }
-        let done = std::fs::File::open("/dev/urandom")
-            .and_then(|mut f| f.read_exact(&mut rnd))
-            .is_ok();
+        let done = os_random(&mut rnd);
         if !done {
             // Last resort: clock and pid.
             let now = std::time::SystemTime::now()
@@ -133,9 +152,7 @@ pub fn archive_random(buf: &mut [u8]) -> i32 {
     if buf.is_empty() {
         return ARCHIVE_OK;
     }
-    let from_kernel = std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(buf))
-        .is_ok();
+    let from_kernel = os_random(buf);
     if !from_kernel {
         let mut g = ARC4.lock().unwrap_or_else(|e| e.into_inner());
         g.random_buf(buf);

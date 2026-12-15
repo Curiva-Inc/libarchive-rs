@@ -18,6 +18,9 @@ rs-lz4 = { path = "../rs-lz4" }
 rs-zstd = { path = "../rs-zstd" }
 rs-digest = { path = "../rs-digest" }
 rs-xml = { path = "../rs-xml" }
+
+# Only the Unix disk layer (`disk/`) uses libc; the rest of the crate is std-only and builds for Windows.
+[target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [dev-dependencies]

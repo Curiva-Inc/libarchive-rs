@@ -673,7 +673,7 @@ mod tests {
     /// `mode TAB rules(joined by 0x01) TAB name TAB retval TAB result`; `ERR` marks rules the C
     /// rejects). Set `SUBST_DIFF_FILE` to run it.
     #[test]
-    #[ignore]
+    #[ignore = "needs SUBST_DIFF_FILE (output of a C subst.c driver)"]
     fn differential_against_c_file() {
         let path = std::env::var("SUBST_DIFF_FILE").expect("SUBST_DIFF_FILE");
         let data = std::fs::read(path).unwrap();

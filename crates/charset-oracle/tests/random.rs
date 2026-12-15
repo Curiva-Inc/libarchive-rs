@@ -183,7 +183,7 @@ fn random_cross_charsets() {
 /// Survey (ignored by default): which (locale, charset, direction) pairs among
 /// all charsets disagree with glibc. `cargo test --test random survey -- --ignored --nocapture`
 #[test]
-#[ignore]
+#[ignore = "survey tool, not a check: lists glibc cross-charset pairs that disagree"]
 fn survey_cross_pairs() {
     std::panic::set_hook(Box::new(|_| {}));
     let all = all_charsets();

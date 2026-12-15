@@ -47,7 +47,6 @@ fmt_bytes! {
     fmt_shar => ["-cf", "out.arc", "--format=shar"];
     fmt_shardump => ["-cf", "out.arc", "--format=shardump"];
     fmt_ar => ["-cf", "out.arc", "--format=ar"];
-    #[ignore = "zip writer not on this branch yet"]
     fmt_zip => ["-cf", "out.arc", "--format=zip"];
     fmt_mtree => ["-cf", "out.arc", "--format=mtree"];
     fmt_raw => ["-cf", "out.arc", "--format=raw"];
@@ -108,7 +107,6 @@ fmt_bytes! {
     options_gzip_level => ["-czf", "out.arc", "--options=gzip:compression-level=1"];
     options_gzip_level9 => ["-czf", "out.arc", "--options=gzip:compression-level=9"];
     options_xz_level => ["-cJf", "out.arc", "--options=xz:compression-level=1"];
-    #[ignore = "zip writer not on this branch yet"]
     options_zip_store => ["-cf", "out.arc", "--format=zip", "--options=zip:compression=store"];
     options_pax_none => ["-cf", "out.arc", "--format=pax", "--options=!xattr"];
     interactive_empty_stdin => ["-cwf", "out.arc"];
@@ -123,13 +121,12 @@ fmt_list! {
     fmt_odc => ["-cf", "out.arc", "--format=odc"];
     fmt_iso => ["-cf", "out.arc", "--format=iso9660"];
     fmt_warc => ["-cf", "out.arc", "--format=warc"];
-    #[ignore = "xar writer not on this branch yet"]
+    #[ignore = "the C oracle bsdtar is built without libxml2, so it has no xar writer to compare against"]
     fmt_xar => ["-cf", "out.arc", "--format=xar"];
     fmt_7zip => ["-cf", "out.arc", "--format=7zip"];
     // The synthesised "." entry carries the current time.
     fmt_mtree_classic => ["-cf", "out.arc", "--format=mtree-classic"];
     auto_cpio => ["-caf", "out.arc.cpio"];
-    #[ignore = "zip writer not on this branch yet"]
     auto_zip => ["-caf", "out.arc.zip"];
     auto_7z => ["-caf", "out.arc.7z"];
 }

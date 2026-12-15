@@ -2,9 +2,9 @@
 //!
 //! C: libarchive/archive_write_open_filename.c
 
+use crate::plat::{FileTypeExt, MetadataExt, OpenOptionsExt};
 use std::fs::File;
 use std::io::Write;
-use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt};
 
 use super::{ArchiveWrite, WriteSink};
 use crate::error::*;

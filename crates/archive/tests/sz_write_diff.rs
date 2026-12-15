@@ -394,7 +394,6 @@ fn zstd_levels() {
 }
 
 #[test]
-#[ignore = "rs-zstd: long-distance matching (enabled automatically at level 22) is not ported yet"]
 fn zstd_level_22() {
     let o = WriteOptions::new("7zip").option("7zip:compression=zstd,7zip:compression-level=22");
     compare("zstd level 22", &[file("a", data(3, 150_000, 1))], &o);

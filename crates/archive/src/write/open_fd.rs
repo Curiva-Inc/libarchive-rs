@@ -2,10 +2,9 @@
 //!
 //! C: libarchive/archive_write_open_fd.c
 
+use crate::plat::{FileTypeExt, MetadataExt};
 use std::fs::File;
 use std::io::Write;
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::{FileTypeExt, MetadataExt};
 
 use super::{ArchiveWrite, WriteSink};
 use crate::error::*;
@@ -20,7 +19,7 @@ pub struct FdSink {
 
 impl FdSink {
     pub fn new(file: File) -> FdSink {
-        let fd = file.as_raw_fd();
+        let fd = crate::plat::raw_fd(&file);
         FdSink {
             file: Some(file),
             fd,
@@ -85,8 +84,7 @@ impl WriteSink for FdSink {
     fn free(&mut self, _a: &mut ArchiveWrite) -> Status {
         if let Some(f) = self.file.take() {
             if !self.close_on_close {
-                use std::os::fd::IntoRawFd;
-                let _ = f.into_raw_fd();
+                crate::plat::release_file(f);
             }
         }
         Status::Ok

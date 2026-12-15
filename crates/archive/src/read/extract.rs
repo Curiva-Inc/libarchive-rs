@@ -62,6 +62,24 @@ impl ArchiveRead {
 
     /// `archive_read_extract(a, entry, flags)`.
     pub fn extract(&mut self, entry: &mut Entry, flags: i32) -> Status {
+        #[cfg(unix)]
+        {
+            self.extract_to_disk(entry, flags)
+        }
+        #[cfg(not(unix))]
+        {
+            // DEVIATION: archive_write_disk_windows.c is not ported (docs/deviations.md "Windows").
+            let _ = (entry, flags);
+            self.archive.set_error(
+                ARCHIVE_ERRNO_MISC,
+                "archive_write_disk is not available on this platform",
+            );
+            Status::Fatal
+        }
+    }
+
+    #[cfg(unix)]
+    fn extract_to_disk(&mut self, entry: &mut Entry, flags: i32) -> Status {
         self.get_extract();
         // If we haven't initialized the archive_write_disk object, do it now.
         let need_init = self.extract.as_ref().unwrap().ad.is_none();

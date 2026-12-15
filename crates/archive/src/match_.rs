@@ -12,8 +12,8 @@
 //!   converted lossily).
 //! * `ARCHIVE_STATE_NEW` is the only state an `ArchiveMatch` ever has (as in C).
 
+use crate::plat::MetadataExt;
 use std::collections::BTreeMap;
-use std::os::unix::fs::MetadataExt;
 
 use crate::entry::{Entry, OptBytes};
 use crate::error::*;
@@ -892,8 +892,7 @@ impl ArchiveMatch {
                 return Status::Failed;
             }
         };
-        use std::os::unix::ffi::OsStrExt;
-        match std::fs::metadata(std::ffi::OsStr::from_bytes(p)) {
+        match std::fs::metadata(&*crate::plat::os_str(p)) {
             Err(e) => {
                 self.archive
                     .set_error(e.raw_os_error().unwrap_or(0), "Failed to stat()");
