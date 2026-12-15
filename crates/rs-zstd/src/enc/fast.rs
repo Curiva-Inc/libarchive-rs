@@ -87,7 +87,7 @@ fn fast_nodict(
     let loaded = ms.loaded_dict_end;
     let prefix_start_index = lowest_prefix_index(dict_limit, loaded, end_index, cp.window_log) as usize;
     let iend = istart + src_size;
-    let ilimit = iend - HASH_READ_SIZE;
+    let ilimit = iend.saturating_sub(HASH_READ_SIZE);
     let mut anchor = istart;
     let mut ip0 = istart;
     let mut rep_offset1 = rep[0];
@@ -262,7 +262,7 @@ pub fn compress_block_fast_dict_match_state(
     let prefix_start_index = ms.window.dict_limit;
     let prefix_start = prefix_start_index as usize;
     let iend = istart + src_size;
-    let ilimit = iend - HASH_READ_SIZE;
+    let ilimit = iend.saturating_sub(HASH_READ_SIZE);
     let mut offset_1 = rep[0];
     let mut offset_2 = rep[1];
     let dms_rc = ms.dict_match_state.clone().unwrap();
@@ -448,7 +448,7 @@ pub fn compress_block_fast_ext_dict(
     let prefix_start = prefix_start_index as usize;
     let dict_end = prefix_start;
     let iend = istart + src_size;
-    let ilimit = iend - 8;
+    let ilimit = iend.saturating_sub(8);
     let mut offset_1 = rep[0];
     let mut offset_2 = rep[1];
     let mut offset_saved1 = 0u32;

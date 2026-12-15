@@ -81,7 +81,7 @@ fn no_dict(ms: &mut MatchState, seq: &mut SeqStore, rep: &mut [u32; 3], src: usi
     let pli = lowest_prefix_index(ms.window.dict_limit, ms.loaded_dict_end, end_index, cp.window_log);
     let prefix_lowest = pli as usize;
     let iend = istart + src_size;
-    let ilimit = iend.wrapping_sub(HASH_READ_SIZE);
+    let ilimit = iend.saturating_sub(HASH_READ_SIZE);
     let mut offset_1 = rep[0];
     let mut offset_2 = rep[1];
     let mut offset_saved1 = 0u32;
@@ -231,7 +231,7 @@ fn dict_match_state(ms: &mut MatchState, seq: &mut SeqStore, rep: &mut [u32; 3],
     let pli = lowest_prefix_index(ms.window.dict_limit, ms.loaded_dict_end, end_index, cp.window_log);
     let prefix_lowest = pli as usize;
     let iend = istart + src_size;
-    let ilimit = iend.wrapping_sub(HASH_READ_SIZE);
+    let ilimit = iend.saturating_sub(HASH_READ_SIZE);
     let mut offset_1 = rep[0];
     let mut offset_2 = rep[1];
     let dms_rc = ms.dict_match_state.clone().unwrap();
@@ -455,7 +455,7 @@ fn ext_dict(ms: &mut MatchState, seq: &mut SeqStore, rep: &mut [u32; 3], src: us
     let mut ip = istart;
     let mut anchor = istart;
     let iend = istart + src_size;
-    let ilimit = iend.wrapping_sub(8);
+    let ilimit = iend.saturating_sub(8);
     let end_index = (istart + src_size) as u32;
     let low_limit = get_lowest_match_index(ms, end_index, cp.window_log);
     let dict_start_index = low_limit;
