@@ -268,13 +268,13 @@ fn build(s: &Spec) -> Vec<u8> {
         out.extend_from_slice(&hres.to_le_bytes());
         out.push(fres);
         out.push(dres);
-        out.extend(std::iter::repeat(0x77).take(hres as usize));
+        out.extend(std::iter::repeat_n(0x77, hres as usize));
     }
     for (i, f) in s.folders.iter().enumerate() {
         out.extend_from_slice(&(fold_offsets[i] as u32).to_le_bytes());
         out.extend_from_slice(&(f.blocks.len() as u16).to_le_bytes());
         out.extend_from_slice(&f.ctype.to_le_bytes());
-        out.extend(std::iter::repeat(0x33).take(fres as usize));
+        out.extend(std::iter::repeat_n(0x33, fres as usize));
     }
     out.extend_from_slice(&files_bytes);
     out.extend_from_slice(&data);
@@ -319,7 +319,11 @@ fn lzx_uncompressed(data: &[u8], first: bool) -> Vec<u8> {
             }
         }
     }
-    let mut w = Bw { words: Vec::new(), acc: 0, nb: 0 };
+    let mut w = Bw {
+        words: Vec::new(),
+        acc: 0,
+        nb: 0,
+    };
     if first {
         w.put(0, 1); // no translation
     }
@@ -417,7 +421,10 @@ fn synth_set() -> Vec<(String, Vec<u8>)> {
                 reserve,
                 checksums,
             };
-            v.push((format!("none r{} c{}", reserve.is_some(), checksums), build(&spec)));
+            v.push((
+                format!("none r{} c{}", reserve.is_some(), checksums),
+                build(&spec),
+            ));
         }
     }
 
@@ -583,9 +590,9 @@ fn sfx_prefix_matches_oracle() {
     init();
     let (_, data) = &reference_cabs()[0];
     let mut pe = b"MZ".to_vec();
-    pe.extend(std::iter::repeat(0x90).take(5000));
+    pe.extend(std::iter::repeat_n(0x90, 5000));
     pe.extend_from_slice(b"MSCF MSCF\0\0\0 junk");
-    pe.extend(std::iter::repeat(0x91).take(300));
+    pe.extend(std::iter::repeat_n(0x91, 300));
     pe.extend_from_slice(data);
     for cs in [None, Some(100usize), Some(5000)] {
         let o = ReadOptions {
@@ -692,8 +699,10 @@ fn upstream_skip_first_entries_read_last() {
         "test_read_format_cab_3.cab",
     ] {
         let data = load_uu(n);
-        let mut o = ReadOptions::default();
-        o.data_mode = DataMode::None;
+        let o = ReadOptions {
+            data_mode: DataMode::None,
+            ..Default::default()
+        };
         assert!(diff_read(&data, &o).is_none(), "{n}");
         let r = rs_read_archive(&data, &ReadOptions::default());
         assert_eq!(r.entries.last().unwrap().data, FILE2);
@@ -756,4 +765,696 @@ fn compact(d: &str) -> String {
         &c[lo..(k + 120).min(c.len())],
         &r[lo..(k + 120).min(r.len())]
     )
+}
+
+// ---------------------------------------------------------------------------------------------
+// A small LZX encoder (fixed canonical trees) so verbatim, aligned-offset, uncompressed blocks,
+// repeated offsets, E8 translation and multi-window sizes are exercised against the C.
+// ---------------------------------------------------------------------------------------------
+
+struct Bw {
+    words: Vec<u16>,
+    acc: u32,
+    nb: u32,
+}
+
+impl Bw {
+    fn new() -> Bw {
+        Bw {
+            words: Vec::new(),
+            acc: 0,
+            nb: 0,
+        }
+    }
+    fn put(&mut self, v: u32, n: u32) {
+        for i in (0..n).rev() {
+            self.acc = (self.acc << 1) | ((v >> i) & 1);
+            self.nb += 1;
+            if self.nb == 16 {
+                self.words.push(self.acc as u16);
+                self.acc = 0;
+                self.nb = 0;
+            }
+        }
+    }
+    fn is_aligned(&self) -> bool {
+        self.nb == 0
+    }
+    fn align(&mut self) {
+        if self.nb != 0 {
+            let pad = 16 - self.nb;
+            self.put(0, pad);
+        }
+    }
+    fn bytes(mut self) -> Vec<u8> {
+        self.align();
+        let mut out = Vec::new();
+        for w in self.words {
+            out.extend_from_slice(&w.to_le_bytes());
+        }
+        out
+    }
+}
+
+/// Canonical codes (shorter first, ascending symbol) for `lens`.
+fn canon(lens: &[u8]) -> Vec<(u32, u32)> {
+    let mut codes = vec![(0u32, 0u32); lens.len()];
+    let mut ptn = 0u32;
+    for l in 1..=16u8 {
+        for (s, &sl) in lens.iter().enumerate() {
+            if sl == l {
+                codes[s] = (ptn, l as u32);
+                ptn += 1;
+            }
+        }
+        ptn <<= 1;
+    }
+    codes
+}
+
+/// A complete code over `n` symbols: the first `2^L - n` get length L-1, the rest L.
+fn complete_lens(n: usize) -> Vec<u8> {
+    let mut l = 1;
+    while (1usize << l) < n {
+        l += 1;
+    }
+    let short = (1usize << l) - n;
+    (0..n)
+        .map(|i| if i < short { (l - 1) as u8 } else { l as u8 })
+        .collect()
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Verbatim,
+    Aligned,
+    Uncompressed,
+}
+
+struct Lzx {
+    w_bits: u32,
+    translation: Option<u32>,
+    first: bool,
+    main_prev: Vec<u8>,
+    len_prev: Vec<u8>,
+    main_lens: Vec<u8>,
+    len_lens: Vec<u8>,
+    pos_base: Vec<(i32, i32)>,
+    r: [i32; 3],
+    hist: Vec<u8>,
+}
+
+impl Lzx {
+    fn new(w_bits: u32, translation: Option<u32>) -> Lzx {
+        let slots = [30, 32, 34, 36, 38, 42, 50, 66, 98, 162, 290][(w_bits - 15) as usize];
+        let n = 256 + slots * 8;
+        let mut base_inc = [0i32; 18];
+        for (f, b) in base_inc.iter_mut().enumerate() {
+            *b = 1 << f;
+        }
+        let (mut base, mut footer) = (0i32, 0i32);
+        let mut pos = Vec::new();
+        for slot in 0..slots as i32 {
+            if footer == 0 {
+                base = slot;
+            } else {
+                base += base_inc[footer as usize];
+            }
+            if footer < 17 {
+                footer = -2;
+                let mut n = base;
+                while n != 0 {
+                    footer += 1;
+                    n >>= 1;
+                }
+                if footer <= 0 {
+                    footer = 0;
+                }
+            }
+            pos.push((base, footer));
+        }
+        Lzx {
+            w_bits,
+            translation,
+            first: true,
+            main_prev: vec![0; n],
+            len_prev: vec![0; 249],
+            main_lens: complete_lens(n),
+            len_lens: complete_lens(249),
+            pos_base: pos,
+            r: [1, 1, 1],
+            hist: Vec::new(),
+        }
+    }
+
+    /// Pretree: write 20 4-bit lengths for the symbols in `used`, return the canonical codes.
+    fn write_pretree(bw: &mut Bw, used: &[usize]) -> Vec<(u32, u32)> {
+        let mut u: Vec<usize> = used.to_vec();
+        u.sort();
+        u.dedup();
+        let mut k = 0;
+        while u.len() < 2 {
+            // dummy symbol
+            while u.contains(&k) || k == 17 || k == 18 || k == 19 {
+                k += 1;
+            }
+            u.push(k);
+            u.sort();
+        }
+        let mut lens = vec![0u8; 20];
+        match u.len() {
+            2 => {
+                lens[u[0]] = 1;
+                lens[u[1]] = 1;
+            }
+            3 => {
+                lens[u[0]] = 1;
+                lens[u[1]] = 2;
+                lens[u[2]] = 2;
+            }
+            _ => panic!("pretree with {} symbols", u.len()),
+        }
+        for l in &lens {
+            bw.put(*l as u32, 4);
+        }
+        canon(&lens)
+    }
+
+    fn write_lens(bw: &mut Bw, prev: &mut [u8], new: &[u8], lo: usize, hi: usize) {
+        let syms: Vec<usize> = (lo..hi)
+            .map(|i| ((prev[i] as i32 - new[i] as i32 + 17) % 17) as usize)
+            .collect();
+        let codes = Lzx::write_pretree(bw, &syms);
+        for s in syms {
+            bw.put(codes[s].0, codes[s].1);
+        }
+        prev[lo..hi].copy_from_slice(&new[lo..hi]);
+    }
+
+    fn slot_for(&self, f: i32) -> usize {
+        let mut s = 0;
+        for (i, (b, _)) in self.pos_base.iter().enumerate() {
+            if *b <= f {
+                s = i;
+            }
+        }
+        s
+    }
+
+    fn encode(&mut self, chunk: &[u8], kind: Kind) -> Vec<u8> {
+        let mut bw = Bw::new();
+        if self.first {
+            match self.translation {
+                None => bw.put(0, 1),
+                Some(sz) => {
+                    bw.put(1, 1);
+                    bw.put(sz >> 16, 16);
+                    bw.put(sz & 0xffff, 16);
+                }
+            }
+            self.first = false;
+        }
+        let bt = match kind {
+            Kind::Verbatim => 1,
+            Kind::Aligned => 2,
+            Kind::Uncompressed => 3,
+        };
+        bw.put(bt, 3);
+        bw.put((chunk.len() >> 16) as u32 & 0xff, 8);
+        bw.put(chunk.len() as u32 & 0xffff, 16);
+        if kind == Kind::Uncompressed {
+            if bw.is_aligned() {
+                bw.put(0, 16);
+            } else {
+                bw.align();
+            }
+            let mut out = bw.bytes();
+            for r in self.r {
+                out.extend_from_slice(&(r as u32).to_le_bytes());
+            }
+            out.extend_from_slice(chunk);
+            if chunk.len() & 1 == 1 {
+                out.push(0);
+            }
+            self.hist.extend_from_slice(chunk);
+            return out;
+        }
+        if kind == Kind::Aligned {
+            for _ in 0..8 {
+                bw.put(3, 3);
+            }
+        }
+        let n = self.main_lens.len();
+        let (ml, ll) = (self.main_lens.clone(), self.len_lens.clone());
+        let mut mp = std::mem::take(&mut self.main_prev);
+        let mut lp = std::mem::take(&mut self.len_prev);
+        Lzx::write_lens(&mut bw, &mut mp, &ml, 0, 256);
+        Lzx::write_lens(&mut bw, &mut mp, &ml, 256, n);
+        Lzx::write_lens(&mut bw, &mut lp, &ll, 0, 249);
+        self.main_prev = mp;
+        self.len_prev = lp;
+        let mc = canon(&ml);
+        let lc = canon(&ll);
+
+        // greedy matcher
+        let hist_base = self.hist.len();
+        let mut all = self.hist.clone();
+        all.extend_from_slice(chunk);
+        let wsize = 1usize << self.w_bits;
+        let mut heads: std::collections::HashMap<[u8; 3], Vec<usize>> = Default::default();
+        let from = hist_base.saturating_sub(wsize);
+        for p in from..hist_base.saturating_sub(2) {
+            heads
+                .entry([all[p], all[p + 1], all[p + 2]])
+                .or_default()
+                .push(p);
+        }
+        let mut i = hist_base;
+        let end = all.len();
+        while i < end {
+            let max_len = (end - i).min(257);
+            let mut best: Option<(usize, usize)> = None; // (len, dist)
+            let try_dist = |d: usize, best: &mut Option<(usize, usize)>| {
+                if d == 0 || d > i || d > wsize - 1 {
+                    return;
+                }
+                let mut l = 0;
+                while l < max_len && all[i + l] == all[i + l - d] {
+                    l += 1;
+                }
+                if l >= 2 && best.is_none_or(|b| l > b.0) {
+                    *best = Some((l, d));
+                }
+            };
+            for rd in self.r {
+                try_dist(rd as usize, &mut best);
+            }
+            if i + 2 < end {
+                if let Some(v) = heads.get(&[all[i], all[i + 1], all[i + 2]]) {
+                    for &p in v.iter().rev().take(24) {
+                        try_dist(i - p, &mut best);
+                    }
+                }
+            }
+            match best {
+                Some((len, d)) if len >= 3 || self.r.contains(&(d as i32)) => {
+                    let lh = (len - 2).min(7);
+                    let (slot, footer_val): (usize, Option<(i32, i32)>);
+                    if d as i32 == self.r[0] {
+                        slot = 0;
+                        footer_val = None;
+                    } else if d as i32 == self.r[1] {
+                        slot = 1;
+                        footer_val = None;
+                        self.r.swap(0, 1);
+                    } else if d as i32 == self.r[2] {
+                        slot = 2;
+                        footer_val = None;
+                        self.r.swap(0, 2);
+                    } else {
+                        let f = d as i32 + 2;
+                        slot = self.slot_for(f);
+                        let (b, fb) = self.pos_base[slot];
+                        footer_val = Some((f - b, fb));
+                        self.r = [d as i32, self.r[0], self.r[1]];
+                    }
+                    let sym = 256 + (slot << 3 | lh);
+                    bw.put(mc[sym].0, mc[sym].1);
+                    if lh == 7 {
+                        let ls = len - 9;
+                        bw.put(lc[ls].0, lc[ls].1);
+                    }
+                    if let Some((v, fb)) = footer_val {
+                        if kind == Kind::Aligned && fb >= 3 {
+                            bw.put((v >> 3) as u32, (fb - 3) as u32);
+                            bw.put((v & 7) as u32, 3);
+                        } else {
+                            bw.put(v as u32, fb as u32);
+                        }
+                    }
+                    for k in i..i + len {
+                        if k + 2 < end && k >= hist_base {
+                            heads
+                                .entry([all[k], all[k + 1], all[k + 2]])
+                                .or_default()
+                                .push(k);
+                        }
+                    }
+                    i += len;
+                }
+                _ => {
+                    let c = all[i] as usize;
+                    bw.put(mc[c].0, mc[c].1);
+                    if i + 2 < end {
+                        heads
+                            .entry([all[i], all[i + 1], all[i + 2]])
+                            .or_default()
+                            .push(i);
+                    }
+                    i += 1;
+                }
+            }
+        }
+        self.hist = all;
+        bw.bytes()
+    }
+}
+
+fn lzx_plain(size: usize, seed: u64) -> Vec<u8> {
+    let mut rng = Rng(seed);
+    let words: [&[u8]; 6] = [
+        b"alpha ",
+        b"beta ",
+        b"gamma\n",
+        b"delta delta ",
+        b"\xe8\x10\x00\x00\x00 ",
+        b"epsilon\x00\x00",
+    ];
+    let mut v = Vec::new();
+    while v.len() < size {
+        match rng.below(10) {
+            0 => {
+                for _ in 0..rng.below(30) {
+                    v.push(rng.next() as u8);
+                }
+            }
+            1 if v.len() > 6000 => {
+                let s = rng.below(v.len() - 3000);
+                let l = 100 + rng.below(2000);
+                let seg: Vec<u8> = v[s..s + l].to_vec();
+                v.extend_from_slice(&seg);
+            }
+            2 => {
+                v.push(0xE8);
+                v.extend_from_slice(&(rng.below(200000) as i32 - 5000).to_le_bytes());
+            }
+            _ => v.extend_from_slice(words[rng.below(words.len())]),
+        }
+    }
+    v.truncate(size);
+    v
+}
+
+fn lzx_cab(w_bits: u32, translation: Option<u32>, plain: &[u8], kinds: &[Kind]) -> Vec<u8> {
+    let mut enc = Lzx::new(w_bits, translation);
+    let mut blocks = Vec::new();
+    for (i, c) in plain.chunks(0x8000).enumerate() {
+        let k = kinds[i % kinds.len()];
+        blocks.push(Blk {
+            comp: enc.encode(c, k),
+            usize_: c.len() as u16,
+        });
+    }
+    let half = plain.len() as u32 / 2;
+    let spec = Spec {
+        folders: vec![Fol {
+            ctype: 3 | ((w_bits as u16) << 8),
+            blocks,
+        }],
+        files: vec![
+            Fil {
+                name: b"one.bin".to_vec(),
+                size: half,
+                off: 0,
+                folder: 0,
+                attr: 0,
+            },
+            Fil {
+                name: b"two.bin".to_vec(),
+                size: plain.len() as u32 - half,
+                off: half,
+                folder: 0,
+                attr: 0,
+            },
+        ],
+        reserve: None,
+        checksums: true,
+    };
+    build(&spec)
+}
+
+/// Undo `lzx_translation` so the expected plaintext can be checked without the C.
+fn lzx_expected(plain: &[u8], translation: Option<u32>) -> Vec<u8> {
+    // The encoder does not pre-translate, so a decoder with translation enabled turns E8 call
+    // operands into something else; just return the raw data when translation is off.
+    let _ = translation;
+    plain.to_vec()
+}
+
+type LzxCase = (String, Vec<u8>, Vec<u8>, Option<u32>);
+
+fn lzx_configs() -> Vec<LzxCase> {
+    let mut v = Vec::new();
+    let kinds_sets: [(&str, Vec<Kind>); 4] = [
+        ("verb", vec![Kind::Verbatim]),
+        ("aln", vec![Kind::Aligned]),
+        (
+            "mix",
+            vec![
+                Kind::Verbatim,
+                Kind::Aligned,
+                Kind::Uncompressed,
+                Kind::Aligned,
+            ],
+        ),
+        ("unc", vec![Kind::Verbatim, Kind::Uncompressed]),
+    ];
+    for w in [15u32, 16, 17, 19, 21] {
+        for (kn, ks) in &kinds_sets {
+            for tr in [None, Some(0x0010_0000u32)] {
+                let size = 0x8000 * 3 + 12345 + w as usize;
+                let plain = lzx_plain(size, 7 + w as u64);
+                let cab = lzx_cab(w, tr, &plain, ks);
+                v.push((format!("lzx w{w} {kn} tr{}", tr.is_some()), cab, plain, tr));
+            }
+        }
+    }
+    v
+}
+
+#[test]
+fn lzx_encoded_cabinets_match_oracle_and_plaintext() {
+    init();
+    for (name, cab, plain, tr) in lzx_configs() {
+        let o = cab_opts();
+        if let Some(d) = diff_read(&cab, &o) {
+            panic!("{name}: {}", compact(&d));
+        }
+        let o2 = ReadOptions {
+            chunk_size: Some(777),
+            data_mode: DataMode::Read(1000),
+            ..cab_opts()
+        };
+        if let Some(d) = diff_read(&cab, &o2) {
+            panic!("{name} chunked: {}", compact(&d));
+        }
+        let o3 = ReadOptions {
+            data_mode: DataMode::None,
+            ..cab_opts()
+        };
+        if let Some(d) = diff_read(&cab, &o3) {
+            panic!("{name} skip: {}", compact(&d));
+        }
+        let r = rs_read_archive(&cab, &cab_opts());
+        assert_eq!(r.entries.len(), 2, "{name}");
+        let got: Vec<u8> = r.entries.iter().flat_map(|e| e.data.clone()).collect();
+        if tr.is_none() {
+            assert_eq!(
+                got,
+                lzx_expected(&plain, tr),
+                "{name}: decoded data differs"
+            );
+        } else {
+            assert_eq!(got.len(), plain.len(), "{name}");
+        }
+        for e in &r.entries {
+            assert_eq!(e.data_error, None, "{name}");
+        }
+    }
+}
+
+#[test]
+fn mutated_lzx_encoded_cabinets_match_oracle() {
+    init();
+    let mut bad = 0;
+    let mut total = 0;
+    for (i, (name, cab, _, _)) in lzx_configs().iter().enumerate() {
+        if i % 2 == 1 {
+            continue;
+        }
+        let o = if i % 4 == 0 {
+            cab_opts()
+        } else {
+            ReadOptions {
+                chunk_size: Some(500 + i),
+                ..cab_opts()
+            }
+        };
+        bad += mutation_run(name, cab, 0x77aa + i as u64, 40, &o);
+        total += 40;
+    }
+    eprintln!("lzx mutations: {total}, differing: {bad}");
+    assert_eq!(bad, 0);
+}
+
+// ---------------------------------------------------------------------------------------------
+// MSZIP with the previous CFDATA as preset dictionary (what makecab does)
+// ---------------------------------------------------------------------------------------------
+
+fn mszip_dict_cab(plain: &[u8], level: i32) -> Vec<u8> {
+    let mut blocks = Vec::new();
+    let mut d = rs_zlib::Deflater::new(level, 8, -15, 8, 0).unwrap();
+    for (i, c) in plain.chunks(0x8000).enumerate() {
+        d.reset();
+        if i > 0 {
+            let prev = &plain[(i - 1) * 0x8000..i * 0x8000];
+            assert_eq!(d.set_dictionary(prev), 0);
+        }
+        let mut out = vec![0u8; c.len() * 2 + 100];
+        let (r, _cin, cout) = d.deflate(c, &mut out, rs_zlib::Z_FINISH);
+        assert_eq!(r, rs_zlib::Z_STREAM_END);
+        let mut comp = vec![b'C', b'K'];
+        comp.extend_from_slice(&out[..cout]);
+        blocks.push(Blk {
+            comp,
+            usize_: c.len() as u16,
+        });
+    }
+    let half = plain.len() as u32 / 3;
+    build(&Spec {
+        folders: vec![Fol { ctype: 1, blocks }],
+        files: vec![
+            Fil {
+                name: b"m1".to_vec(),
+                size: half,
+                off: 0,
+                folder: 0,
+                attr: 0,
+            },
+            Fil {
+                name: b"m2".to_vec(),
+                size: plain.len() as u32 - half,
+                off: half,
+                folder: 0,
+                attr: 0,
+            },
+        ],
+        reserve: None,
+        checksums: true,
+    })
+}
+
+#[test]
+fn mszip_with_dictionary_matches_oracle_and_plaintext() {
+    init();
+    for level in [1, 6, 9] {
+        let plain = lzx_plain(0x8000 * 3 + 999, 4242 + level as u64);
+        let cab = mszip_dict_cab(&plain, level);
+        for (i, o) in variants().iter().enumerate() {
+            if let Some(d) = diff_read(&cab, o) {
+                panic!("level {level} variant {i}: {}", compact(&d));
+            }
+        }
+        let r = rs_read_archive(&cab, &cab_opts());
+        let got: Vec<u8> = r.entries.iter().flat_map(|e| e.data.clone()).collect();
+        assert_eq!(got, plain, "level {level}");
+        let bad = mutation_run("mszip-dict", &cab, 31337 + level as u64, 150, &cab_opts());
+        assert_eq!(bad, 0);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Header-focused tests: PREV/NEXT cabinet strings, multivolume warning, header mutations
+// ---------------------------------------------------------------------------------------------
+
+/// Insert `strings` after the fixed 36-byte header (no reserve area) and set `flags`.
+fn patch_header(cab: &[u8], flags: u16, strings: &[u8], cabinet: u16) -> Vec<u8> {
+    let add = strings.len() as u32;
+    let mut v = cab[..36].to_vec();
+    v.extend_from_slice(strings);
+    v.extend_from_slice(&cab[36..]);
+    let bump = |v: &mut Vec<u8>, at: usize| {
+        let x = u32::from_le_bytes([v[at], v[at + 1], v[at + 2], v[at + 3]]) + add;
+        v[at..at + 4].copy_from_slice(&x.to_le_bytes());
+    };
+    bump(&mut v, 8);
+    bump(&mut v, 16);
+    let nfold = u16::from_le_bytes([v[26], v[27]]) as usize;
+    for i in 0..nfold {
+        bump(&mut v, 36 + strings.len() + i * 8);
+    }
+    v[30..32].copy_from_slice(&flags.to_le_bytes());
+    v[34..36].copy_from_slice(&cabinet.to_le_bytes());
+    v
+}
+
+#[test]
+fn prev_next_cabinet_headers_match_oracle() {
+    init();
+    let base = synth_set()
+        .into_iter()
+        .find(|(n, _)| n.starts_with("mszip stored=false"))
+        .unwrap()
+        .1;
+    let cases: Vec<(u16, Vec<u8>, u16)> = vec![
+        (2, b"next.cab\0disk2\0".to_vec(), 0),
+        (1, b"prev.cab\0disk0\0".to_vec(), 1),
+        (3, b"prev.cab\0disk0\0next.cab\0disk2\0".to_vec(), 1),
+        (2, b"\0disk2\0".to_vec(), 0),    // empty name: invalid
+        (2, b"next.cab\0\0".to_vec(), 0), // empty disk: invalid
+        (2, vec![b'a'; 300], 0),          // unterminated within 255: invalid
+        (0, vec![], 5),                   // cabinet number only
+    ];
+    for (i, (flags, s, cabinet)) in cases.iter().enumerate() {
+        let cab = patch_header(&base, *flags, s, *cabinet);
+        for (j, o) in variants().iter().enumerate() {
+            if let Some(d) = diff_read(&cab, o) {
+                panic!("case {i} variant {j}: {}", compact(&d));
+            }
+        }
+        let bad = mutation_run("hdr", &cab, 5000 + i as u64, 60, &cab_opts());
+        assert_eq!(bad, 0);
+    }
+    // The multivolume warning is reported by the first header call.
+    let cab = patch_header(&base, 2, b"next.cab\0disk2\0", 0);
+    let r = rs_read_archive(&cab, &cab_opts());
+    assert_eq!(r.entries[0].header.code, -20);
+    assert_eq!(
+        r.entries[0].header.message.as_ref().unwrap().0,
+        b"Multivolume cabinet file is unsupported"
+    );
+}
+
+#[test]
+fn header_region_mutations_match_oracle() {
+    init();
+    let mut bad = 0;
+    let mut total = 0;
+    let mut corpus: Vec<(String, Vec<u8>)> = reference_cabs();
+    corpus.extend(synth_set());
+    for (ci, (name, data)) in corpus.iter().enumerate() {
+        let mut rng = Rng(0xfeed + ci as u64);
+        let region = data.len().min(200);
+        for k in 0..120 {
+            let mut m = data.clone();
+            for _ in 0..1 + rng.below(3) {
+                let at = rng.below(region);
+                m[at] = match rng.below(4) {
+                    0 => m[at] ^ (1 << rng.below(8)),
+                    1 => rng.next() as u8,
+                    2 => 0xff,
+                    _ => 0,
+                };
+            }
+            total += 1;
+            if let Some(d) = diff_read(&m, &cab_opts()) {
+                bad += 1;
+                if bad <= 3 {
+                    eprintln!("HDR MUTATION DIFF {name} #{k}: {}", compact(&d));
+                }
+            }
+        }
+    }
+    eprintln!("header mutations: {total}, differing: {bad}");
+    assert_eq!(bad, 0);
 }

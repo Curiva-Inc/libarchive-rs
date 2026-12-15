@@ -462,7 +462,11 @@ impl Lzx {
     fn read_bitlen(&mut self, io: &mut Io, which: u8, end: i32) -> i32 {
         let inp = io.inp;
         let mut i = self.loop_;
-        let d = if which == 0 { &mut self.mt } else { &mut self.lt };
+        let d = if which == 0 {
+            &mut self.mt
+        } else {
+            &mut self.lt
+        };
         let br = &mut self.br;
         let pt = &self.pt;
         if i == 0 {
@@ -1058,7 +1062,10 @@ impl Lzx {
                         copy_pos = br_bits(&bre, offset_bits) as i32;
                         br_consume(&mut bre, offset_bits);
                     }
-                    let base = self.pos_tbl.get(position_slot as usize).map_or(0, |p| p.base);
+                    let base = self
+                        .pos_tbl
+                        .get(position_slot as usize)
+                        .map_or(0, |p| p.base);
                     copy_pos = copy_pos.wrapping_add(base - 2);
                     r2 = r1;
                     r1 = r0;
@@ -1320,10 +1327,8 @@ fn cab_convert_path_separator_1(fn_: &mut [u8], attr: u8) -> i32 {
             }
             fn_[i] = b'/';
             mb = false;
-        } else if fn_[i] & 0x80 != 0 && attr & ATTR_NAME_IS_UTF == 0 {
-            mb = true;
         } else {
-            mb = false;
+            mb = fn_[i] & 0x80 != 0 && attr & ATTR_NAME_IS_UTF == 0;
         }
         i += 1;
     }
@@ -1764,7 +1769,11 @@ impl Cab {
             l += cfdata_res;
         }
         let img = &cfdata.memimage;
-        let slice = if img.len() >= 4 + l { &img[4..4 + l] } else { &[][..] };
+        let slice = if img.len() >= 4 + l {
+            &img[4..4 + l]
+        } else {
+            &[][..]
+        };
         if slice.len() == l {
             cfdata.sum_calculated = cab_checksum_cfdata(slice, l, cfdata.sum_calculated);
         }
@@ -1959,7 +1968,10 @@ impl Cab {
                 },
             };
             if r != Z_OK {
-                ar.set_error(ARCHIVE_ERRNO_MISC, "Can't initialize deflate decompression.");
+                ar.set_error(
+                    ARCHIVE_ERRNO_MISC,
+                    "Can't initialize deflate decompression.",
+                );
                 return (Ptr::Null, ARCHIVE_FATAL as isize);
             }
             self.folder().decompress_init = true;
@@ -2002,9 +2014,7 @@ impl Cab {
                         early = Some(Step::NoMszip);
                     } else if bytes_avail <= mszip as isize {
                         if mszip == 2 {
-                            if input[0] != 0x43 {
-                                early = Some(Step::NoMszip);
-                            } else if bytes_avail > 1 && input[1] != 0x4b {
+                            if input[0] != 0x43 || (bytes_avail > 1 && input[1] != 0x4b) {
                                 early = Some(Step::NoMszip);
                             }
                         } else if input[0] != 0x4b {
@@ -2028,8 +2038,7 @@ impl Cab {
                     None => {
                         let stream = self.stream.as_mut().expect("inflate stream");
                         let out = &mut self.uncompressed_buffer[total_out..usize_ as usize];
-                        let (r, consumed, produced) =
-                            stream.inflate(&input[skip_sig..], out, 0);
+                        let (r, consumed, produced) = stream.inflate(&input[skip_sig..], out, 0);
                         match r {
                             Z_OK | Z_STREAM_END => {
                                 total_out += produced;
@@ -2185,7 +2194,10 @@ impl Cab {
             match r {
                 ARCHIVE_OK | ARCHIVE_EOF => {}
                 _ => {
-                    ar.set_error(ARCHIVE_ERRNO_MISC, format!("LZX decompression failed ({})", r));
+                    ar.set_error(
+                        ARCHIVE_ERRNO_MISC,
+                        format!("LZX decompression failed ({})", r),
+                    );
                     return (Ptr::Null, ARCHIVE_FATAL as isize);
                 }
             }
@@ -2354,7 +2366,8 @@ impl Cab {
             self.cab_offset += cbytes;
             let remaining = {
                 let c = self.cfd();
-                c.compressed_bytes_remaining = c.compressed_bytes_remaining.wrapping_sub(cbytes as u16);
+                c.compressed_bytes_remaining =
+                    c.compressed_bytes_remaining.wrapping_sub(cbytes as u16);
                 c.compressed_bytes_remaining
             };
             if remaining == 0 {
@@ -2549,7 +2562,8 @@ impl FormatReader for Cab {
             self.sconv.as_ref()
         };
 
-        let r = cab_convert_path_separator_1(&mut self.cfheader.file_array[file_idx].pathname, fattr);
+        let r =
+            cab_convert_path_separator_1(&mut self.cfheader.file_array[file_idx].pathname, fattr);
         let pathname = self.cfheader.file_array[file_idx].pathname.clone();
         if entry.copy_pathname_l(Some(&pathname), sconv) != 0 {
             ar.set_error(
