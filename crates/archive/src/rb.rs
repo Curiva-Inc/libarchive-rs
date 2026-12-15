@@ -242,7 +242,8 @@ impl<T, K: ?Sized> RbTree<T, K> {
 
         // Find out where to place this new leaf.
         while tmp != NIL {
-            let diff = (self.ops.compare_nodes)(self.nodes[tmp].item.as_ref().expect("live"), &item);
+            let diff =
+                (self.ops.compare_nodes)(self.nodes[tmp].item.as_ref().expect("live"), &item);
             if diff == 0 {
                 // Node already exists; don't insert.
                 return Err(item);
@@ -269,16 +270,15 @@ impl<T, K: ?Sized> RbTree<T, K> {
         };
         self.len += 1;
 
-        let rebalance;
-        if parent == NIL {
+        let rebalance = if parent == NIL {
             self.mark_black(self_id); // root is always black
-            rebalance = false;
+            false
         } else {
             // All new nodes are colored red.  We only need to rebalance if
             // our parent is also red.
             self.mark_red(self_id);
-            rebalance = self.red_p(parent);
-        }
+            self.red_p(parent)
+        };
         // self->rb_left = self->rb_right = parent->rb_nodes[position] (NIL).
         self.set_child(parent, position, self_id);
 
@@ -399,18 +399,17 @@ impl<T, K: ?Sized> RbTree<T, K> {
     fn swap_prune_and_rebalance(&mut self, self_id: usize, standin: usize) {
         let standin_which = self.position(standin);
         let mut standin_other = standin_which ^ 1;
-        let standin_son;
         let mut standin_father = self.father(standin);
         let mut rebalance = self.black_p(standin);
 
-        if standin_father == self_id {
+        let standin_son = if standin_father == self_id {
             // As a child of self, any children would be opposite of our parent.
-            standin_son = self.child(standin, standin_which);
+            self.child(standin, standin_which)
         } else {
             // Since we aren't a child of self, any children would be on the
             // same side as our parent.
-            standin_son = self.child(standin, standin_other);
-        }
+            self.child(standin, standin_other)
+        };
 
         if self.red_p(standin_son) {
             // We know we have a red child so if we flip it to black we don't

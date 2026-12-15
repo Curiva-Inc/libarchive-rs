@@ -101,12 +101,23 @@ fn pathmatch_byte_random() {
     let (mut pos, mut total) = (0u64, 0u64);
     for _ in 0..400_000 {
         let p = rand_bytes(&mut r, 8);
-        let s = if r.chance(1, 2) { derive(&mut r, &p) } else { rand_bytes(&mut r, 8) };
+        let s = if r.chance(1, 2) {
+            derive(&mut r, &p)
+        } else {
+            rand_bytes(&mut r, 8)
+        };
         let flags = r.below(4) as i32;
         let (p, s) = (p.iter().copied().filter(|&c| c != 0).collect::<Vec<_>>(), s);
         let want = c_match(&p, &s, flags);
         let got = archive_pathmatch(&p, &s, flags);
-        assert_eq!(got, want, "p={:?} s={:?} flags={}", String::from_utf8_lossy(&p), String::from_utf8_lossy(&s), flags);
+        assert_eq!(
+            got,
+            want,
+            "p={:?} s={:?} flags={}",
+            String::from_utf8_lossy(&p),
+            String::from_utf8_lossy(&s),
+            flags
+        );
         total += 1;
         pos += u64::from(want);
     }
@@ -117,9 +128,28 @@ fn pathmatch_byte_random() {
 #[test]
 fn pathmatch_wide_random() {
     let wide_alpha: &[i32] = &[
-        'a' as i32, 'b' as i32, 'c' as i32, '/' as i32, '/' as i32, '.' as i32, '*' as i32, '?' as i32,
-        '[' as i32, ']' as i32, '!' as i32, '^' as i32, '-' as i32, '\\' as i32, '$' as i32, 0x80, 0xff,
-        0x100, 0x1F600, 0x7FFF_FFFF, -1, -2,
+        'a' as i32,
+        'b' as i32,
+        'c' as i32,
+        '/' as i32,
+        '/' as i32,
+        '.' as i32,
+        '*' as i32,
+        '?' as i32,
+        '[' as i32,
+        ']' as i32,
+        '!' as i32,
+        '^' as i32,
+        '-' as i32,
+        '\\' as i32,
+        '$' as i32,
+        0x80,
+        0xff,
+        0x100,
+        0x1F600,
+        0x7FFF_FFFF,
+        -1,
+        -2,
     ];
     let mut r = Rng::new(0x5eed_0002);
     let (mut pos, mut total) = (0u64, 0u64);
@@ -131,7 +161,13 @@ fn pathmatch_wide_random() {
         let p = mk(&mut r);
         let s = if r.chance(1, 2) {
             // derive from pattern: copy literal chars
-            let mut v: Vec<i32> = p.iter().copied().filter(|&c| c != '*' as i32 && c != '?' as i32 && c != '[' as i32 && c != '\\' as i32).collect();
+            let mut v: Vec<i32> = p
+                .iter()
+                .copied()
+                .filter(|&c| {
+                    c != '*' as i32 && c != '?' as i32 && c != '[' as i32 && c != '\\' as i32
+                })
+                .collect();
             if r.chance(1, 3) {
                 v.push('/' as i32);
             }
@@ -180,20 +216,68 @@ fn pathmatch_null_arguments() {
 #[test]
 fn pathmatch_upstream_cases() {
     let cases: &[(&str, &str, i32)] = &[
-        ("a/c", "a/c", 0), ("a/c", "a/d", 0), ("a?c", "abc", 0), ("a?c", "a/c", 0), ("a*c", "ac", 0),
-        ("a*c", "abbc", 0), ("a*c", "abbd", 0), ("a*c", "a/c", 0), ("*a", "dir/a", 0), ("dir/*", "dir/a", 0),
-        ("a[bc]d", "abd", 0), ("a[!bc]d", "abd", 0), ("a[^bc]d", "aed", 0), ("a[b-d]e", "ace", 0),
-        ("a[b-d-z]e", "a-e", 0), ("a[\\]]e", "a]e", 0), ("a[]e", "a[]e", 0), ("a[", "a[", 0),
-        ("a\\*", "a*", 0), ("a\\", "a\\", 0), ("/a", "/a", 0), ("/a", "a", 0), ("a/", "a", 0), ("a", "a/", 0),
-        ("a", "a/.", 0), ("./a", "a", 0), ("a", "./a", 0), (".//a", "a", 0), ("a$", "a/", PATHMATCH_NO_ANCHOR_END),
-        ("a$", "a/b", PATHMATCH_NO_ANCHOR_END), ("a", "a/b", PATHMATCH_NO_ANCHOR_END), ("b", "a/b", PATHMATCH_NO_ANCHOR_START),
-        ("^b", "a/b", PATHMATCH_NO_ANCHOR_START), ("b", "a/b/c", PATHMATCH_NO_ANCHOR_START | PATHMATCH_NO_ANCHOR_END),
-        ("b$", "a/b/c", PATHMATCH_NO_ANCHOR_START | PATHMATCH_NO_ANCHOR_END), ("", "", 0), ("", "x", 0),
-        ("**", "a/b", 0), ("a/**/b", "a/x/y/b", 0), ("[a-]", "-", 0), ("[-a]", "-", 0), ("[\\-a]", "-", 0),
-        ("[a\\-d]", "b", 0), ("[\\a-\\d]", "b", 0), ("[a-d-e]", "-", 0), ("[a-d-e]", "e", 0), ("[!]", "x", 0),
+        ("a/c", "a/c", 0),
+        ("a/c", "a/d", 0),
+        ("a?c", "abc", 0),
+        ("a?c", "a/c", 0),
+        ("a*c", "ac", 0),
+        ("a*c", "abbc", 0),
+        ("a*c", "abbd", 0),
+        ("a*c", "a/c", 0),
+        ("*a", "dir/a", 0),
+        ("dir/*", "dir/a", 0),
+        ("a[bc]d", "abd", 0),
+        ("a[!bc]d", "abd", 0),
+        ("a[^bc]d", "aed", 0),
+        ("a[b-d]e", "ace", 0),
+        ("a[b-d-z]e", "a-e", 0),
+        ("a[\\]]e", "a]e", 0),
+        ("a[]e", "a[]e", 0),
+        ("a[", "a[", 0),
+        ("a\\*", "a*", 0),
+        ("a\\", "a\\", 0),
+        ("/a", "/a", 0),
+        ("/a", "a", 0),
+        ("a/", "a", 0),
+        ("a", "a/", 0),
+        ("a", "a/.", 0),
+        ("./a", "a", 0),
+        ("a", "./a", 0),
+        (".//a", "a", 0),
+        ("a$", "a/", PATHMATCH_NO_ANCHOR_END),
+        ("a$", "a/b", PATHMATCH_NO_ANCHOR_END),
+        ("a", "a/b", PATHMATCH_NO_ANCHOR_END),
+        ("b", "a/b", PATHMATCH_NO_ANCHOR_START),
+        ("^b", "a/b", PATHMATCH_NO_ANCHOR_START),
+        (
+            "b",
+            "a/b/c",
+            PATHMATCH_NO_ANCHOR_START | PATHMATCH_NO_ANCHOR_END,
+        ),
+        (
+            "b$",
+            "a/b/c",
+            PATHMATCH_NO_ANCHOR_START | PATHMATCH_NO_ANCHOR_END,
+        ),
+        ("", "", 0),
+        ("", "x", 0),
+        ("**", "a/b", 0),
+        ("a/**/b", "a/x/y/b", 0),
+        ("[a-]", "-", 0),
+        ("[-a]", "-", 0),
+        ("[\\-a]", "-", 0),
+        ("[a\\-d]", "b", 0),
+        ("[\\a-\\d]", "b", 0),
+        ("[a-d-e]", "-", 0),
+        ("[a-d-e]", "e", 0),
+        ("[!]", "x", 0),
     ];
     for &(p, s, f) in cases {
         let want = c_match(p.as_bytes(), s.as_bytes(), f);
-        assert_eq!(archive_pathmatch(p.as_bytes(), s.as_bytes(), f), want, "{p:?} {s:?} {f}");
+        assert_eq!(
+            archive_pathmatch(p.as_bytes(), s.as_bytes(), f),
+            want,
+            "{p:?} {s:?} {f}"
+        );
     }
 }
