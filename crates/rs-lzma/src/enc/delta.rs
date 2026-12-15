@@ -1,11 +1,7 @@
 //! Delta filter encoder: C: liblzma/delta/delta_{common,encoder}.c
+use crate::common::delta::{lzma_delta_coder_memusage as common_memusage, LZMA_DELTA_DIST_MAX, LZMA_DELTA_DIST_MIN};
 use crate::common::types::*;
 use crate::common::NextCoder;
-
-pub const LZMA_DELTA_DIST_MIN: u32 = 1;
-pub const LZMA_DELTA_DIST_MAX: u32 = 256;
-/// `sizeof(lzma_delta_coder)` (verified against `lzma_raw_encoder_memusage`).
-pub const DELTA_CODER_SIZE: u64 = 352;
 
 pub struct DeltaCoder {
     next: Option<Box<dyn NextCoder>>,
@@ -14,16 +10,16 @@ pub struct DeltaCoder {
     history: [u8; LZMA_DELTA_DIST_MAX as usize],
 }
 
+fn delta_opts(options: &FilterOptions) -> Option<&DeltaOptions> {
+    match options {
+        FilterOptions::Delta(o) => Some(o),
+        _ => None,
+    }
+}
+
 // C: delta_common.c:lzma_delta_coder_memusage
 pub fn lzma_delta_coder_memusage(options: &FilterOptions) -> u64 {
-    match options {
-        FilterOptions::Delta(o)
-            if o.delta_type == 0 && o.dist >= LZMA_DELTA_DIST_MIN && o.dist <= LZMA_DELTA_DIST_MAX =>
-        {
-            DELTA_CODER_SIZE
-        }
-        _ => u64::MAX,
-    }
+    common_memusage(delta_opts(options))
 }
 
 // C: delta_encoder.c:lzma_delta_props_encode

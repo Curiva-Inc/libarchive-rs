@@ -1,6 +1,8 @@
 //! Filter chains: C: liblzma/common/filter_common.c, filter_encoder.c
 use super::delta::{lzma_delta_coder_memusage, lzma_delta_props_encode, DeltaCoder};
-use super::lz::{LzEncoder, LZMA_MEMUSAGE_BASE};
+use super::lz::LzEncoder;
+pub use crate::common::filter_common::lzma_validate_chain;
+use crate::common::filter_common::LZMA_MEMUSAGE_BASE;
 use super::lzma::{lzma_lzma_encoder_init, lzma_lzma_encoder_memusage, lzma_lzma_props_encode};
 use super::lzma2::{
     lzma_lzma2_block_size, lzma_lzma2_encoder_init, lzma_lzma2_encoder_memusage, lzma_lzma2_props_encode,
@@ -30,54 +32,21 @@ impl ChainEncoder for DeltaCoder {
     }
 }
 
-struct Features {
-    id: u64,
-    non_last_ok: bool,
-    last_ok: bool,
-    changes_size: bool,
-}
-
-const FEATURES: [Features; 10] = [
-    Features { id: LZMA_FILTER_LZMA1, non_last_ok: false, last_ok: true, changes_size: true },
-    Features { id: LZMA_FILTER_LZMA2, non_last_ok: false, last_ok: true, changes_size: true },
-    Features { id: LZMA_FILTER_X86, non_last_ok: true, last_ok: false, changes_size: false },
-    Features { id: LZMA_FILTER_POWERPC, non_last_ok: true, last_ok: false, changes_size: false },
-    Features { id: LZMA_FILTER_IA64, non_last_ok: true, last_ok: false, changes_size: false },
-    Features { id: LZMA_FILTER_ARM, non_last_ok: true, last_ok: false, changes_size: false },
-    Features { id: LZMA_FILTER_ARMTHUMB, non_last_ok: true, last_ok: false, changes_size: false },
-    Features { id: LZMA_FILTER_ARM64, non_last_ok: true, last_ok: false, changes_size: false },
-    Features { id: LZMA_FILTER_SPARC, non_last_ok: true, last_ok: false, changes_size: false },
-    Features { id: LZMA_FILTER_DELTA, non_last_ok: true, last_ok: false, changes_size: false },
-];
-
 /// `lzma_filter_encoder_is_supported`.
 pub fn lzma_filter_encoder_is_supported(id: u64) -> bool {
-    FEATURES.iter().any(|f| f.id == id)
-}
-
-// C: filter_common.c:lzma_validate_chain. `Ok(count)`.
-pub fn lzma_validate_chain(filters: &[Filter]) -> Result<usize, Ret> {
-    if filters.is_empty() {
-        return Err(Ret::ProgError);
-    }
-    let mut changes_size_count = 0usize;
-    let mut non_last_ok = true;
-    let mut last_ok = false;
-    for f in filters {
-        let Some(feat) = FEATURES.iter().find(|x| x.id == f.id) else {
-            return Err(Ret::OptionsError);
-        };
-        if !non_last_ok {
-            return Err(Ret::OptionsError);
-        }
-        non_last_ok = feat.non_last_ok;
-        last_ok = feat.last_ok;
-        changes_size_count += feat.changes_size as usize;
-    }
-    if filters.len() > FILTERS_MAX || !last_ok || changes_size_count > 3 {
-        return Err(Ret::OptionsError);
-    }
-    Ok(filters.len())
+    matches!(
+        id,
+        LZMA_FILTER_LZMA1
+            | LZMA_FILTER_LZMA2
+            | LZMA_FILTER_X86
+            | LZMA_FILTER_POWERPC
+            | LZMA_FILTER_IA64
+            | LZMA_FILTER_ARM
+            | LZMA_FILTER_ARMTHUMB
+            | LZMA_FILTER_ARM64
+            | LZMA_FILTER_SPARC
+            | LZMA_FILTER_DELTA
+    )
 }
 
 fn lzma_opts(f: &Filter) -> Option<&LzmaOptions> {

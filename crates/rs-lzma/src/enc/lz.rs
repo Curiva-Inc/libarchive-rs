@@ -43,7 +43,7 @@ const MEMCMPLEN_EXTRA: usize = 8;
 const EMPTY_HASH_VALUE: u32 = 0;
 const MUST_NORMALIZE_POS: u32 = u32::MAX;
 
-pub const LZMA_MEMUSAGE_BASE: u64 = 1 << 15;
+pub use crate::common::filter_common::LZMA_MEMUSAGE_BASE;
 
 /// `lzma_lz_options`.
 #[derive(Clone, Debug)]
