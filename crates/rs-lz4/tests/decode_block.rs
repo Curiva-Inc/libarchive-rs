@@ -18,7 +18,11 @@ fn tally(ret: i32) {
 
 fn report(name: &str) {
     use std::sync::atomic::Ordering::Relaxed;
-    eprintln!("{name}: decoded ok = {}, error returns = {}", OK_CASES.load(Relaxed), ERR_CASES.load(Relaxed));
+    eprintln!(
+        "{name}: decoded ok = {}, error returns = {}",
+        OK_CASES.load(Relaxed),
+        ERR_CASES.load(Relaxed)
+    );
 }
 
 fn comp(data: &[u8]) -> Vec<u8> {
@@ -44,18 +48,43 @@ fn cmp_plain(label: &str, src: &[u8], cap: usize, partial: Option<i32>) {
         None => rs_lz4::decode::decompress_safe(src, &mut b),
         Some(t) => rs_lz4::decode::decompress_safe_partial(src, &mut b, t),
     };
-    assert_eq!(ra, rb, "{label}: ret (cap={cap}, partial={partial:?}, srclen={})", src.len());
+    assert_eq!(
+        ra,
+        rb,
+        "{label}: ret (cap={cap}, partial={partial:?}, srclen={})",
+        src.len()
+    );
     tally(ra);
-    assert_eq!(a, b, "{label}: output buffer (cap={cap}, partial={partial:?}, ret={ra})");
+    assert_eq!(
+        a, b,
+        "{label}: output buffer (cap={cap}, partial={partial:?}, ret={ra})"
+    );
 }
 
 #[test]
 fn valid_streams_all_capacities() {
     for s in corpus().into_iter().filter(|s| s.data.len() <= 300_000) {
-        let streams = vec![("def", comp(&s.data)), ("hc3", comp_hc(&s.data, 3)), ("hc9", comp_hc(&s.data, 9)), ("hc12", comp_hc(&s.data, 12))];
+        let streams = vec![
+            ("def", comp(&s.data)),
+            ("hc3", comp_hc(&s.data, 3)),
+            ("hc9", comp_hc(&s.data, 9)),
+            ("hc12", comp_hc(&s.data, 12)),
+        ];
         for (k, c) in streams {
             let n = s.data.len();
-            for cap in [n, n + 1, n + 100, n.saturating_sub(1), n / 2, 0, 1, 7, 16, 65, n + 4096] {
+            for cap in [
+                n,
+                n + 1,
+                n + 100,
+                n.saturating_sub(1),
+                n / 2,
+                0,
+                1,
+                7,
+                16,
+                65,
+                n + 4096,
+            ] {
                 cmp_plain(&format!("{}-{k}", s.name), &c, cap, None);
             }
             for t in [0, 1, 5, 17, 100, (n / 2) as i32, n as i32, n as i32 + 3, -1] {
@@ -72,18 +101,41 @@ fn truncated_streams() {
     for s in corpus().into_iter().filter(|s| s.data.len() <= 5000) {
         let c = comp(&s.data);
         for cut in 0..=c.len() {
-            cmp_plain(&format!("{}-trunc{cut}", s.name), &c[..cut], s.data.len() + 8, None);
-            cmp_plain(&format!("{}-trunc{cut}", s.name), &c[..cut], s.data.len() / 2 + 1, None);
-            cmp_plain(&format!("{}-ptrunc{cut}", s.name), &c[..cut], s.data.len() + 8, Some((s.data.len() / 3) as i32));
+            cmp_plain(
+                &format!("{}-trunc{cut}", s.name),
+                &c[..cut],
+                s.data.len() + 8,
+                None,
+            );
+            cmp_plain(
+                &format!("{}-trunc{cut}", s.name),
+                &c[..cut],
+                s.data.len() / 2 + 1,
+                None,
+            );
+            cmp_plain(
+                &format!("{}-ptrunc{cut}", s.name),
+                &c[..cut],
+                s.data.len() + 8,
+                Some((s.data.len() / 3) as i32),
+            );
         }
     }
     // larger inputs: sampled cuts
-    for s in corpus().into_iter().filter(|s| s.data.len() > 5000 && s.data.len() <= 300_000) {
+    for s in corpus()
+        .into_iter()
+        .filter(|s| s.data.len() > 5000 && s.data.len() <= 300_000)
+    {
         let c = comp(&s.data);
         let mut r = Rng::new(99);
         for _ in 0..400 {
             let cut = r.below(c.len() as u64 + 1) as usize;
-            cmp_plain(&format!("{}-trunc{cut}", s.name), &c[..cut], s.data.len() + 8, None);
+            cmp_plain(
+                &format!("{}-trunc{cut}", s.name),
+                &c[..cut],
+                s.data.len() + 8,
+                None,
+            );
         }
     }
 }
@@ -138,17 +190,31 @@ fn mutate(c: &[u8], r: &mut Rng) -> Vec<u8> {
 #[test]
 fn mutated_streams_2000_per_sample() {
     let mut count = 0usize;
-    for s in corpus().into_iter().filter(|s| s.data.len() <= 70_000 && !s.data.is_empty()) {
+    for s in corpus()
+        .into_iter()
+        .filter(|s| s.data.len() <= 70_000 && !s.data.is_empty())
+    {
         let streams = [comp(&s.data), comp_hc(&s.data, 9)];
         let mut r = Rng::new(0xFEED ^ s.data.len() as u64);
-        let caps = [s.data.len(), s.data.len() + 8, s.data.len() / 2 + 3, 0usize, 100];
+        let caps = [
+            s.data.len(),
+            s.data.len() + 8,
+            s.data.len() / 2 + 3,
+            0usize,
+            100,
+        ];
         for i in 0..2000 {
             let c = &streams[i % 2];
             let m = mutate(c, &mut r);
             let cap = caps[r.below(caps.len() as u64) as usize];
             cmp_plain(&format!("{}-mut{i}", s.name), &m, cap, None);
             if i % 5 == 0 {
-                cmp_plain(&format!("{}-pmut{i}", s.name), &m, cap, Some(r.below(cap as u64 + 5) as i32));
+                cmp_plain(
+                    &format!("{}-pmut{i}", s.name),
+                    &m,
+                    cap,
+                    Some(r.below(cap as u64 + 5) as i32),
+                );
             }
             count += 1;
         }
@@ -161,7 +227,10 @@ fn mutated_streams_2000_per_sample() {
 #[test]
 fn garbage_inputs_tiny_buffers() {
     let mut r = Rng::new(0xBAD);
-    let caps = [0usize, 1, 2, 3, 4, 5, 7, 8, 9, 11, 12, 13, 15, 16, 17, 18, 19, 31, 32, 33, 63, 64, 65, 66, 100, 255, 256, 1000];
+    let caps = [
+        0usize, 1, 2, 3, 4, 5, 7, 8, 9, 11, 12, 13, 15, 16, 17, 18, 19, 31, 32, 33, 63, 64, 65, 66,
+        100, 255, 256, 1000,
+    ];
     let mut cases = 0;
     for len in 0..140usize {
         for _ in 0..60 {
@@ -256,23 +325,41 @@ fn crafted_streams() {
 // dictionary / prefix variants
 // ---------------------------------------------------------------------------------------------
 
-fn cmp_dict(label: &str, src: &[u8], buf: &[u8], dst_off: usize, kind: lz4_oracle::DictKind, dict: Dict, partial: Option<i32>) {
+fn cmp_dict(
+    label: &str,
+    src: &[u8],
+    buf: &[u8],
+    dst_off: usize,
+    kind: lz4_oracle::DictKind,
+    dict: Dict,
+    partial: Option<i32>,
+) {
     let mut a = buf.to_vec();
     let mut b = buf.to_vec();
     let ra = lz4_oracle::decompress_safe_ex(src, &mut a, dst_off, kind, partial);
     let rb = match partial {
         None => rs_lz4::decode::decompress_safe_using_dict(src, &mut b, dst_off, dict),
-        Some(t) => rs_lz4::decode::decompress_safe_partial_using_dict(src, &mut b, dst_off, t, dict),
+        Some(t) => {
+            rs_lz4::decode::decompress_safe_partial_using_dict(src, &mut b, dst_off, t, dict)
+        }
     };
-    assert_eq!(ra, rb, "{label}: ret kind={kind:?} off={dst_off} partial={partial:?}");
-    assert_eq!(a, b, "{label}: buffer kind={kind:?} off={dst_off} partial={partial:?} ret={ra}");
+    assert_eq!(
+        ra, rb,
+        "{label}: ret kind={kind:?} off={dst_off} partial={partial:?}"
+    );
+    assert_eq!(
+        a, b,
+        "{label}: buffer kind={kind:?} off={dst_off} partial={partial:?} ret={ra}"
+    );
 }
 
 #[test]
 fn dictionary_and_prefix_variants() {
     let mut r = Rng::new(4242);
     for round in 0..60 {
-        let dict_len = [0usize, 1, 3, 4, 100, 5000, 65534, 65535, 65536, 70000, 140000][round % 11];
+        let dict_len = [
+            0usize, 1, 3, 4, 100, 5000, 65534, 65535, 65536, 70000, 140000,
+        ][round % 11];
         let hist = mixed(dict_len + 50_000, 1000 + round as u64);
         let (dictb, rest) = hist.split_at(dict_len);
         let blocklen = 1 + r.below(rest.len() as u64) as usize;
@@ -288,28 +375,70 @@ fn dictionary_and_prefix_variants() {
         let mut cbuf = vec![0u8; rs_lz4::compress_bound(block.len() as i32) as usize];
         // ext dictionary compress: the dict is held in a different allocation than `block`
         let blk_copy = block.to_vec();
-        let n = unsafe { st.compress_fast_continue(blk_copy.as_ptr(), blk_copy.len() as i32, &mut cbuf, 1) };
+        let n = unsafe {
+            st.compress_fast_continue(blk_copy.as_ptr(), blk_copy.len() as i32, &mut cbuf, 1)
+        };
         let comp = cbuf[..n.max(0) as usize].to_vec();
         // the effective dictionary is the last 64 KiB of dictb
-        let eff = if dictb.len() > 65536 { &dictb[dictb.len() - 65536..] } else { dictb };
+        let eff = if dictb.len() > 65536 {
+            &dictb[dictb.len() - 65536..]
+        } else {
+            dictb
+        };
 
         for mutate_it in [false, true] {
-            let src = if mutate_it { mutate(&comp, &mut r) } else { comp.clone() };
+            let src = if mutate_it {
+                mutate(&comp, &mut r)
+            } else {
+                comp.clone()
+            };
             for extra in [0usize, 5, 40, 3000] {
                 let cap = block.len() + extra;
                 // ext dict
                 {
                     let buf = vec![FILL; cap];
-                    cmp_dict(&format!("ext r{round}"), &src, &buf, 0, lz4_oracle::DictKind::Ext(eff), Dict::Ext(eff), None);
-                    cmp_dict(&format!("pext r{round}"), &src, &buf, 0, lz4_oracle::DictKind::Ext(eff), Dict::Ext(eff), Some((cap / 2) as i32));
+                    cmp_dict(
+                        &format!("ext r{round}"),
+                        &src,
+                        &buf,
+                        0,
+                        lz4_oracle::DictKind::Ext(eff),
+                        Dict::Ext(eff),
+                        None,
+                    );
+                    cmp_dict(
+                        &format!("pext r{round}"),
+                        &src,
+                        &buf,
+                        0,
+                        lz4_oracle::DictKind::Ext(eff),
+                        Dict::Ext(eff),
+                        Some((cap / 2) as i32),
+                    );
                 }
                 // prefix: buf = [dict | out]
                 {
                     let mut buf = Vec::with_capacity(eff.len() + cap);
                     buf.extend_from_slice(eff);
                     buf.resize(eff.len() + cap, FILL);
-                    cmp_dict(&format!("prefix r{round}"), &src, &buf, eff.len(), lz4_oracle::DictKind::Prefix(eff.len()), Dict::Prefix(eff.len()), None);
-                    cmp_dict(&format!("pprefix r{round}"), &src, &buf, eff.len(), lz4_oracle::DictKind::Prefix(eff.len()), Dict::Prefix(eff.len()), Some((cap / 2) as i32));
+                    cmp_dict(
+                        &format!("prefix r{round}"),
+                        &src,
+                        &buf,
+                        eff.len(),
+                        lz4_oracle::DictKind::Prefix(eff.len()),
+                        Dict::Prefix(eff.len()),
+                        None,
+                    );
+                    cmp_dict(
+                        &format!("pprefix r{round}"),
+                        &src,
+                        &buf,
+                        eff.len(),
+                        lz4_oracle::DictKind::Prefix(eff.len()),
+                        Dict::Prefix(eff.len()),
+                        Some((cap / 2) as i32),
+                    );
                 }
                 // prefix claim shorter than the real history (small prefix variant)
                 if eff.len() > 10 {
@@ -317,7 +446,15 @@ fn dictionary_and_prefix_variants() {
                     let mut buf = Vec::with_capacity(eff.len() + cap);
                     buf.extend_from_slice(eff);
                     buf.resize(eff.len() + cap, FILL);
-                    cmp_dict(&format!("prefixk r{round}"), &src, &buf, eff.len(), lz4_oracle::DictKind::Prefix(k), Dict::Prefix(k), None);
+                    cmp_dict(
+                        &format!("prefixk r{round}"),
+                        &src,
+                        &buf,
+                        eff.len(),
+                        lz4_oracle::DictKind::Prefix(k),
+                        Dict::Prefix(k),
+                        None,
+                    );
                 }
             }
         }
@@ -351,7 +488,10 @@ fn with_prefix64k_variant() {
 
 #[test]
 fn decompress_fast_legacy() {
-    for s in corpus().into_iter().filter(|s| s.data.len() <= 300_000 && s.data.len() >= 1) {
+    for s in corpus()
+        .into_iter()
+        .filter(|s| s.data.len() <= 300_000 && !s.data.is_empty())
+    {
         let c = comp(&s.data);
         let n = s.data.len();
         for cap in [n, n + 3, n.saturating_sub(1), n / 2] {
@@ -365,6 +505,9 @@ fn decompress_fast_legacy() {
             }
         }
     }
-    assert_eq!(rs_lz4::decode::decoder_ring_buffer_size(10), 65536 + 14 + 16);
+    assert_eq!(
+        rs_lz4::decode::decoder_ring_buffer_size(10),
+        65536 + 14 + 16
+    );
     assert_eq!(rs_lz4::decode::decoder_ring_buffer_size(-1), 0);
 }

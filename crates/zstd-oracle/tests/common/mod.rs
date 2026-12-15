@@ -101,7 +101,9 @@ pub fn gen_zeros(n: usize) -> Vec<u8> {
 /// Long-distance repeats: random chunks recur far apart (exercises long offsets / LDM).
 pub fn gen_far_repeats(n: usize, seed: u64) -> Vec<u8> {
     let mut r = Rng::new(seed);
-    let chunks: Vec<Vec<u8>> = (0..6).map(|i| gen_binary(60_000 + i * 1000, seed + 1 + i as u64)).collect();
+    let chunks: Vec<Vec<u8>> = (0..6)
+        .map(|i| gen_binary(60_000 + i * 1000, seed + 1 + i as u64))
+        .collect();
     let mut out = Vec::new();
     while out.len() < n {
         let c = &chunks[r.below(chunks.len())];
@@ -200,7 +202,11 @@ impl Pair {
             );
         }
         if let Some(w) = cfg.max_window_size {
-            both!(self.o.max_window(w), r2(self.m.set_max_window_size(w)), "maxWindowSize");
+            both!(
+                self.o.max_window(w),
+                r2(self.m.set_max_window_size(w)),
+                "maxWindowSize"
+            );
         }
         if cfg.format_magicless {
             both!(
@@ -225,17 +231,33 @@ impl Pair {
         }
         match &cfg.dict {
             DictMode::None => {}
-            DictMode::Load(d) => both!(self.o.load_dict(d), r2(self.m.load_dictionary(d)), "loadDictionary"),
+            DictMode::Load(d) => both!(
+                self.o.load_dict(d),
+                r2(self.m.load_dictionary(d)),
+                "loadDictionary"
+            ),
             DictMode::Prefix(d) => {
                 self.prefix_keep = d.clone();
-                both!(self.o.ref_prefix(&self.prefix_keep), r2(self.m.ref_prefix(d)), "refPrefix")
+                both!(
+                    self.o.ref_prefix(&self.prefix_keep),
+                    r2(self.m.ref_prefix(d)),
+                    "refPrefix"
+                )
             }
             DictMode::DDict(d) => {
                 self.oddict = ODDict::new(d);
                 self.mddict = MyDDict::create(d).ok().map(Arc::new);
-                assert_eq!(self.oddict.is_some(), self.mddict.is_some(), "createDDict nullness");
+                assert_eq!(
+                    self.oddict.is_some(),
+                    self.mddict.is_some(),
+                    "createDDict nullness"
+                );
                 if let (Some(od), Some(md)) = (&self.oddict, &self.mddict) {
-                    both!(self.o.ref_ddict(od), r2(self.m.ref_ddict(Some(md))), "refDDict");
+                    both!(
+                        self.o.ref_ddict(od),
+                        r2(self.m.ref_ddict(Some(md))),
+                        "refDDict"
+                    );
                 }
             }
         }
@@ -248,6 +270,7 @@ impl Pair {
         assert_eq!(a, b);
     }
 
+    #[allow(clippy::type_complexity)]
     /// One `decompressStream` call on both with identical buffers. Returns (oracle, port) results.
     pub fn stream_both(
         &mut self,
@@ -255,7 +278,10 @@ impl Pair {
         out_pos: usize,
         inp: &[u8],
         in_pos: usize,
-    ) -> ((usize, usize, usize, Vec<u8>), (usize, usize, usize, Vec<u8>)) {
+    ) -> (
+        (usize, usize, usize, Vec<u8>),
+        (usize, usize, usize, Vec<u8>),
+    ) {
         let mut oo = vec![0xAAu8; out_len];
         let (r, ip, op) = self.o.stream(&mut oo, out_pos, inp, in_pos);
         let mut mo = vec![0xAAu8; out_len];
@@ -272,13 +298,20 @@ impl Pair {
 /// Run the full streaming loop on both decoders and compare every call (return value, input
 /// position, output position) and the produced bytes. `stable` keeps one fixed output buffer.
 /// Returns a description of the first divergence.
-pub fn stream_compare(cfg: &Cfg, src: &[u8], in_chunk: usize, out_chunk: usize, expect_len: usize) -> Result<StreamSummary, String> {
+pub fn stream_compare(
+    cfg: &Cfg,
+    src: &[u8],
+    in_chunk: usize,
+    out_chunk: usize,
+    expect_len: usize,
+) -> Result<StreamSummary, String> {
     let mut p = Pair::new(cfg);
     let mut in_end = in_chunk.min(src.len());
     let mut in_pos = 0usize;
     let mut stagnant = 0u32;
     let mut produced: Vec<u8> = Vec::new();
     let mut calls = 0usize;
+    #[allow(unused_assignments)]
     let mut last_ret = 0usize;
     let mut frames_done = 0usize;
     let stable_len = expect_len + 64;
@@ -389,7 +422,12 @@ pub fn oracle_plain(src: &[u8], cap: usize) -> (usize, Vec<u8>) {
     let mut dst = vec![0xAAu8; cap];
     // SAFETY: live slices.
     let r = unsafe {
-        ZSTD_decompress(dst.as_mut_ptr() as *mut c_void, cap, src.as_ptr() as *const c_void, src.len())
+        ZSTD_decompress(
+            dst.as_mut_ptr() as *mut c_void,
+            cap,
+            src.as_ptr() as *const c_void,
+            src.len(),
+        )
     };
     (r, dst)
 }
@@ -523,7 +561,13 @@ pub fn info_compare(src: &[u8]) -> Result<(), String> {
         }
         let mut oa = vec![0u8; src.len()];
         let mut mv = 0u32;
-        let ra = ZSTD_readSkippableFrame(oa.as_mut_ptr() as *mut c_void, oa.len(), &mut mv, p, src.len());
+        let ra = ZSTD_readSkippableFrame(
+            oa.as_mut_ptr() as *mut c_void,
+            oa.len(),
+            &mut mv,
+            p,
+            src.len(),
+        );
         let mut ob = vec![0u8; src.len()];
         let rb = f::read_skippable_frame(&mut ob, src);
         match rb {

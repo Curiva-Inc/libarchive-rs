@@ -26,10 +26,7 @@ const Z_ERRMSG: [&str; 10] = [
 
 /// C: `ERR_MSG(err)` = `z_errmsg[Z_NEED_DICT - err]`
 pub fn err_msg(err: i32) -> &'static str {
-    Z_ERRMSG
-        .get((2 - err) as usize)
-        .copied()
-        .unwrap_or("")
+    Z_ERRMSG.get((2 - err) as usize).copied().unwrap_or("")
 }
 
 /// C: `zlibVersion()`

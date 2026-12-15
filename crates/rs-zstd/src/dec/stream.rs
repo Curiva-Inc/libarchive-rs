@@ -59,7 +59,9 @@ pub fn dstream_out_size() -> usize {
 impl DCtx {
     fn dparam_check(&self, param: DParameter, value: i32) -> ZResult<()> {
         let (lo, hi) = match param {
-            DParameter::WindowLogMax => (ZSTD_WINDOWLOG_ABSOLUTEMIN as i32, ZSTD_WINDOWLOG_MAX as i32),
+            DParameter::WindowLogMax => {
+                (ZSTD_WINDOWLOG_ABSOLUTEMIN as i32, ZSTD_WINDOWLOG_MAX as i32)
+            }
             DParameter::Format => (0, 1),
             DParameter::StableOutBuffer => (0, 1),
             DParameter::ForceIgnoreChecksum => (0, 1),
@@ -88,7 +90,11 @@ impl DCtx {
             }
             DParameter::Format => {
                 self.dparam_check(param, value)?;
-                self.format = if value == 0 { Format::Zstd1 } else { Format::Zstd1Magicless };
+                self.format = if value == 0 {
+                    Format::Zstd1
+                } else {
+                    Format::Zstd1Magicless
+                };
             }
             DParameter::StableOutBuffer => {
                 self.dparam_check(param, value)?;
@@ -179,11 +185,17 @@ impl DCtx {
 
     /// C: `ZSTD_DCtx_reset`.
     pub fn reset(&mut self, directive: ResetDirective) -> ZResult<()> {
-        if matches!(directive, ResetDirective::SessionOnly | ResetDirective::SessionAndParameters) {
+        if matches!(
+            directive,
+            ResetDirective::SessionOnly | ResetDirective::SessionAndParameters
+        ) {
             self.stream_stage = DStreamStage::Init;
             self.no_forward_progress = 0;
         }
-        if matches!(directive, ResetDirective::Parameters | ResetDirective::SessionAndParameters) {
+        if matches!(
+            directive,
+            ResetDirective::Parameters | ResetDirective::SessionAndParameters
+        ) {
             if self.stream_stage != DStreamStage::Init {
                 return Err(ErrorCode::StageWrong);
             }
@@ -291,7 +303,8 @@ impl DCtx {
                 Ok(0)
             }
             DStage::DecodeBlockHeader => {
-                let (c_block_size, bp) = super::block::get_cblock_size(&src[..ZSTD_BLOCKHEADERSIZE.min(src_size)])?;
+                let (c_block_size, bp) =
+                    super::block::get_cblock_size(&src[..ZSTD_BLOCKHEADERSIZE.min(src_size)])?;
                 if c_block_size > self.f_params.block_size_max as usize {
                     return Err(ErrorCode::CorruptionDetected);
                 }
@@ -323,7 +336,8 @@ impl DCtx {
             DStage::DecompressLastBlock | DStage::DecompressBlock => {
                 let r_size = match self.b_type {
                     BlockType::Compressed => {
-                        let r = self.decompress_block_internal(arena, dst_pos, dst_cap, src, true, true)?;
+                        let r = self
+                            .decompress_block_internal(arena, dst_pos, dst_cap, src, true, true)?;
                         self.expected = 0;
                         r
                     }
@@ -337,9 +351,8 @@ impl DCtx {
                         src[0],
                         self.rle_size,
                     )
-                    .map(|r| {
+                    .inspect(|_| {
                         self.expected = 0;
-                        r
                     })?,
                     BlockType::Reserved => return Err(ErrorCode::CorruptionDetected),
                 };
@@ -438,7 +451,11 @@ impl DCtx {
     ) -> ZResult<()> {
         let skip = self.is_skip_frame();
         if !self.out_buffer_mode_stable {
-            let dst_size = if skip { 0 } else { self.out_buff_size - self.out_start };
+            let dst_size = if skip {
+                0
+            } else {
+                self.out_buff_size - self.out_start
+            };
             let start = self.out_start;
             let decoded = self.decompress_continue(out_buff, start, dst_size, src)?;
             if decoded == 0 && !skip {
@@ -458,7 +475,11 @@ impl DCtx {
     }
 
     /// C: `ZSTD_decompressStream`.
-    pub fn decompress_stream(&mut self, output: &mut OutBuffer<'_>, input: &mut InBuffer<'_>) -> ZResult<usize> {
+    pub fn decompress_stream(
+        &mut self,
+        output: &mut OutBuffer<'_>,
+        input: &mut InBuffer<'_>,
+    ) -> ZResult<usize> {
         let mut out_buff = std::mem::take(&mut self.out_buff);
         let mut in_buff = std::mem::take(&mut self.in_buff);
         let r = self.decompress_stream_inner(&mut out_buff, &mut in_buff, output, input);
@@ -504,7 +525,8 @@ impl DCtx {
                     }
                     let hb = self.header_buffer;
                     let mut fp = self.f_params;
-                    let h_res = get_frame_header_advanced(&mut fp, &hb[..self.lh_size], self.format);
+                    let h_res =
+                        get_frame_header_advanced(&mut fp, &hb[..self.lh_size], self.format);
                     self.f_params = fp;
                     let h_size = h_res?;
                     if h_size != 0 {
@@ -519,10 +541,15 @@ impl DCtx {
                             input.pos = input.src.len();
                             let hb = self.header_buffer;
                             let mut fp = self.f_params;
-                            let r = get_frame_header_advanced(&mut fp, &hb[..self.lh_size], self.format);
+                            let r = get_frame_header_advanced(
+                                &mut fp,
+                                &hb[..self.lh_size],
+                                self.format,
+                            );
                             self.f_params = fp;
                             r?;
-                            return Ok(frame_header_size_min(self.format).max(h_size) - self.lh_size
+                            return Ok(frame_header_size_min(self.format).max(h_size)
+                                - self.lh_size
                                 + ZSTD_BLOCKHEADERSIZE);
                         }
                         self.header_buffer[self.lh_size..self.lh_size + to_load]
@@ -578,14 +605,20 @@ impl DCtx {
                         self.stage = DStage::DecodeBlockHeader;
                     }
 
-                    self.f_params.window_size = self.f_params.window_size.max(1u64 << ZSTD_WINDOWLOG_ABSOLUTEMIN);
+                    self.f_params.window_size = self
+                        .f_params
+                        .window_size
+                        .max(1u64 << ZSTD_WINDOWLOG_ABSOLUTEMIN);
                     if self.f_params.window_size > self.max_window_size as u64 {
                         return Err(ErrorCode::FrameParameterWindowTooLarge);
                     }
 
                     let needed_in = (self.f_params.block_size_max as usize).max(4);
                     let needed_out = if !self.out_buffer_mode_stable {
-                        decoding_buffer_size_min(self.f_params.window_size, self.f_params.frame_content_size)?
+                        decoding_buffer_size_min(
+                            self.f_params.window_size,
+                            self.f_params.frame_content_size,
+                        )?
                     } else {
                         0
                     };
@@ -597,7 +630,8 @@ impl DCtx {
                     } else {
                         self.oversized_duration = 0;
                     }
-                    let too_small = self.in_buff_size < needed_in || self.out_buff_size < needed_out;
+                    let too_small =
+                        self.in_buff_size < needed_in || self.out_buff_size < needed_out;
                     let too_large = self.oversized_duration >= WORKSPACETOOLARGE_MAXDURATION;
                     if too_small || too_large {
                         in_buff.clear();
@@ -608,24 +642,55 @@ impl DCtx {
                         self.out_buff_size = needed_out;
                     }
                     self.stream_stage = DStreamStage::Read;
-                    self.stream_read(in_buff, out_buff, output, src, &mut ip, iend, &mut op, oend, &mut some_more_work)?;
+                    self.stream_read(
+                        in_buff,
+                        out_buff,
+                        output,
+                        src,
+                        &mut ip,
+                        iend,
+                        &mut op,
+                        oend,
+                        &mut some_more_work,
+                    )?;
                 }
                 DStreamStage::Read => {
-                    self.stream_read(in_buff, out_buff, output, src, &mut ip, iend, &mut op, oend, &mut some_more_work)?;
+                    self.stream_read(
+                        in_buff,
+                        out_buff,
+                        output,
+                        src,
+                        &mut ip,
+                        iend,
+                        &mut op,
+                        oend,
+                        &mut some_more_work,
+                    )?;
                 }
                 DStreamStage::Load => {
-                    self.stream_load(in_buff, out_buff, output, src, &mut ip, iend, &mut op, &mut some_more_work)?;
+                    self.stream_load(
+                        in_buff,
+                        out_buff,
+                        output,
+                        src,
+                        &mut ip,
+                        iend,
+                        &mut op,
+                        &mut some_more_work,
+                    )?;
                 }
                 DStreamStage::Flush => {
                     let to_flush = self.out_end - self.out_start;
                     let n = to_flush.min(oend - op);
-                    output.dst[op..op + n].copy_from_slice(&out_buff[self.out_start..self.out_start + n]);
+                    output.dst[op..op + n]
+                        .copy_from_slice(&out_buff[self.out_start..self.out_start + n]);
                     op += n;
                     self.out_start += n;
                     if n == to_flush {
                         self.stream_stage = DStreamStage::Read;
                         if (self.out_buff_size as u64) < self.f_params.frame_content_size
-                            && self.out_start + self.f_params.block_size_max as usize > self.out_buff_size
+                            && self.out_start + self.f_params.block_size_max as usize
+                                > self.out_buff_size
                         {
                             self.out_start = 0;
                             self.out_end = 0;
@@ -748,7 +813,11 @@ impl DCtx {
         }
         self.in_pos = 0;
         // Skip frames carry no payload to stage (it can be gigabytes); `SkipFrame` ignores `src`.
-        let staged: Vec<u8> = if skip { Vec::new() } else { in_buff[..needed].to_vec() };
+        let staged: Vec<u8> = if skip {
+            Vec::new()
+        } else {
+            in_buff[..needed].to_vec()
+        };
         self.decompress_continue_stream_skipaware(out_buff, output.dst, op, &staged, needed)
     }
 

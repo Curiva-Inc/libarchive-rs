@@ -138,10 +138,20 @@ impl Mem<'_> {
     fn r32(&self, i: u32) -> u32 {
         if i >= self.dict_limit {
             let o = self.prefix.len() - (self.end_idx - i) as usize;
-            u32::from_le_bytes([self.prefix[o], self.prefix[o + 1], self.prefix[o + 2], self.prefix[o + 3]])
+            u32::from_le_bytes([
+                self.prefix[o],
+                self.prefix[o + 1],
+                self.prefix[o + 2],
+                self.prefix[o + 3],
+            ])
         } else if self.dict_limit - i >= 4 {
             let o = self.dict.len() - (self.dict_limit - i) as usize;
-            u32::from_le_bytes([self.dict[o], self.dict[o + 1], self.dict[o + 2], self.dict[o + 3]])
+            u32::from_le_bytes([
+                self.dict[o],
+                self.dict[o + 1],
+                self.dict[o + 2],
+                self.dict[o + 3],
+            ])
         } else {
             u32::from_le_bytes([self.b(i), self.b(i + 1), self.b(i + 2), self.b(i + 3)])
         }
@@ -171,7 +181,10 @@ impl Mem<'_> {
                 a += 4;
                 b += 4;
             }
-            if (a as u64) + 2 <= limit_a as u64 && self.b(b) == self.b(a) && self.b(b + 1) == self.b(a + 1) {
+            if (a as u64) + 2 <= limit_a as u64
+                && self.b(b) == self.b(a)
+                && self.b(b + 1) == self.b(a + 1)
+            {
                 a += 2;
                 b += 2;
             }
@@ -254,7 +267,10 @@ fn protect_dict_end(dict_limit: u32, match_index: u32) -> bool {
 fn count_back(mem: &Mem, ip: u32, mt: u32, i_min: u32, m_min: u32) -> i32 {
     let mut back: i32 = 0;
     let min = std::cmp::max(i_min as i64 - ip as i64, m_min as i64 - mt as i64) as i32;
-    while back > min && mem.b((ip as i64 + back as i64 - 1) as u32) == mem.b((mt as i64 + back as i64 - 1) as u32) {
+    while back > min
+        && mem.b((ip as i64 + back as i64 - 1) as u32)
+            == mem.b((mt as i64 + back as i64 - 1) as u32)
+    {
         back -= 1;
     }
     back
@@ -313,7 +329,11 @@ fn insert_and_get_wider_match(
     let prefix_idx = hc4.dict_limit;
     let ip_index = ip;
     let within_start_distance = hc4.low_limit.wrapping_add(DISTANCE_MAX + 1) > ip_index;
-    let lowest_match_index = if within_start_distance { hc4.low_limit } else { ip_index.wrapping_sub(DISTANCE_MAX) };
+    let lowest_match_index = if within_start_distance {
+        hc4.low_limit
+    } else {
+        ip_index.wrapping_sub(DISTANCE_MAX)
+    };
     let dict_idx = hc4.low_limit;
     let look_back_length = ip as i64 - i_low as i64;
     let mut nb_attempts = max_nb_attempts;
@@ -336,8 +356,13 @@ fn insert_and_get_wider_match(
             let a = (i_low as i64 + longest as i64 - 1) as u32;
             let b = (match_index as i64 - look_back_length + longest as i64 - 1) as u32;
             if mem.r16(a) == mem.r16(b) && mem.r32(match_index) == pattern {
-                let back = if look_back_length != 0 { count_back(mem, ip, match_index, i_low, prefix_idx) } else { 0 };
-                match_length = MINMATCH as i32 + mem.count(ip + MINMATCH as u32, match_index + MINMATCH as u32, i_high) as i32;
+                let back = if look_back_length != 0 {
+                    count_back(mem, ip, match_index, i_low, prefix_idx)
+                } else {
+                    0
+                };
+                match_length = MINMATCH as i32
+                    + mem.count(ip + MINMATCH as u32, match_index + MINMATCH as u32, i_high) as i32;
                 match_length -= back;
                 if match_length > longest {
                     longest = match_length;
@@ -352,11 +377,20 @@ fn insert_and_get_wider_match(
                 if vlimit > i_high as i64 {
                     vlimit = i_high as i64;
                 }
-                match_length = mem.count(ip + MINMATCH as u32, match_index + MINMATCH as u32, vlimit as u32) as i32 + MINMATCH as i32;
+                match_length = mem.count(
+                    ip + MINMATCH as u32,
+                    match_index + MINMATCH as u32,
+                    vlimit as u32,
+                ) as i32
+                    + MINMATCH as i32;
                 if ip as i64 + match_length as i64 == vlimit && vlimit < i_high as i64 {
                     match_length += mem.count(ip + match_length as u32, prefix_idx, i_high) as i32;
                 }
-                let back = if look_back_length != 0 { count_back(mem, ip, match_index, i_low, dict_idx) } else { 0 };
+                let back = if look_back_length != 0 {
+                    count_back(mem, ip, match_index, i_low, dict_idx)
+                } else {
+                    0
+                };
                 match_length -= back;
                 if match_length > longest {
                     longest = match_length;
@@ -376,7 +410,8 @@ fn insert_and_get_wider_match(
                 let mut accel: i32 = 1 << K_TRIGGER;
                 let mut pos: i32 = 0;
                 while pos < end {
-                    let candidate_dist = hc4.chain[(match_index.wrapping_add(pos as u32) & 0xFFFF) as usize] as u32;
+                    let candidate_dist =
+                        hc4.chain[(match_index.wrapping_add(pos as u32) & 0xFFFF) as usize] as u32;
                     step = accel >> K_TRIGGER;
                     accel += 1;
                     if candidate_dist > distance_to_next_match {
@@ -402,9 +437,12 @@ fn insert_and_get_wider_match(
                 let match_candidate_idx = match_index.wrapping_sub(1);
                 // may be a repeated pattern
                 if repeat == Repeat::Untested {
-                    if ((pattern & 0xFFFF) == (pattern >> 16)) & ((pattern & 0xFF) == (pattern >> 24)) {
+                    if ((pattern & 0xFFFF) == (pattern >> 16))
+                        & ((pattern & 0xFF) == (pattern >> 24))
+                    {
                         repeat = Repeat::Confirmed;
-                        src_pattern_length = count_pattern(mem, ip + 4, i_high, pattern) as usize + 4;
+                        src_pattern_length =
+                            count_pattern(mem, ip + 4, i_high, pattern) as usize + 4;
                     } else {
                         repeat = Repeat::Not;
                     }
@@ -418,24 +456,53 @@ fn insert_and_get_wider_match(
                         // good candidate
                         let dict_end = prefix_idx; // dictStart + prefixIdx - dictIdx, as a logical index
                         let i_limit = if ext_dict { dict_end } else { i_high };
-                        let mut forward_pattern_length = count_pattern(mem, match_candidate_idx + 4, i_limit, pattern) as usize + 4;
-                        if ext_dict && match_candidate_idx as usize + forward_pattern_length == i_limit as usize {
+                        let mut forward_pattern_length =
+                            count_pattern(mem, match_candidate_idx + 4, i_limit, pattern) as usize
+                                + 4;
+                        if ext_dict
+                            && match_candidate_idx as usize + forward_pattern_length
+                                == i_limit as usize
+                        {
                             let rotated = rotate_pattern(forward_pattern_length, pattern);
-                            forward_pattern_length += count_pattern(mem, prefix_idx, i_high, rotated) as usize;
+                            forward_pattern_length +=
+                                count_pattern(mem, prefix_idx, i_high, rotated) as usize;
                         }
                         {
                             let lowest_match_ptr = if ext_dict { dict_idx } else { prefix_idx };
-                            let mut back_length =
-                                reverse_count_pattern(mem, match_candidate_idx, lowest_match_ptr.max(lowest_match_index).min(match_candidate_idx), pattern) as usize;
-                            if !ext_dict && match_candidate_idx as usize - back_length == prefix_idx as usize && dict_idx < prefix_idx {
-                                let rotated = rotate_pattern((back_length as i32).wrapping_neg() as u32 as usize, pattern);
-                                back_length += reverse_count_pattern(mem, dict_end, dict_idx.max(lowest_match_index).min(dict_end), rotated) as usize;
+                            let mut back_length = reverse_count_pattern(
+                                mem,
+                                match_candidate_idx,
+                                lowest_match_ptr
+                                    .max(lowest_match_index)
+                                    .min(match_candidate_idx),
+                                pattern,
+                            ) as usize;
+                            if !ext_dict
+                                && match_candidate_idx as usize - back_length == prefix_idx as usize
+                                && dict_idx < prefix_idx
+                            {
+                                let rotated = rotate_pattern(
+                                    (back_length as i32).wrapping_neg() as u32 as usize,
+                                    pattern,
+                                );
+                                back_length += reverse_count_pattern(
+                                    mem,
+                                    dict_end,
+                                    dict_idx.max(lowest_match_index).min(dict_end),
+                                    rotated,
+                                ) as usize;
                             }
                             // Limit backLength not go further than lowestMatchIndex
-                            back_length = (match_candidate_idx - std::cmp::max(match_candidate_idx.wrapping_sub(back_length as u32), lowest_match_index)) as usize;
+                            back_length = (match_candidate_idx
+                                - std::cmp::max(
+                                    match_candidate_idx.wrapping_sub(back_length as u32),
+                                    lowest_match_index,
+                                )) as usize;
                             let current_segment_length = back_length + forward_pattern_length;
                             // Adjust to end of pattern if the source pattern fits, otherwise the beginning of the pattern
-                            if current_segment_length >= src_pattern_length && forward_pattern_length <= src_pattern_length {
+                            if current_segment_length >= src_pattern_length
+                                && forward_pattern_length <= src_pattern_length
+                            {
                                 let new_match_index = match_candidate_idx
                                     .wrapping_add(forward_pattern_length as u32)
                                     .wrapping_sub(src_pattern_length as u32);
@@ -445,23 +512,30 @@ fn insert_and_get_wider_match(
                                     match_index = prefix_idx;
                                 }
                             } else {
-                                let new_match_index = match_candidate_idx.wrapping_sub(back_length as u32);
+                                let new_match_index =
+                                    match_candidate_idx.wrapping_sub(back_length as u32);
                                 if !protect_dict_end(prefix_idx, new_match_index) {
                                     match_index = prefix_idx;
                                 } else {
                                     match_index = new_match_index;
                                     if look_back_length == 0 {
                                         // no back possible
-                                        let max_ml = std::cmp::min(current_segment_length, src_pattern_length);
+                                        let max_ml = std::cmp::min(
+                                            current_segment_length,
+                                            src_pattern_length,
+                                        );
                                         if (longest as usize) < max_ml {
-                                            if (ip as usize + 0).wrapping_sub(match_index as usize) > DISTANCE_MAX as usize {
+                                            if (ip as usize).wrapping_sub(match_index as usize)
+                                                > DISTANCE_MAX as usize
+                                            {
                                                 break;
                                             }
                                             longest = max_ml as i32;
                                             matchpos = match_index as i64;
                                             startpos = ip as i64;
                                         }
-                                        let dist_to_next_pattern = hc4.chain[(match_index & 0xFFFF) as usize] as u32;
+                                        let dist_to_next_pattern =
+                                            hc4.chain[(match_index & 0xFFFF) as usize] as u32;
                                         if dist_to_next_pattern > match_index {
                                             break;
                                         }
@@ -477,15 +551,27 @@ fn insert_and_get_wider_match(
         }
 
         // follow current chain
-        match_index = match_index.wrapping_sub(hc4.chain[(match_index.wrapping_add(match_chain_pos) & 0xFFFF) as usize] as u32);
+        match_index = match_index.wrapping_sub(
+            hc4.chain[(match_index.wrapping_add(match_chain_pos) & 0xFFFF) as usize] as u32,
+        );
     }
 
-    if dict == DictCtxDir::UsingDictCtxHc && nb_attempts > 0 && ip_index.wrapping_sub(lowest_match_index) < DISTANCE_MAX {
+    if dict == DictCtxDir::UsingDictCtxHc
+        && nb_attempts > 0
+        && ip_index.wrapping_sub(lowest_match_index) < DISTANCE_MAX
+    {
         let ctx = dict_ctx.expect("dictCtx");
         let dict_end_offset: u32 = (ctx.core.prefix_len as u32).wrapping_add(ctx.core.dict_limit);
-        let ctx_mem = Mem { prefix: &ctx.prefix, end_idx: dict_end_offset, dict: &[], dict_limit: ctx.core.dict_limit };
+        let ctx_mem = Mem {
+            prefix: &ctx.prefix,
+            end_idx: dict_end_offset,
+            dict: &[],
+            dict_limit: ctx.core.dict_limit,
+        };
         let mut dict_match_index: u32 = ctx.core.hash[hash_ptr(mem.r32(ip)) as usize];
-        match_index = dict_match_index.wrapping_add(lowest_match_index).wrapping_sub(dict_end_offset);
+        match_index = dict_match_index
+            .wrapping_add(lowest_match_index)
+            .wrapping_sub(dict_end_offset);
         while ip_index.wrapping_sub(match_index) <= DISTANCE_MAX && {
             let c = nb_attempts > 0;
             nb_attempts -= 1;
@@ -510,9 +596,12 @@ fn insert_and_get_wider_match(
                     // LZ4HC_countBack(ip, matchPtr, iLowLimit, dictCtx->prefixStart)
                     let mut back: i32 = 0;
                     let m_min = ctx.core.dict_limit as i64;
-                    let min = std::cmp::max(i_low as i64 - ip as i64, m_min - dict_match_index as i64) as i32;
+                    let min =
+                        std::cmp::max(i_low as i64 - ip as i64, m_min - dict_match_index as i64)
+                            as i32;
                     while back > min
-                        && mem.b((ip as i64 + back as i64 - 1) as u32) == ctx_mem.b((dict_match_index as i64 + back as i64 - 1) as u32)
+                        && mem.b((ip as i64 + back as i64 - 1) as u32)
+                            == ctx_mem.b((dict_match_index as i64 + back as i64 - 1) as u32)
                     {
                         back -= 1;
                     }
@@ -533,7 +622,11 @@ fn insert_and_get_wider_match(
         }
     }
 
-    Wider { longest, matchpos, startpos }
+    Wider {
+        longest,
+        matchpos,
+        startpos,
+    }
 }
 
 /// `LZ4HC_encodeSequence`. Returns true on buffer issue. `ip`, `anchor` are
@@ -553,7 +646,9 @@ fn encode_sequence(
     let token = *op;
     *op += 1;
     let mut length = *ip - *anchor;
-    if limit != Limit::NotLimited && (*op + length / 255 + length + (2 + 1 + LASTLITERALS)) as isize > oend {
+    if limit != Limit::NotLimited
+        && (*op + length / 255 + length + (2 + 1 + LASTLITERALS)) as isize > oend
+    {
         return true;
     }
     if length >= RUN_MASK as usize {
@@ -579,7 +674,9 @@ fn encode_sequence(
     *op += 2;
     // match length
     length = (match_length as usize).wrapping_sub(MINMATCH);
-    if limit != Limit::NotLimited && (*op as isize + (length / 255) as isize + (1 + LASTLITERALS) as isize) > oend {
+    if limit != Limit::NotLimited
+        && (*op as isize + (length / 255) as isize + (1 + LASTLITERALS) as isize) > oend
+    {
         return true;
     }
     if length >= ML_MASK as usize {
@@ -650,6 +747,7 @@ fn last_literals(
 
 /// `LZ4HC_compress_hashChain`. `src_idx0` is the logical index of `src[0]`.
 #[allow(clippy::too_many_arguments)]
+#[allow(unused_assignments)]
 fn compress_hash_chain(
     ctx: &mut HcCore,
     mem: &Mem,
@@ -696,8 +794,20 @@ fn compress_hash_chain(
         }
         while (ip as isize) <= mflimit {
             let r = insert_and_get_wider_match(
-                ctx, mem, dict_ctx, base as u32 + ip as u32, base as u32 + ip as u32, (base + matchlimit) as u32,
-                (MINMATCH - 1) as i32, 0, 0, max_nb_attempts, pattern_analysis, false, dict, false,
+                ctx,
+                mem,
+                dict_ctx,
+                base as u32 + ip as u32,
+                base as u32 + ip as u32,
+                (base + matchlimit) as u32,
+                (MINMATCH - 1) as i32,
+                0,
+                0,
+                max_nb_attempts,
+                pattern_analysis,
+                false,
+                dict,
+                false,
             );
             ml = r.longest;
             ref_ = r.matchpos;
@@ -716,9 +826,20 @@ fn compress_hash_chain(
                     // _Search2
                     if (ip as isize) + (ml as isize) <= mflimit {
                         let r = insert_and_get_wider_match(
-                            ctx, mem, dict_ctx,
-                            (base + ip as i64 + ml as i64 - 2) as u32, (base + ip as i64) as u32, (base + matchlimit) as u32,
-                            ml, 0, 0, max_nb_attempts, pattern_analysis, false, dict, false,
+                            ctx,
+                            mem,
+                            dict_ctx,
+                            (base + ip as i64 + ml as i64 - 2) as u32,
+                            (base + ip as i64) as u32,
+                            (base + matchlimit) as u32,
+                            ml,
+                            0,
+                            0,
+                            max_nb_attempts,
+                            pattern_analysis,
+                            false,
+                            dict,
+                            false,
                         );
                         ml2 = r.longest;
                         ref2 = r.matchpos;
@@ -730,7 +851,17 @@ fn compress_hash_chain(
                         // No better match => encode ML1
                         optr = op;
                         let off = (base + ip as i64 - ref_) as u32;
-                        if encode_sequence(src, dst, &mut ip, &mut op, &mut anchor, ml, off, limit, oend) {
+                        if encode_sequence(
+                            src,
+                            dst,
+                            &mut ip,
+                            &mut op,
+                            &mut anchor,
+                            ml,
+                            off,
+                            limit,
+                            oend,
+                        ) {
                             overflow_ml = ml;
                             overflow_ref = ref_;
                             dest_overflow = true;
@@ -772,9 +903,20 @@ fn compress_hash_chain(
                 }
                 if start2 + ml2 as i64 <= mflimit as i64 {
                     let r = insert_and_get_wider_match(
-                        ctx, mem, dict_ctx,
-                        (base + start2 + ml2 as i64 - 3) as u32, (base + start2) as u32, (base + matchlimit) as u32,
-                        ml2, 0, 0, max_nb_attempts, pattern_analysis, false, dict, false,
+                        ctx,
+                        mem,
+                        dict_ctx,
+                        (base + start2 + ml2 as i64 - 3) as u32,
+                        (base + start2) as u32,
+                        (base + matchlimit) as u32,
+                        ml2,
+                        0,
+                        0,
+                        max_nb_attempts,
+                        pattern_analysis,
+                        false,
+                        dict,
+                        false,
                     );
                     ml3 = r.longest;
                     ref3 = r.matchpos;
@@ -790,7 +932,17 @@ fn compress_hash_chain(
                     }
                     optr = op;
                     let off = (base + ip as i64 - ref_) as u32;
-                    if encode_sequence(src, dst, &mut ip, &mut op, &mut anchor, ml, off, limit, oend) {
+                    if encode_sequence(
+                        src,
+                        dst,
+                        &mut ip,
+                        &mut op,
+                        &mut anchor,
+                        ml,
+                        off,
+                        limit,
+                        oend,
+                    ) {
                         overflow_ml = ml;
                         overflow_ref = ref_;
                         dest_overflow = true;
@@ -799,7 +951,17 @@ fn compress_hash_chain(
                     ip = start2 as usize;
                     optr = op;
                     let off = (base + ip as i64 - ref2) as u32;
-                    if encode_sequence(src, dst, &mut ip, &mut op, &mut anchor, ml2, off, limit, oend) {
+                    if encode_sequence(
+                        src,
+                        dst,
+                        &mut ip,
+                        &mut op,
+                        &mut anchor,
+                        ml2,
+                        off,
+                        limit,
+                        oend,
+                    ) {
                         overflow_ml = ml2;
                         overflow_ref = ref2;
                         dest_overflow = true;
@@ -825,7 +987,17 @@ fn compress_hash_chain(
                         }
                         optr = op;
                         let off = (base + ip as i64 - ref_) as u32;
-                        if encode_sequence(src, dst, &mut ip, &mut op, &mut anchor, ml, off, limit, oend) {
+                        if encode_sequence(
+                            src,
+                            dst,
+                            &mut ip,
+                            &mut op,
+                            &mut anchor,
+                            ml,
+                            off,
+                            limit,
+                            oend,
+                        ) {
                             overflow_ml = ml;
                             overflow_ref = ref_;
                             dest_overflow = true;
@@ -867,7 +1039,17 @@ fn compress_hash_chain(
                 }
                 optr = op;
                 let off = (base + ip as i64 - ref_) as u32;
-                if encode_sequence(src, dst, &mut ip, &mut op, &mut anchor, ml, off, limit, oend) {
+                if encode_sequence(
+                    src,
+                    dst,
+                    &mut ip,
+                    &mut op,
+                    &mut anchor,
+                    ml,
+                    off,
+                    limit,
+                    oend,
+                ) {
                     overflow_ml = ml;
                     overflow_ref = ref_;
                     dest_overflow = true;
@@ -902,9 +1084,22 @@ fn compress_hash_chain(
                 if ml_o as usize > max_ml_size {
                     ml_o = max_ml_size as i32;
                 }
-                if (oend + LASTLITERALS as isize) - (op + ll_total_cost + 2) as isize - 1 + ml_o as isize >= MFLIMIT as isize {
+                if (oend + LASTLITERALS as isize) - (op + ll_total_cost + 2) as isize - 1
+                    + ml_o as isize
+                    >= MFLIMIT as isize
+                {
                     let off = (base + ip as i64 - overflow_ref) as u32;
-                    encode_sequence(src, dst, &mut ip, &mut op, &mut anchor, ml_o, off, Limit::NotLimited, oend);
+                    encode_sequence(
+                        src,
+                        dst,
+                        &mut ip,
+                        &mut op,
+                        &mut anchor,
+                        ml_o,
+                        off,
+                        Limit::NotLimited,
+                        oend,
+                    );
                 }
             }
         } else {
@@ -973,7 +1168,22 @@ fn find_longer_match(
     dict: DictCtxDir,
     favor_dec_speed: bool,
 ) -> HcMatch {
-    let r = insert_and_get_wider_match(ctx, mem, dict_ctx, ip, ip, i_high, min_len, 0, ip as i64, nb_searches, true, true, dict, favor_dec_speed);
+    let r = insert_and_get_wider_match(
+        ctx,
+        mem,
+        dict_ctx,
+        ip,
+        ip,
+        i_high,
+        min_len,
+        0,
+        ip as i64,
+        nb_searches,
+        true,
+        true,
+        dict,
+        favor_dec_speed,
+    );
     let mut match_length = r.longest;
     if match_length <= min_len {
         return HcMatch::default();
@@ -982,7 +1192,10 @@ fn find_longer_match(
         match_length = 18; // favor shortcut
     }
     // ip is updated through startpos (== ip here since iLowLimit == ip)
-    HcMatch { len: match_length, off: (r.startpos - r.matchpos) as i32 }
+    HcMatch {
+        len: match_length,
+        off: (r.startpos - r.matchpos) as i32,
+    }
 }
 
 /// `LZ4HC_compress_optimal`
@@ -1035,7 +1248,15 @@ fn compress_optimal(
         let mut last_match_pos: i32;
 
         let first_match = find_longer_match(
-            ctx, mem, dict_ctx, (base + ip as i64) as u32, (base + matchlimit) as u32, MINMATCH as i32 - 1, nb_searches, dict, favor_dec_speed,
+            ctx,
+            mem,
+            dict_ctx,
+            (base + ip as i64) as u32,
+            (base + matchlimit) as u32,
+            MINMATCH as i32 - 1,
+            nb_searches,
+            dict,
+            favor_dec_speed,
         );
         if first_match.len == 0 {
             ip += 1;
@@ -1048,7 +1269,17 @@ fn compress_optimal(
             let match_pos = base + ip as i64 - first_match.off as i64;
             op_saved = op;
             let off = (base + ip as i64 - match_pos) as u32;
-            if encode_sequence(src, dst, &mut ip, &mut op, &mut anchor, first_ml, off, limit, oend) {
+            if encode_sequence(
+                src,
+                dst,
+                &mut ip,
+                &mut op,
+                &mut anchor,
+                first_ml,
+                off,
+                limit,
+                oend,
+            ) {
                 ovml = first_ml;
                 ovref = match_pos;
                 dest_overflow = true;
@@ -1113,16 +1344,38 @@ fn compress_optimal(
             }
 
             let new_match = if full_update {
-                find_longer_match(ctx, mem, dict_ctx, (base + cur_ptr) as u32, (base + matchlimit) as u32, MINMATCH as i32 - 1, nb_searches, dict, favor_dec_speed)
+                find_longer_match(
+                    ctx,
+                    mem,
+                    dict_ctx,
+                    (base + cur_ptr) as u32,
+                    (base + matchlimit) as u32,
+                    MINMATCH as i32 - 1,
+                    nb_searches,
+                    dict,
+                    favor_dec_speed,
+                )
             } else {
-                find_longer_match(ctx, mem, dict_ctx, (base + cur_ptr) as u32, (base + matchlimit) as u32, last_match_pos - cur, nb_searches, dict, favor_dec_speed)
+                find_longer_match(
+                    ctx,
+                    mem,
+                    dict_ctx,
+                    (base + cur_ptr) as u32,
+                    (base + matchlimit) as u32,
+                    last_match_pos - cur,
+                    nb_searches,
+                    dict,
+                    favor_dec_speed,
+                )
             };
             if new_match.len == 0 {
                 cur += 1;
                 continue;
             }
 
-            if new_match.len as usize > sufficient_len || new_match.len as usize + cur as usize >= LZ4_OPT_NUM {
+            if new_match.len as usize > sufficient_len
+                || new_match.len as usize + cur as usize >= LZ4_OPT_NUM
+            {
                 // immediate encoding
                 immediate = Some((new_match.len, new_match.off));
                 last_match_pos = cur + 1;
@@ -1133,7 +1386,8 @@ fn compress_optimal(
             {
                 let base_litlen = opt[cur as usize].litlen;
                 for litlen in 1..MINMATCH as i32 {
-                    let price = opt[cur as usize].price - literals_price(base_litlen) + literals_price(base_litlen + litlen);
+                    let price = opt[cur as usize].price - literals_price(base_litlen)
+                        + literals_price(base_litlen + litlen);
                     let pos = (cur + litlen) as usize;
                     if price < opt[pos].price {
                         opt[pos].mlen = 1;
@@ -1155,12 +1409,18 @@ fn compress_optimal(
                     let price: i32;
                     if opt[cur as usize].mlen == 1 {
                         ll = opt[cur as usize].litlen;
-                        price = (if cur > ll { opt[(cur - ll) as usize].price } else { 0 }) + sequence_price(ll, ml);
+                        price = (if cur > ll {
+                            opt[(cur - ll) as usize].price
+                        } else {
+                            0
+                        }) + sequence_price(ll, ml);
                     } else {
                         ll = 0;
                         price = opt[cur as usize].price + sequence_price(0, ml);
                     }
-                    if pos > last_match_pos + TRAILING_LITERALS as i32 || price <= opt[pos as usize].price - favor_dec_speed as i32 {
+                    if pos > last_match_pos + TRAILING_LITERALS as i32
+                        || price <= opt[pos as usize].price - favor_dec_speed as i32
+                    {
                         if ml == match_ml && last_match_pos < pos {
                             last_match_pos = pos;
                         }
@@ -1226,7 +1486,17 @@ fn compress_optimal(
                 }
                 r_pos += ml;
                 op_saved = op;
-                if encode_sequence(src, dst, &mut ip, &mut op, &mut anchor, ml, offset as u32, limit, oend) {
+                if encode_sequence(
+                    src,
+                    dst,
+                    &mut ip,
+                    &mut op,
+                    &mut anchor,
+                    ml,
+                    offset as u32,
+                    limit,
+                    oend,
+                ) {
                     ovml = ml;
                     ovref = base + ip as i64 - offset as i64;
                     dest_overflow = true;
@@ -1249,9 +1519,22 @@ fn compress_optimal(
                 if ovml as usize > max_ml_size {
                     ovml = max_ml_size as i32;
                 }
-                if (oend + LASTLITERALS as isize) - (op + ll_total_cost + 2) as isize - 1 + ovml as isize >= MFLIMIT as isize {
+                if (oend + LASTLITERALS as isize) - (op + ll_total_cost + 2) as isize - 1
+                    + ovml as isize
+                    >= MFLIMIT as isize
+                {
                     let off = (base + ip as i64 - ovref) as u32;
-                    encode_sequence(src, dst, &mut ip, &mut op, &mut anchor, ovml, off, Limit::NotLimited, oend);
+                    encode_sequence(
+                        src,
+                        dst,
+                        &mut ip,
+                        &mut op,
+                        &mut anchor,
+                        ovml,
+                        off,
+                        Limit::NotLimited,
+                        oend,
+                    );
                 }
             }
         } else {
@@ -1300,13 +1583,22 @@ fn cl_table(level: i32) -> CParams {
         11 => (true, 512, 128),
         _ => (true, 16384, LZ4_OPT_NUM as u32),
     };
-    CParams { optimal, nb_searches, target_length }
+    CParams {
+        optimal,
+        nb_searches,
+        target_length,
+    }
 }
 
 impl StreamHc {
     /// `LZ4_createStreamHC`: compression level starts at `CLEVEL_DEFAULT`.
     pub fn new() -> StreamHc {
-        let mut s = StreamHc { core: HcCore::new(), prefix: Vec::new(), dict: Vec::new(), dict_ctx: None };
+        let mut s = StreamHc {
+            core: HcCore::new(),
+            prefix: Vec::new(),
+            dict: Vec::new(),
+            dict_ctx: None,
+        };
         s.set_compression_level(CLEVEL_DEFAULT);
         s
     }
@@ -1393,7 +1685,9 @@ impl StreamHc {
     }
 
     fn end_idx(&self) -> u32 {
-        self.core.dict_limit.wrapping_add(self.core.prefix_len as u32)
+        self.core
+            .dict_limit
+            .wrapping_add(self.core.prefix_len as u32)
     }
 
     /// `LZ4_loadDictHC`.
@@ -1412,8 +1706,18 @@ impl StreamHc {
         self.core.prefix_len = dict_size;
         if dict_size >= 4 {
             let end_idx = self.end_idx();
-            let StreamHc { core, prefix, dict: d, .. } = self;
-            let mem = Mem { prefix, end_idx, dict: d, dict_limit: core.dict_limit };
+            let StreamHc {
+                core,
+                prefix,
+                dict: d,
+                ..
+            } = self;
+            let mem = Mem {
+                prefix,
+                end_idx,
+                dict: d,
+                dict_limit: core.dict_limit,
+            };
             core.insert(&mem, end_idx - 3);
         }
         dict_size as i32
@@ -1429,12 +1733,22 @@ impl StreamHc {
     fn set_external_dict(&mut self) {
         if self.core.prefix_len >= 4 {
             let end_idx = self.end_idx();
-            let StreamHc { core, prefix, dict, .. } = self;
-            let mem = Mem { prefix, end_idx, dict, dict_limit: core.dict_limit };
+            let StreamHc {
+                core, prefix, dict, ..
+            } = self;
+            let mem = Mem {
+                prefix,
+                end_idx,
+                dict,
+                dict_limit: core.dict_limit,
+            };
             core.insert(&mem, end_idx - 3);
         }
         self.core.low_limit = self.core.dict_limit;
-        self.core.dict_limit = self.core.dict_limit.wrapping_add(self.core.prefix_len as u32);
+        self.core.dict_limit = self
+            .core
+            .dict_limit
+            .wrapping_add(self.core.prefix_len as u32);
         self.dict = std::mem::take(&mut self.prefix);
         self.core.prefix_len = 0;
         self.core.next_to_update = self.core.dict_limit;
@@ -1454,7 +1768,17 @@ impl StreamHc {
 
     /// `LZ4HC_compress_generic_internal`
     // C: lib/lz4hc.c:800 LZ4HC_compress_generic_internal
-    fn generic_internal(&mut self, src: &[u8], dst: &mut [u8], src_size_ptr: &mut i32, dst_capacity: i32, c_level: i32, limit: Limit, dict: DictCtxDir) -> i32 {
+    #[allow(clippy::too_many_arguments)]
+    fn generic_internal(
+        &mut self,
+        src: &[u8],
+        dst: &mut [u8],
+        src_size_ptr: &mut i32,
+        dst_capacity: i32,
+        c_level: i32,
+        limit: Limit,
+        dict: DictCtxDir,
+    ) -> i32 {
         if limit == Limit::Fill && dst_capacity < 1 {
             return 0;
         }
@@ -1476,15 +1800,49 @@ impl StreamHc {
         let src_idx0 = end_idx.wrapping_sub(n as u32);
         let result;
         {
-            let StreamHc { core, prefix, dict: d, dict_ctx } = self;
-            let mem = Mem { prefix, end_idx, dict: d, dict_limit: core.dict_limit };
+            let StreamHc {
+                core,
+                prefix,
+                dict: d,
+                dict_ctx,
+            } = self;
+            let mem = Mem {
+                prefix,
+                end_idx,
+                dict: d,
+                dict_limit: core.dict_limit,
+            };
             let dctx = dict_ctx.as_deref();
             if !cp.optimal {
-                result = compress_hash_chain(core, &mem, dctx, src, src_idx0, dst, src_size_ptr, dst_capacity, cp.nb_searches, limit, dict);
+                result = compress_hash_chain(
+                    core,
+                    &mem,
+                    dctx,
+                    src,
+                    src_idx0,
+                    dst,
+                    src_size_ptr,
+                    dst_capacity,
+                    cp.nb_searches,
+                    limit,
+                    dict,
+                );
             } else {
                 result = compress_optimal(
-                    core, &mem, dctx, src, src_idx0, dst, src_size_ptr, dst_capacity, cp.nb_searches, cp.target_length as usize, limit,
-                    c_level == CLEVEL_MAX, dict, favor,
+                    core,
+                    &mem,
+                    dctx,
+                    src,
+                    src_idx0,
+                    dst,
+                    src_size_ptr,
+                    dst_capacity,
+                    cp.nb_searches,
+                    cp.target_length as usize,
+                    limit,
+                    c_level == CLEVEL_MAX,
+                    dict,
+                    favor,
                 );
             }
         }
@@ -1497,15 +1855,41 @@ impl StreamHc {
 
     /// `LZ4HC_compress_generic`
     // C: lib/lz4hc.c:907 LZ4HC_compress_generic
-    fn generic(&mut self, src: &[u8], dst: &mut [u8], src_size_ptr: &mut i32, dst_capacity: i32, c_level: i32, limit: Limit) -> i32 {
+    fn generic(
+        &mut self,
+        src: &[u8],
+        dst: &mut [u8],
+        src_size_ptr: &mut i32,
+        dst_capacity: i32,
+        c_level: i32,
+        limit: Limit,
+    ) -> i32 {
         let ctx = match self.dict_ctx.clone() {
-            None => return self.generic_internal(src, dst, src_size_ptr, dst_capacity, c_level, limit, DictCtxDir::NoDictCtx),
+            None => {
+                return self.generic_internal(
+                    src,
+                    dst,
+                    src_size_ptr,
+                    dst_capacity,
+                    c_level,
+                    limit,
+                    DictCtxDir::NoDictCtx,
+                )
+            }
             Some(c) => c,
         };
         let position = self.core.prefix_len + (self.core.dict_limit - self.core.low_limit) as usize;
         if position >= KB64 as usize {
             self.dict_ctx = None;
-            self.generic_internal(src, dst, src_size_ptr, dst_capacity, c_level, limit, DictCtxDir::NoDictCtx)
+            self.generic_internal(
+                src,
+                dst,
+                src_size_ptr,
+                dst_capacity,
+                c_level,
+                limit,
+                DictCtxDir::NoDictCtx,
+            )
         } else if position == 0 && *src_size_ptr > 4096 {
             self.core = ctx.core.clone();
             self.prefix = ctx.prefix.clone();
@@ -1513,15 +1897,39 @@ impl StreamHc {
             self.dict_ctx = ctx.dict_ctx.clone();
             self.set_external_dict();
             self.core.compression_level = c_level as i16;
-            self.generic_internal(src, dst, src_size_ptr, dst_capacity, c_level, limit, DictCtxDir::NoDictCtx)
+            self.generic_internal(
+                src,
+                dst,
+                src_size_ptr,
+                dst_capacity,
+                c_level,
+                limit,
+                DictCtxDir::NoDictCtx,
+            )
         } else {
-            self.generic_internal(src, dst, src_size_ptr, dst_capacity, c_level, limit, DictCtxDir::UsingDictCtxHc)
+            self.generic_internal(
+                src,
+                dst,
+                src_size_ptr,
+                dst_capacity,
+                c_level,
+                limit,
+                DictCtxDir::UsingDictCtxHc,
+            )
         }
     }
 
     /// `LZ4_compressHC_continue_generic`. `contiguous`: `src` directly follows `end`.
     // C: lib/lz4hc.c:1112 LZ4_compressHC_continue_generic
-    fn continue_generic(&mut self, src: &[u8], dst: &mut [u8], src_size_ptr: &mut i32, dst_capacity: i32, limit: Limit, contiguous: bool) -> i32 {
+    fn continue_generic(
+        &mut self,
+        src: &[u8],
+        dst: &mut [u8],
+        src_size_ptr: &mut i32,
+        dst_capacity: i32,
+        limit: Limit,
+        contiguous: bool,
+    ) -> i32 {
         let mut contiguous = contiguous;
         if !self.core.has_prefix {
             self.init_internal();
@@ -1550,13 +1958,23 @@ impl StreamHc {
     pub fn compress_continue(&mut self, src: &[u8], dst: &mut [u8], contiguous: bool) -> i32 {
         let mut n = src.len() as i32;
         let c = cap(dst);
-        let limit = if c < crate::compress_bound(n) { Limit::Limited } else { Limit::NotLimited };
+        let limit = if c < crate::compress_bound(n) {
+            Limit::Limited
+        } else {
+            Limit::NotLimited
+        };
         self.continue_generic(src, dst, &mut n, c, limit, contiguous)
     }
 
     /// `LZ4_compress_HC_continue_destSize`.
     // C: lib/lz4hc.c:1159 LZ4_compress_HC_continue_destSize
-    pub fn compress_continue_dest_size(&mut self, src: &[u8], dst: &mut [u8], src_size: &mut i32, contiguous: bool) -> i32 {
+    pub fn compress_continue_dest_size(
+        &mut self,
+        src: &[u8],
+        dst: &mut [u8],
+        src_size: &mut i32,
+        contiguous: bool,
+    ) -> i32 {
         let c = cap(dst);
         let n = (*src_size).clamp(0, src.len().min(i32::MAX as usize) as i32);
         *src_size = n;
@@ -1600,19 +2018,33 @@ impl StreamHc {
 
 /// `LZ4_compress_HC_extStateHC_fastReset`.
 // C: lib/lz4hc.c:939 LZ4_compress_HC_extStateHC_fastReset
-pub fn compress_hc_ext_state_fast_reset(state: &mut StreamHc, src: &[u8], dst: &mut [u8], compression_level: i32) -> i32 {
+pub fn compress_hc_ext_state_fast_reset(
+    state: &mut StreamHc,
+    src: &[u8],
+    dst: &mut [u8],
+    compression_level: i32,
+) -> i32 {
     state.reset_fast(compression_level);
     state.init_internal();
     let mut n = src.len() as i32;
     let c = cap(dst);
-    let limit = if c < crate::compress_bound(n) { Limit::Limited } else { Limit::NotLimited };
+    let limit = if c < crate::compress_bound(n) {
+        Limit::Limited
+    } else {
+        Limit::NotLimited
+    };
     let level = compression_level;
     state.generic(src, dst, &mut n, c, level, limit)
 }
 
 /// `LZ4_compress_HC_extStateHC`.
 // C: lib/lz4hc.c:951 LZ4_compress_HC_extStateHC
-pub fn compress_hc_ext_state(state: &mut StreamHc, src: &[u8], dst: &mut [u8], compression_level: i32) -> i32 {
+pub fn compress_hc_ext_state(
+    state: &mut StreamHc,
+    src: &[u8],
+    dst: &mut [u8],
+    compression_level: i32,
+) -> i32 {
     state.init();
     compress_hc_ext_state_fast_reset(state, src, dst, compression_level)
 }
@@ -1626,7 +2058,13 @@ pub fn compress_hc(src: &[u8], dst: &mut [u8], compression_level: i32) -> i32 {
 
 /// `LZ4_compress_HC_destSize`.
 // C: lib/lz4hc.c:976 LZ4_compress_HC_destSize
-pub fn compress_hc_dest_size(state: &mut StreamHc, src: &[u8], dst: &mut [u8], src_size: &mut i32, c_level: i32) -> i32 {
+pub fn compress_hc_dest_size(
+    state: &mut StreamHc,
+    src: &[u8],
+    dst: &mut [u8],
+    src_size: &mut i32,
+    c_level: i32,
+) -> i32 {
     state.init();
     state.init_internal();
     state.set_compression_level(c_level);
