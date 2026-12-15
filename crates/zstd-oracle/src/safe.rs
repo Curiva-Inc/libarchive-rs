@@ -100,7 +100,13 @@ impl Dec {
         }
     }
     /// One `ZSTD_decompressStream` call. Returns (ret, in_pos, out_pos).
-    pub fn stream(&mut self, out: &mut [u8], out_pos: usize, inp: &[u8], in_pos: usize) -> (usize, usize, usize) {
+    pub fn stream(
+        &mut self,
+        out: &mut [u8],
+        out_pos: usize,
+        inp: &[u8],
+        in_pos: usize,
+    ) -> (usize, usize, usize) {
         let mut ob = ZSTD_outBuffer {
             dst: out.as_mut_ptr() as *mut c_void,
             size: out.len(),
@@ -141,7 +147,12 @@ pub fn compress(data: &[u8], cp: &CParams) -> Vec<u8> {
         assert_eq!(ZSTD_isError(r), 0, "level {} rejected", cp.level);
         for &(p, v) in &cp.params {
             let r = ZSTD_CCtx_setParameter(c, p, v);
-            assert_eq!(ZSTD_isError(r), 0, "param {p}={v} rejected: {}", error_name(r));
+            assert_eq!(
+                ZSTD_isError(r),
+                0,
+                "param {p}={v} rejected: {}",
+                error_name(r)
+            );
         }
         if let Some(d) = &cp.dict {
             let r = ZSTD_CCtx_loadDictionary(c, d.as_ptr() as *const c_void, d.len());

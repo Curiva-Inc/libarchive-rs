@@ -1,0 +1,10 @@
+[package]
+name = "rs-lzma"
+description = "Pure-Rust port of xz-utils/liblzma 5.4.5 (LZMA1/LZMA2/.lzma/.xz, BCJ and delta filters), zero dependencies."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dev-dependencies]
+lzma-oracle = { path = "../lzma-oracle" }
