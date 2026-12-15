@@ -1,6 +1,11 @@
 //! Write-side differential helpers for the 7zip writer: build the same entries with the port
 //! and run the same call sequence as `archive_oracle::write_archive`.
 #![allow(dead_code)]
+#![allow(
+    clippy::field_reassign_with_default,
+    clippy::needless_late_init,
+    clippy::match_overlapping_arm
+)]
 
 use archive::entry::Entry;
 use archive::error::Status as PStatus;

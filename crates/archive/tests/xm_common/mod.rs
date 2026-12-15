@@ -1,6 +1,11 @@
 //! Shared test helpers for the 7zip / lha / cab seats: run the port reader and fill an
 //! `archive_oracle::ReadReport`, uudecode the reference `.uu` files, fixed-seed mutation.
 #![allow(dead_code)]
+#![allow(
+    clippy::field_reassign_with_default,
+    clippy::needless_late_init,
+    clippy::match_overlapping_arm
+)]
 
 use archive::entry::*;
 use archive::error::Status as PStatus;

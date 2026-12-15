@@ -332,11 +332,8 @@ impl MtreeWriter {
         while r < e.len() && e[r] == b' ' {
             r += 1;
         }
-        loop {
-            match e[r.min(e.len())..].iter().position(|&c| c == b' ') {
-                Some(p) => r += p,
-                None => break,
-            }
+        while let Some(p) = e[r.min(e.len())..].iter().position(|&c| c == b' ') {
+            r += p;
             if fnf {
                 fnf = false;
                 spaces(&mut self.buf, nd + pd);

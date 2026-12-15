@@ -539,7 +539,7 @@ fn bid_entry(p: &[u8], len: isize, nl: isize, last_is_path: &mut bool) -> i32 {
         if pb - 2 >= 0 && at(pb - 1) == b'\\' && (at(pb - 2) == b' ' || at(pb - 2) == b'\t') {
             return -1;
         }
-        if pb - 1 >= 0 && at(pb - 1) == b'\\' {
+        if pb > 0 && at(pb - 1) == b'\\' {
             return -1;
         }
 
@@ -749,12 +749,9 @@ fn process_global_set(global: &mut Vec<Vec<u8>>, line: &[u8]) -> Status {
         let next = strcspn(line, b" \t\r\n");
         let eq = line.iter().position(|&c| c == b'=');
         // C: `eq > next` is false for NULL and eq - line is garbage then (never matches an option).
-        match eq {
-            Some(e) => {
-                let len = if e > next { next } else { e };
-                remove_option(global, line, len);
-            }
-            None => {}
+        if let Some(e) = eq {
+            let len = if e > next { next } else { e };
+            remove_option(global, line, len);
         }
         global.push(line[..next].to_vec());
         line = &line[next..];
@@ -1236,11 +1233,7 @@ fn parse_keyword(
                 if g(val, pos) == b'.' {
                     pos += 1;
                     ns = mtree_atol(val, &mut pos, 10);
-                    if ns < 0 {
-                        ns = 0;
-                    } else if ns > 999_999_999 {
-                        ns = 999_999_999;
-                    }
+                    ns = ns.clamp(0, 999_999_999);
                 }
                 // time_t is int64_t here: the clamp to its range is a no-op.
                 entry.set_mtime(m, ns);
@@ -1329,8 +1322,7 @@ impl Mtree {
             }
             // Name starts after the last whitespace separator
             let mut start = 0;
-            for i in 0..line_len {
-                let c = line[i];
+            for (i, &c) in line[..line_len].iter().enumerate() {
                 if c == b'\r' || c == b'\n' || c == b'\t' || c == b' ' {
                     start = i + 1;
                 }
