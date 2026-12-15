@@ -14,6 +14,7 @@ rs-zlib = { path = "../rs-zlib" }
 rs-charset = { path = "../rs-charset" }
 rs-bzip2 = { path = "../rs-bzip2" }
 rs-lzma = { path = "../rs-lzma" }
+rs-zstd = { path = "../rs-zstd" }
 
 [dev-dependencies]
 archive-oracle = { path = "../archive-oracle" }
