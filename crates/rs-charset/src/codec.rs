@@ -70,13 +70,6 @@ struct Step {
     nc: usize,
 }
 
-#[derive(Clone, Copy, Default)]
-struct DecState {
-    /// Resolved byte order for `Endian::Bom` sources.
-    endian: Option<Endian>,
-    /// Character held back by CP1255/CP1258 style decoders.
-    held: Option<u32>,
-}
 
 #[derive(Clone, Copy, Default)]
 struct EncState {
@@ -88,7 +81,12 @@ struct EncState {
 pub(crate) struct Ctx {
     from: Cs,
     to: Cs,
-    dec: DecState,
+    /// Resolved byte order for `Endian::Bom` sources (glibc keeps this in
+    /// `__flags`, so it is not rolled back with the conversion state).
+    endian: Option<Endian>,
+    /// Character held back by CP1255/CP1258 style decoders (the part of the
+    /// conversion state glibc saves and restores).
+    held: Option<u32>,
     enc: EncState,
     /// Number of `iconv()` calls so far (glibc's invocation counter).
     calls: u64,
@@ -226,14 +224,15 @@ impl Ctx {
         Some(Ctx {
             from: lookup_charset(from)?,
             to: lookup_charset(to)?,
-            dec: DecState::default(),
+            endian: None,
+            held: None,
             enc: EncState::default(),
             calls: 0,
             uhc_quirk: names::resolve(from) == Some("UHC"),
         })
     }
 
-    fn decode(&mut self, s: &[u8], first_in_call: bool) -> Option<Step> {
+    fn decode(&mut self, s: &[u8]) -> Option<Step> {
         let one = |cp: u32, n: usize| Step {
             n,
             cps: [cp, 0],
@@ -245,26 +244,7 @@ impl Ctx {
                 let ucs2 = matches!(self.from, Cs::Ucs2(_));
                 let mut endian = e;
                 if e == Endian::Bom {
-                    endian = *self.dec.endian.get_or_insert(Endian::Le);
-                    if first_in_call && self.calls == 1 && s.len() >= 2 {
-                        // BOM sniffing happens only at the start of the very first call.
-                        let v = u16::from_le_bytes([s[0], s[1]]);
-                        if v == 0xFEFF {
-                            self.dec.endian = Some(Endian::Le);
-                            return Some(Step {
-                                n: 2,
-                                cps: [0; 2],
-                                nc: 0,
-                            });
-                        } else if v == 0xFFFE {
-                            self.dec.endian = Some(Endian::Be);
-                            return Some(Step {
-                                n: 2,
-                                cps: [0; 2],
-                                nc: 0,
-                            });
-                        }
-                    }
+                    endian = self.endian.unwrap_or(Endian::Le);
                 }
                 let be = endian == Endian::Be;
                 if s.len() < 2 {
@@ -289,25 +269,7 @@ impl Ctx {
             Cs::Utf32(e) => {
                 let mut endian = e;
                 if e == Endian::Bom {
-                    endian = *self.dec.endian.get_or_insert(Endian::Le);
-                    if first_in_call && self.calls == 1 && s.len() >= 4 {
-                        let v = u32::from_le_bytes([s[0], s[1], s[2], s[3]]);
-                        if v == 0xFEFF {
-                            self.dec.endian = Some(Endian::Le);
-                            return Some(Step {
-                                n: 4,
-                                cps: [0; 2],
-                                nc: 0,
-                            });
-                        } else if v == 0xFFFE_0000 {
-                            self.dec.endian = Some(Endian::Be);
-                            return Some(Step {
-                                n: 4,
-                                cps: [0; 2],
-                                nc: 0,
-                            });
-                        }
-                    }
+                    endian = self.endian.unwrap_or(Endian::Le);
                 }
                 if s.len() < 4 {
                     return None;
@@ -337,25 +299,25 @@ impl Ctx {
                     nc: 0,
                 };
                 let mut fresh = true;
-                if let Some(h) = self.dec.held {
+                if let Some(h) = self.held {
                     if let Some((n, hold)) = sb.compose(h, b) {
                         if hold {
-                            self.dec.held = Some(n);
+                            self.held = Some(n);
                         } else {
-                            self.dec.held = None;
+                            self.held = None;
                             st.cps[0] = n;
                             st.nc = 1;
                         }
                         return Some(st);
                     }
-                    self.dec.held = None;
+                    self.held = None;
                     st.cps[0] = h;
                     st.nc = 1;
                     fresh = false;
                 }
                 let _ = fresh;
                 if sb.is_candidate(b) {
-                    self.dec.held = Some(cp);
+                    self.held = Some(cp);
                 } else {
                     st.cps[st.nc] = cp;
                     st.nc += 1;
@@ -480,25 +442,65 @@ impl Ctx {
                 _ => {}
             }
         }
+        // glibc reports an unrepresentable character by re-running the
+        // decoder with room for exactly the characters before it, so the
+        // error position (and decoder state) is that after the last input
+        // unit that produced output, not the start of the failing unit.
         let mut pos = 0usize;
+        // UTF-16 / UTF-32 sources sniff a BOM in the prologue of the first call.
+        if self.calls == 1 {
+            let (need, e32) = match self.from {
+                Cs::Utf16(Endian::Bom) => (2, false),
+                Cs::Utf32(Endian::Bom) => (4, true),
+                _ => (0, false),
+            };
+            if need > 0 {
+                if input.len() < need {
+                    self.calls -= 1;
+                    return (0, true);
+                }
+                let v = if e32 {
+                    u32::from_le_bytes([input[0], input[1], input[2], input[3]])
+                } else {
+                    u16::from_le_bytes([input[0], input[1]]) as u32
+                };
+                let (bom, bom_oe) = if e32 { (0xFEFF, 0xFFFE_0000) } else { (0xFEFF, 0xFFFE) };
+                if v == bom {
+                    self.endian = Some(Endian::Le);
+                    pos = need;
+                } else if v == bom_oe {
+                    self.endian = Some(Endian::Be);
+                    pos = need;
+                }
+            }
+        }
+        let mut ok = (pos, self.held);
+        let mut chars_out = 0usize;
         while pos < input.len() {
-            let saved = self.dec;
             if self.uhc_quirk && input[pos..].starts_with(&[0xA2, 0xE8]) {
                 return (pos + 2, true);
             }
-            let Some(step) = self.decode(&input[pos..], pos == 0) else {
-                self.dec = saved;
+            let saved = self.held;
+            let Some(step) = self.decode(&input[pos..]) else {
+                self.held = saved;
                 return (pos, true);
             };
             for i in 0..step.nc {
                 if !self.encode(step.cps[i], out) {
-                    // The failing character is reported at the start of this
-                    // input unit; the decoder state is rolled back.
-                    self.dec = saved;
-                    return (pos, true);
+                    self.held = ok.1;
+                    if chars_out + i == 0 {
+                        // "If we haven't produced a single character
+                        // decrement the invocation counter."
+                        self.calls -= 1;
+                    }
+                    return (ok.0, true);
                 }
             }
             pos += step.n;
+            chars_out += step.nc;
+            if step.nc > 0 {
+                ok = (pos, self.held);
+            }
         }
         (pos, false)
     }

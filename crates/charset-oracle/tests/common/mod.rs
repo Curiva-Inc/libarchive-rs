@@ -33,6 +33,7 @@ pub struct Pair {
     pub c: CConv,
     pub rs: Converter,
     pub label: String,
+    pub history: Vec<Vec<u8>>,
 }
 
 /// Build both converters; `None` when the C side refuses (and then Rust must
@@ -60,7 +61,7 @@ pub fn make_pair(locale: &str, charset: &str, dir: Dir, best_effort: bool) -> Op
     };
     let label = format!("{dir:?} {charset} locale={locale} best_effort={best_effort}");
     match (c, rs) {
-        (Some(c), Some(rs)) => Some(Pair { arch, c, rs, label }),
+        (Some(c), Some(rs)) => Some(Pair { arch, c, rs, label, history: Vec::new() }),
         (None, None) => None,
         (c, rs) => panic!(
             "{label}: C conv {:?}, Rust conv {:?}",
@@ -78,6 +79,12 @@ impl Pair {
             // underflows `remaining` and reads out of bounds. See deviations.
             return (0, Vec::new());
         }
+        if let Ok(path) = std::env::var("CHARSET_TRACE_FILE") {
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                let _ = writeln!(f, "{} {:02x?}", self.label, input);
+            }
+        }
         let (cr, cout) = self.c.strncat_l(input);
         let mut rout = Vec::new();
         let rr = self.rs.convert(input, &mut rout).expect("rust conversion");
@@ -85,12 +92,17 @@ impl Pair {
             ConvStatus::Complete => 0,
             ConvStatus::Replaced => -1,
         };
+        self.history.push(input.to_vec());
+        if self.history.len() > 8 {
+            self.history.remove(0);
+        }
         assert_eq!(
             (cr, &cout),
             (rr, &rout),
-            "{}: input {:02x?}\n  C   -> {:?} {:02x?}\n  Rust-> {:?} {:02x?}",
+            "{}: input {:02x?}\n  previous inputs {:02x?}\n  C   -> {:?} {:02x?}\n  Rust-> {:?} {:02x?}",
             self.label,
             input,
+            self.history,
             cr,
             cout,
             rr,
