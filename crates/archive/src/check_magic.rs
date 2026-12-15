@@ -57,7 +57,7 @@ pub fn archive_check_magic(a: &mut Archive, magic: u32, state: u32, function: &s
     let handle_type = match archive_handle_type_name(a.magic) {
         Some(t) => t,
         None => {
-            eprint!("PROGRAMMER ERROR: Function {function} invoked with invalid archive handle.\n");
+            eprintln!("PROGRAMMER ERROR: Function {function} invoked with invalid archive handle.");
             std::process::abort();
         }
     };

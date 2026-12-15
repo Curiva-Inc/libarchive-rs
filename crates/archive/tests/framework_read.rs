@@ -374,11 +374,7 @@ fn model_run(seed: u64, len: usize, maxblock: u64, skip: bool, seek: bool) {
             let whence = rng.below(3) as i32;
             let off: i64 = match whence {
                 SEEK_SET => rng.below(len as u64 + 1) as i64,
-                SEEK_CUR => {
-                    rng.below(2 * len as u64 + 1) as i64
-                        - pos as i64
-                        - (len as i64 - pos as i64) / 2 * 0
-                }
+                SEEK_CUR => rng.below(2 * len as u64 + 1) as i64 - pos as i64,
                 _ => -(rng.below(len as u64 + 1) as i64),
             };
             let r = a.read_seek(off, whence);
@@ -917,8 +913,10 @@ fn passphrase_callbacks() {
 // options (test_archive_read_set_options / set_format_option)
 // ---------------------------------------------------------------------------
 
+type Seen = Vec<(String, Option<String>)>;
+
 struct OptFormat {
-    seen: Rc<RefCell<Vec<(String, Option<String>)>>>,
+    seen: Rc<RefCell<Seen>>,
     accept: &'static str,
 }
 
@@ -1137,13 +1135,10 @@ fn data_into_fd_seeks_over_holes() {
         .open(&path)
         .unwrap();
     assert_eq!(Status::Ok, a.data_into_fd(&mut f));
-    let mut s = String::new();
-    drop(s.len());
     let mut v = Vec::new();
     use std::io::{Seek, SeekFrom};
     f.seek(SeekFrom::Start(0)).unwrap();
     f.read_to_end(&mut v).unwrap();
-    s.clear();
     let _ = std::fs::remove_file(&path);
     // The trailing hole is reached by seeking (file ends where the last data ends
     // or at the padded offset: C seeks only on EOF-pad, which lseek extends

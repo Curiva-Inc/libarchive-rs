@@ -47,11 +47,10 @@ impl ArchiveRead {
 
     /// `__archive_read_next_passphrase`: the next passphrase to try, or `None`.
     pub fn next_passphrase(&mut self) -> Option<String> {
-        let p: Option<String>;
-        if self.passphrases.candidate < 0 {
+        let p: Option<String> = if self.passphrases.candidate < 0 {
             // Count out how many passphrases we have.
             self.passphrases.candidate = self.passphrases.list.len() as i32;
-            p = self.passphrases.list.front().cloned();
+            self.passphrases.list.front().cloned()
         } else if self.passphrases.candidate > 1 {
             // Rotate a passphrase list.
             self.passphrases.candidate -= 1;
@@ -59,7 +58,7 @@ impl ArchiveRead {
                 self.passphrases.list.push_back(h);
             }
             // Pick a new passphrase candidate up.
-            p = self.passphrases.list.front().cloned();
+            self.passphrases.list.front().cloned()
         } else if self.passphrases.candidate == 1 {
             // This case is that all candidates failed to decrypt.
             self.passphrases.candidate = 0;
@@ -69,11 +68,11 @@ impl ArchiveRead {
                     self.passphrases.list.push_back(h);
                 }
             }
-            p = None;
+            None
         } else {
             // There is no passphrase candidate.
-            p = None;
-        }
+            None
+        };
 
         if p.is_some() {
             return p;

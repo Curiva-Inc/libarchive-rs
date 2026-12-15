@@ -552,11 +552,10 @@ impl ArchiveWrite {
         match self.format.take() {
             None => Status::Ok,
             Some(mut f) => {
-                let r = match f.imp.take() {
+                match f.imp.take() {
                     Some(mut imp) => imp.free(self),
                     None => Status::Ok,
-                };
-                r
+                }
             }
         }
     }
@@ -856,9 +855,7 @@ impl ArchiveWrite {
 
     // ----- option dispatch hooks (set_options.rs) -----
     pub(crate) fn run_format_options(&mut self, key: &str, value: Option<&str>) -> Option<Status> {
-        if self.format.is_none() {
-            return None;
-        }
+        self.format.as_ref()?;
         self.with_format(|f, ar| f.options(ar, key, value))
     }
 
