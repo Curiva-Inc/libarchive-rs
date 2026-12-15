@@ -101,7 +101,13 @@ pub fn read_dtable_x1(dt: &mut HufDTable, src: &[u8]) -> ZResult<usize> {
     {
         let max_table_log = u32::from(dt.max_table_log) + 1;
         let target = max_table_log.min(HUF_DECODER_FAST_TABLELOG);
-        table_log = rescale_stats(&mut huff_weight, &mut rank_val, nb_symbols, table_log, target);
+        table_log = rescale_stats(
+            &mut huff_weight,
+            &mut rank_val,
+            nb_symbols,
+            table_log,
+            target,
+        );
         if table_log > u32::from(dt.max_table_log) + 1 {
             return Err(ErrorCode::TableLogTooLarge);
         }
@@ -209,7 +215,11 @@ struct FastArgs {
 
 fn init_fast_dstream(src: &[u8], ip: usize) -> u64 {
     let last = src[ip + 7];
-    let bits_consumed = if last != 0 { 8 - highbit32(u32::from(last)) } else { 0 };
+    let bits_consumed = if last != 0 {
+        8 - highbit32(u32::from(last))
+    } else {
+        0
+    };
     let value = read_le64(src, ip) | 1;
     value << bits_consumed
 }
@@ -453,8 +463,7 @@ fn decompress_4x1_body(dst: &mut [u8], csrc: &[u8], dt: &HufDTable) -> ZResult<u
     decode_stream_x1(dst, op3, &mut b3, op_start4, table, dt_log);
     decode_stream_x1(dst, op4, &mut b4, oend, table, dt_log);
 
-    if !(b1.end_of_dstream() && b2.end_of_dstream() && b3.end_of_dstream() && b4.end_of_dstream())
-    {
+    if !(b1.end_of_dstream() && b2.end_of_dstream() && b3.end_of_dstream() && b4.end_of_dstream()) {
         return Err(ErrorCode::CorruptionDetected);
     }
     Ok(dst_size)
@@ -475,7 +484,11 @@ fn decompress_4x1_using_dtable(dst: &mut [u8], csrc: &[u8], dt: &HufDTable) -> Z
 
 #[inline]
 fn build_delt_x2(symbol: u32, nb_bits: u32, base_seq: u32, level: u32) -> DEltX2 {
-    let seq = if level == 1 { symbol } else { base_seq + (symbol << 8) };
+    let seq = if level == 1 {
+        symbol
+    } else {
+        base_seq + (symbol << 8)
+    };
     DEltX2 {
         sequence: seq as u16,
         nb_bits: nb_bits as u8,
@@ -687,7 +700,13 @@ pub fn read_dtable_x2(dt: &mut HufDTable, src: &[u8]) -> ZResult<usize> {
 }
 
 #[inline]
-fn decode_symbol_x2(bit: &mut BitDStream<'_>, dst: &mut [u8], op: usize, dt: &[DEltX2], dt_log: u32) -> usize {
+fn decode_symbol_x2(
+    bit: &mut BitDStream<'_>,
+    dst: &mut [u8],
+    op: usize,
+    dt: &[DEltX2],
+    dt_log: u32,
+) -> usize {
     let val = bit.look_bits_fast(dt_log) as usize;
     let e = dt[val];
     dst[op] = (e.sequence & 0xFF) as u8;
@@ -700,7 +719,13 @@ fn decode_symbol_x2(bit: &mut BitDStream<'_>, dst: &mut [u8], op: usize, dt: &[D
 
 /// C: `HUF_decodeLastSymbolX2`.
 #[inline]
-fn decode_last_symbol_x2(bit: &mut BitDStream<'_>, dst: &mut [u8], op: usize, dt: &[DEltX2], dt_log: u32) -> usize {
+fn decode_last_symbol_x2(
+    bit: &mut BitDStream<'_>,
+    dst: &mut [u8],
+    op: usize,
+    dt: &[DEltX2],
+    dt_log: u32,
+) -> usize {
     let val = bit.look_bits_fast(dt_log) as usize;
     let e = dt[val];
     dst[op] = (e.sequence & 0xFF) as u8;
@@ -935,8 +960,7 @@ fn decompress_4x2_body(dst: &mut [u8], csrc: &[u8], dt: &HufDTable) -> ZResult<u
     decode_stream_x2(dst, op3, &mut b3, op_start4, table, dt_log);
     decode_stream_x2(dst, op4, &mut b4, oend, table, dt_log);
 
-    if !(b1.end_of_dstream() && b2.end_of_dstream() && b3.end_of_dstream() && b4.end_of_dstream())
-    {
+    if !(b1.end_of_dstream() && b2.end_of_dstream() && b3.end_of_dstream() && b4.end_of_dstream()) {
         return Err(ErrorCode::CorruptionDetected);
     }
     Ok(dst_size)

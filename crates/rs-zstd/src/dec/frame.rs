@@ -239,7 +239,8 @@ pub fn read_skippable_frame(dst: &mut [u8], src: &[u8]) -> ZResult<(usize, u32)>
     if content > dst.len() {
         return Err(ErrorCode::DstSizeTooSmall);
     }
-    dst[..content].copy_from_slice(&src[ZSTD_SKIPPABLEHEADERSIZE..ZSTD_SKIPPABLEHEADERSIZE + content]);
+    dst[..content]
+        .copy_from_slice(&src[ZSTD_SKIPPABLEHEADERSIZE..ZSTD_SKIPPABLEHEADERSIZE + content]);
     Ok((content, magic.wrapping_sub(ZSTD_MAGIC_SKIPPABLE_START)))
 }
 
@@ -428,7 +429,11 @@ impl DCtx {
             self.ext_src = ext_src;
             self.ext_len = ext_len;
             // `dctx->dictEnd = previousDstEnd`; only a dictionary end can ever equal a DDict end.
-            self.dict_end_tok = if self.prev_end == PrevEnd::DictEnd { tok } else { 0 };
+            self.dict_end_tok = if self.prev_end == PrevEnd::DictEnd {
+                tok
+            } else {
+                0
+            };
             self.prefix_start = dst_pos;
             self.prev_end = PrevEnd::Arena(dst_pos);
         }
@@ -474,7 +479,8 @@ impl DCtx {
             return Ok(());
         }
         self.dict_id = read_le32(dict, ZSTD_FRAMEIDSIZE);
-        let e_size = load_d_entropy(&mut self.entropy, dict).map_err(|_| ErrorCode::DictionaryCorrupted)?;
+        let e_size =
+            load_d_entropy(&mut self.entropy, dict).map_err(|_| ErrorCode::DictionaryCorrupted)?;
         self.lit_entropy = true;
         self.fse_entropy = true;
         self.ref_dict_content(dict, e_size);
@@ -486,7 +492,8 @@ impl DCtx {
         self.decompress_begin();
         if let Some(d) = dict {
             if !d.is_empty() {
-                self.insert_dictionary(d).map_err(|_| ErrorCode::DictionaryCorrupted)?;
+                self.insert_dictionary(d)
+                    .map_err(|_| ErrorCode::DictionaryCorrupted)?;
             }
         }
         Ok(())
@@ -576,7 +583,8 @@ impl DCtx {
         }
 
         loop {
-            let (c_block_size, bp): (usize, BlockProperties) = get_cblock_size(&src[ip..ip + remaining])?;
+            let (c_block_size, bp): (usize, BlockProperties) =
+                get_cblock_size(&src[ip..ip + remaining])?;
             ip += ZSTD_BLOCKHEADERSIZE;
             remaining -= ZSTD_BLOCKHEADERSIZE;
             if c_block_size > remaining {
@@ -592,7 +600,9 @@ impl DCtx {
                     false,
                 )?,
                 BlockType::Raw => copy_raw_block(&mut dst[op..oend], &src[ip..ip + c_block_size])?,
-                BlockType::Rle => set_rle_block(&mut dst[op..oend], src[ip], bp.orig_size as usize)?,
+                BlockType::Rle => {
+                    set_rle_block(&mut dst[op..oend], src[ip], bp.orig_size as usize)?
+                }
                 BlockType::Reserved => return Err(ErrorCode::CorruptionDetected),
             };
             if self.validate_checksum {
@@ -692,7 +702,12 @@ impl DCtx {
     }
 
     /// C: `ZSTD_decompress_usingDict`.
-    pub fn decompress_using_dict(&mut self, dst: &mut [u8], src: &[u8], dict: &[u8]) -> ZResult<usize> {
+    pub fn decompress_using_dict(
+        &mut self,
+        dst: &mut [u8],
+        src: &[u8],
+        dict: &[u8],
+    ) -> ZResult<usize> {
         let d = Arc::new(dict.to_vec());
         self.decompress_multi_frame(dst, src, Some(&d), None)
     }

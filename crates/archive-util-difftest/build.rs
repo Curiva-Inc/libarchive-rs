@@ -27,12 +27,17 @@ fn main() {
     println!("cargo:rerun-if-env-changed=CC");
     println!("cargo:rustc-check-cfg=cfg(have_c_oracle)");
 
-    let src = std::env::var("LIBARCHIVE_SRC").map(PathBuf::from).unwrap_or_else(|_| {
-        PathBuf::from(std::env::var("HOME").unwrap_or_default())
-            .join("curiva/libarchive-rs-oracle-src/libarchive/libarchive")
-    });
+    let src = std::env::var("LIBARCHIVE_SRC")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            PathBuf::from(std::env::var("HOME").unwrap_or_default())
+                .join("curiva/libarchive-rs-oracle-src/libarchive/libarchive")
+        });
     if !src.join("archive_pathmatch.c").exists() {
-        println!("cargo:warning=libarchive C sources not found at {}; C-backed tests disabled", src.display());
+        println!(
+            "cargo:warning=libarchive C sources not found at {}; C-backed tests disabled",
+            src.display()
+        );
         return;
     }
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
@@ -47,7 +52,15 @@ fn main() {
     for (path, obj) in files {
         let o = out.join(&obj);
         let status = Command::new(&cc)
-            .args(["-c", "-O1", "-g", "-fPIC", "-w", "-DHAVE_CONFIG_H", "-D_GNU_SOURCE"])
+            .args([
+                "-c",
+                "-O1",
+                "-g",
+                "-fPIC",
+                "-w",
+                "-DHAVE_CONFIG_H",
+                "-D_GNU_SOURCE",
+            ])
             .arg(format!("-I{}", shim_dir.display()))
             .arg(format!("-I{}", src.display()))
             .arg("-o")
@@ -60,7 +73,12 @@ fn main() {
     }
     let lib = out.join("libarchive_util_c.a");
     let _ = std::fs::remove_file(&lib);
-    let status = Command::new("ar").arg("crs").arg(&lib).args(&objs).status().expect("ar");
+    let status = Command::new("ar")
+        .arg("crs")
+        .arg(&lib)
+        .args(&objs)
+        .status()
+        .expect("ar");
     assert!(status.success());
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-lib=static=archive_util_c");
