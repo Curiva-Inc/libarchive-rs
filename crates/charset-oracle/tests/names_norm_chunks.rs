@@ -8,37 +8,245 @@ use rs_charset::{SCONV_SET_OPT_NORMALIZATION_C, SCONV_SET_OPT_NORMALIZATION_D};
 /// Names libarchive callers pass (hdrcharset=, zip/lha/cab/rar defaults, locale
 /// names) and the aliases glibc accepts for the charsets in scope.
 const NAMES: &[&str] = &[
-    "UTF-8", "utf-8", "utf8", "UTF8", "Utf-8", "UTF-16", "utf16", "UTF-16LE", "utf-16le", "UTF16LE",
-    "UTF-16BE", "utf-16be", "UTF16BE", "UTF-32", "UTF-32LE", "UTF-32BE", "UCS-2", "ucs2", "UCS-2LE",
-    "UCS-2BE", "UCS-4", "UCS-4LE", "UCS-4BE", "UCS2", "UNICODE", "UNICODELITTLE", "UNICODEBIG",
-    "US-ASCII", "ASCII", "ascii", "ANSI_X3.4-1968", "ANSI_X3.4-1986", "646", "ISO646-US", "us", "IBM367",
-    "CP367", "ISO_646.IRV:1991", "ISO-8859-1", "ISO8859-1", "ISO_8859-1", "iso-8859-1", "latin1", "LATIN1",
-    "l1", "IBM819", "CP819", "8859_1", "ISO-IR-100", "ISO-8859-2", "latin2", "ISO8859-2", "ISO-8859-3",
-    "latin3", "ISO-8859-4", "latin4", "ISO-8859-5", "cyrillic", "ISO-8859-6", "arabic", "ISO-8859-7",
-    "greek", "greek8", "ISO-8859-8", "hebrew", "ISO-8859-9", "latin5", "ISO-8859-10", "latin6",
-    "ISO-8859-11", "ISO-8859-13", "latin7", "ISO-8859-14", "latin8", "ISO-8859-15", "latin-9", "latin9",
-    "ISO-8859-16", "latin10", "ISO-8859-12", "CP437", "IBM437", "437", "cp-437", "CP737", "CP775", "IBM775",
-    "CP850", "IBM850", "850", "CP852", "IBM852", "CP855", "IBM855", "CP857", "IBM857", "CP858", "IBM858",
-    "CP860", "IBM860", "CP861", "IBM861", "CP862", "IBM862", "CP863", "IBM863", "CP864", "IBM864", "CP865",
-    "IBM865", "CP866", "IBM866", "866", "CP869", "IBM869", "CP874", "IBM874", "WINDOWS-874", "TIS-620",
-    "TIS620", "CP1250", "WINDOWS-1250", "MS-EE", "cp1250", "CP1251", "WINDOWS-1251", "MS-CYRL", "CP1252",
-    "cp1252", "WINDOWS-1252", "MS-ANSI", "CP1253", "WINDOWS-1253", "MS-GREEK", "CP1254", "WINDOWS-1254",
-    "MS-TURK", "CP1255", "WINDOWS-1255", "MS-HEBR", "CP1256", "WINDOWS-1256", "MS-ARAB", "CP1257",
-    "WINDOWS-1257", "WINBALTRIM", "CP1258", "WINDOWS-1258", "KOI8-R", "koi8-r", "KOI8-U", "KOI8-RU",
-    "MACINTOSH", "MAC", "MACROMAN", "MACINTOSH", "x-mac-roman", "SJIS", "SHIFT_JIS", "SHIFT-JIS", "sjis",
-    "MS_KANJI", "CSSHIFTJIS", "CP932", "cp932", "MS932", "WINDOWS-31J", "IBM-943", "EUC-JP", "EUCJP", "eucJP",
-    "UJIS", "EUC-KR", "EUCKR", "UHC", "CP949", "MSCP949", "EUC-CN", "EUCCN", "GB2312", "gb2312", "GBK",
-    "CP936", "MS936", "WINDOWS-936", "GB18030", "BIG5", "Big5", "BIG-5", "CN-BIG5", "CP950", "BIG5-HKSCS",
-    "BIG5HKSCS", "EUC-TW", "ISO-2022-JP", "KOI8-T", "CP1133", "NOSUCH", "", "UTF-7", "HZ", "JOHAB",
-    "CP1361", "ARMSCII-8", "GEORGIAN-PS", "VISCII", "TCVN", "CP1046", "CP949//TRANSLIT", "UTF-8//IGNORE",
-    "ISO_8859-15:1998", "ISO-10646/UTF8/", "WCHAR_T", "CP10000", "CP936", "L1", "ibm866",
+    "UTF-8",
+    "utf-8",
+    "utf8",
+    "UTF8",
+    "Utf-8",
+    "UTF-16",
+    "utf16",
+    "UTF-16LE",
+    "utf-16le",
+    "UTF16LE",
+    "UTF-16BE",
+    "utf-16be",
+    "UTF16BE",
+    "UTF-32",
+    "UTF-32LE",
+    "UTF-32BE",
+    "UCS-2",
+    "ucs2",
+    "UCS-2LE",
+    "UCS-2BE",
+    "UCS-4",
+    "UCS-4LE",
+    "UCS-4BE",
+    "UCS2",
+    "UNICODE",
+    "UNICODELITTLE",
+    "UNICODEBIG",
+    "US-ASCII",
+    "ASCII",
+    "ascii",
+    "ANSI_X3.4-1968",
+    "ANSI_X3.4-1986",
+    "646",
+    "ISO646-US",
+    "us",
+    "IBM367",
+    "CP367",
+    "ISO_646.IRV:1991",
+    "ISO-8859-1",
+    "ISO8859-1",
+    "ISO_8859-1",
+    "iso-8859-1",
+    "latin1",
+    "LATIN1",
+    "l1",
+    "IBM819",
+    "CP819",
+    "8859_1",
+    "ISO-IR-100",
+    "ISO-8859-2",
+    "latin2",
+    "ISO8859-2",
+    "ISO-8859-3",
+    "latin3",
+    "ISO-8859-4",
+    "latin4",
+    "ISO-8859-5",
+    "cyrillic",
+    "ISO-8859-6",
+    "arabic",
+    "ISO-8859-7",
+    "greek",
+    "greek8",
+    "ISO-8859-8",
+    "hebrew",
+    "ISO-8859-9",
+    "latin5",
+    "ISO-8859-10",
+    "latin6",
+    "ISO-8859-11",
+    "ISO-8859-13",
+    "latin7",
+    "ISO-8859-14",
+    "latin8",
+    "ISO-8859-15",
+    "latin-9",
+    "latin9",
+    "ISO-8859-16",
+    "latin10",
+    "ISO-8859-12",
+    "CP437",
+    "IBM437",
+    "437",
+    "cp-437",
+    "CP737",
+    "CP775",
+    "IBM775",
+    "CP850",
+    "IBM850",
+    "850",
+    "CP852",
+    "IBM852",
+    "CP855",
+    "IBM855",
+    "CP857",
+    "IBM857",
+    "CP858",
+    "IBM858",
+    "CP860",
+    "IBM860",
+    "CP861",
+    "IBM861",
+    "CP862",
+    "IBM862",
+    "CP863",
+    "IBM863",
+    "CP864",
+    "IBM864",
+    "CP865",
+    "IBM865",
+    "CP866",
+    "IBM866",
+    "866",
+    "CP869",
+    "IBM869",
+    "CP874",
+    "IBM874",
+    "WINDOWS-874",
+    "TIS-620",
+    "TIS620",
+    "CP1250",
+    "WINDOWS-1250",
+    "MS-EE",
+    "cp1250",
+    "CP1251",
+    "WINDOWS-1251",
+    "MS-CYRL",
+    "CP1252",
+    "cp1252",
+    "WINDOWS-1252",
+    "MS-ANSI",
+    "CP1253",
+    "WINDOWS-1253",
+    "MS-GREEK",
+    "CP1254",
+    "WINDOWS-1254",
+    "MS-TURK",
+    "CP1255",
+    "WINDOWS-1255",
+    "MS-HEBR",
+    "CP1256",
+    "WINDOWS-1256",
+    "MS-ARAB",
+    "CP1257",
+    "WINDOWS-1257",
+    "WINBALTRIM",
+    "CP1258",
+    "WINDOWS-1258",
+    "KOI8-R",
+    "koi8-r",
+    "KOI8-U",
+    "KOI8-RU",
+    "MACINTOSH",
+    "MAC",
+    "MACROMAN",
+    "MACINTOSH",
+    "x-mac-roman",
+    "SJIS",
+    "SHIFT_JIS",
+    "SHIFT-JIS",
+    "sjis",
+    "MS_KANJI",
+    "CSSHIFTJIS",
+    "CP932",
+    "cp932",
+    "MS932",
+    "WINDOWS-31J",
+    "IBM-943",
+    "EUC-JP",
+    "EUCJP",
+    "eucJP",
+    "UJIS",
+    "EUC-KR",
+    "EUCKR",
+    "UHC",
+    "CP949",
+    "MSCP949",
+    "EUC-CN",
+    "EUCCN",
+    "GB2312",
+    "gb2312",
+    "GBK",
+    "CP936",
+    "MS936",
+    "WINDOWS-936",
+    "GB18030",
+    "BIG5",
+    "Big5",
+    "BIG-5",
+    "CN-BIG5",
+    "CP950",
+    "BIG5-HKSCS",
+    "BIG5HKSCS",
+    "EUC-TW",
+    "ISO-2022-JP",
+    "KOI8-T",
+    "CP1133",
+    "NOSUCH",
+    "",
+    "UTF-7",
+    "HZ",
+    "JOHAB",
+    "CP1361",
+    "ARMSCII-8",
+    "GEORGIAN-PS",
+    "VISCII",
+    "TCVN",
+    "CP1046",
+    "CP949//TRANSLIT",
+    "UTF-8//IGNORE",
+    "ISO_8859-15:1998",
+    "ISO-10646/UTF8/",
+    "WCHAR_T",
+    "CP10000",
+    "CP936",
+    "L1",
+    "ibm866",
 ];
 
 /// Spellings glibc accepts for charsets outside the implemented set (or with
 /// `//` suffix semantics this crate does not model): C accepts, Rust refuses.
 const UNSUPPORTED: &[&str] = &[
-    "ARMSCII-8", "CP1046", "CP1133", "CP1361", "CP949//TRANSLIT", "EUC-TW", "GEORGIAN-PS", "IBM-943",
-    "ISO-2022-JP", "JOHAB", "KOI8-RU", "KOI8-T", "TCVN", "UNICODE", "UTF-7", "UTF-8//IGNORE", "VISCII",
+    "ARMSCII-8",
+    "CP1046",
+    "CP1133",
+    "CP1361",
+    "CP949//TRANSLIT",
+    "EUC-TW",
+    "GEORGIAN-PS",
+    "IBM-943",
+    "ISO-2022-JP",
+    "JOHAB",
+    "KOI8-RU",
+    "KOI8-T",
+    "TCVN",
+    "UNICODE",
+    "UTF-7",
+    "UTF-8//IGNORE",
+    "VISCII",
     "WCHAR_T",
 ];
 
@@ -56,11 +264,25 @@ fn name_resolution() {
                 for dir in [Dir::From, Dir::To] {
                     if UNSUPPORTED.contains(name) {
                         let mut a = charset_oracle::CArchive::new(locale);
-                        let c = if dir == Dir::From { a.conv_from(name, be) } else { a.conv_to(name, be) };
-                        let r = if dir == Dir::From {
-                            rs_charset::Converter::new(name, locale, rs_charset::SCONV_FROM_CHARSET | if be { rs_charset::SCONV_BEST_EFFORT } else { 0 })
+                        let c = if dir == Dir::From {
+                            a.conv_from(name, be)
                         } else {
-                            rs_charset::Converter::new(locale, name, rs_charset::SCONV_TO_CHARSET | if be { rs_charset::SCONV_BEST_EFFORT } else { 0 })
+                            a.conv_to(name, be)
+                        };
+                        let r = if dir == Dir::From {
+                            rs_charset::Converter::new(
+                                name,
+                                locale,
+                                rs_charset::SCONV_FROM_CHARSET
+                                    | if be { rs_charset::SCONV_BEST_EFFORT } else { 0 },
+                            )
+                        } else {
+                            rs_charset::Converter::new(
+                                locale,
+                                name,
+                                rs_charset::SCONV_TO_CHARSET
+                                    | if be { rs_charset::SCONV_BEST_EFFORT } else { 0 },
+                            )
                         };
                         // Best effort may still build a copy converter on both sides.
                         if !be {
@@ -98,12 +320,20 @@ fn norm_samples() -> Vec<Vec<u8>> {
         v.push(b);
     }
     // Hangul jamo sequences, combining chains, Mac-style NFD file names.
-    v.push("\u{1100}\u{1161}\u{11A8}\u{1112}\u{1175}".as_bytes().to_vec());
+    v.push(
+        "\u{1100}\u{1161}\u{11A8}\u{1112}\u{1175}"
+            .as_bytes()
+            .to_vec(),
+    );
     v.push("a\u{323}\u{307}\u{301}b".as_bytes().to_vec());
     v.push("a\u{301}\u{323}".as_bytes().to_vec());
     v.push("\u{0041}\u{030A}\u{0301}".as_bytes().to_vec());
     v.push("e\u{0301}a\u{0300}o\u{0302}\u{0303}".as_bytes().to_vec());
-    v.push("\u{FB01}\u{2126}\u{212B}\u{1E9B}\u{0323}".as_bytes().to_vec());
+    v.push(
+        "\u{FB01}\u{2126}\u{212B}\u{1E9B}\u{0323}"
+            .as_bytes()
+            .to_vec(),
+    );
     v.push("\u{AC00}\u{11A8}\u{D7A3}\u{11C2}".as_bytes().to_vec());
     v.push("\u{1D15E}\u{1D157}\u{1D165}".as_bytes().to_vec());
     v
@@ -121,7 +351,11 @@ fn utf16_of(utf8: &[u8], be: bool) -> Vec<u8> {
 #[test]
 fn normalisation_utf8_and_utf16_sources() {
     let samples = norm_samples();
-    let opts: [Option<u32>; 3] = [None, Some(SCONV_SET_OPT_NORMALIZATION_C), Some(SCONV_SET_OPT_NORMALIZATION_D)];
+    let opts: [Option<u32>; 3] = [
+        None,
+        Some(SCONV_SET_OPT_NORMALIZATION_C),
+        Some(SCONV_SET_OPT_NORMALIZATION_D),
+    ];
     std::thread::scope(|sc| {
         for opt in opts {
             let samples = &samples;
@@ -183,7 +417,9 @@ fn charset_text(cs: &str) -> Vec<u8> {
     }
     let mut out = Vec::new();
     let _ = enc.convert(&utf8, &mut out);
-    out.retain(|b| *b != 0 || cs.starts_with("UTF-16") || cs.starts_with("UTF-32") || cs.starts_with("UCS"));
+    out.retain(|b| {
+        *b != 0 || cs.starts_with("UTF-16") || cs.starts_with("UTF-32") || cs.starts_with("UCS")
+    });
     out
 }
 

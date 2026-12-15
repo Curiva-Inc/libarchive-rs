@@ -62,7 +62,14 @@ pub fn make_pair(locale: &str, charset: &str, dir: Dir, best_effort: bool) -> Op
     };
     let label = format!("{dir:?} {charset} locale={locale} best_effort={best_effort}");
     match (c, rs) {
-        (Some(c), Some(rs)) => Some(Pair { arch, c, rs, label, history: Vec::new(), params: (locale.to_string(), charset.to_string(), dir, best_effort) }),
+        (Some(c), Some(rs)) => Some(Pair {
+            arch,
+            c,
+            rs,
+            label,
+            history: Vec::new(),
+            params: (locale.to_string(), charset.to_string(), dir, best_effort),
+        }),
         (None, None) => None,
         (c, rs) => panic!(
             "{label}: C conv {:?}, Rust conv {:?}",
@@ -82,8 +89,15 @@ impl Pair {
         }
         if let Ok(dir) = std::env::var("CHARSET_TRACE_DIR") {
             // Debug aid: remember the input about to run, so a crash in the C side can be attributed.
-            let name: String = self.label.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
-            let _ = std::fs::write(format!("{dir}/{name}.last"), format!("{} {:02x?}\n", self.label, input));
+            let name: String = self
+                .label
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                .collect();
+            let _ = std::fs::write(
+                format!("{dir}/{name}.last"),
+                format!("{} {:02x?}\n", self.label, input),
+            );
         }
         let (cr, cout) = self.c.strncat_l(input);
         let mut rout = Vec::new();

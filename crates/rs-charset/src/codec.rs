@@ -70,7 +70,6 @@ struct Step {
     nc: usize,
 }
 
-
 #[derive(Clone, Copy, Default)]
 struct EncState {
     /// BIG5-HKSCS: code of a held U+00CA / U+00EA awaiting a combining mark.
@@ -165,7 +164,7 @@ fn utf8_decode_with(s: &[u8], lax: bool) -> Option<(u32, usize)> {
             }
             Some((cp, 3))
         }
-        0xF0..=0xF4 | 0xF5..=0xF7 if lax || b0 <= 0xF4 => {
+        0xF0..=0xF7 if lax || b0 <= 0xF4 => {
             let (b1, b2, b3) = (*s.get(1)?, *s.get(2)?, *s.get(3)?);
             if b1 & 0xC0 != 0x80 || b2 & 0xC0 != 0x80 || b3 & 0xC0 != 0x80 {
                 return None;
@@ -491,7 +490,11 @@ impl Ctx {
                 } else {
                     u16::from_le_bytes([input[0], input[1]]) as u32
                 };
-                let (bom, bom_oe) = if e32 { (0xFEFF, 0xFFFE_0000) } else { (0xFEFF, 0xFFFE) };
+                let (bom, bom_oe) = if e32 {
+                    (0xFEFF, 0xFFFE_0000)
+                } else {
+                    (0xFEFF, 0xFFFE)
+                };
                 if v == bom {
                     self.endian = Some(Endian::Le);
                     pos = need;

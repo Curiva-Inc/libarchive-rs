@@ -137,7 +137,10 @@ impl Converter {
                 Locale::Utf8 => "UTF-8",
                 Locale::Ascii => "ANSI_X3.4-1968",
             };
-            Ctx::open(if tc.is_empty() { loc } else { tc }, if fc.is_empty() { loc } else { fc })
+            Ctx::open(
+                if tc.is_empty() { loc } else { tc },
+                if fc.is_empty() { loc } else { fc },
+            )
         };
 
         let mut sc = Converter {
