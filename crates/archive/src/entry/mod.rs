@@ -17,7 +17,7 @@
 
 use std::borrow::Cow;
 
-use self::acl::{AclItem, ArchiveAcl};
+use self::acl::{AclItem, ArchiveAcl, ARCHIVE_OK, ARCHIVE_WARN};
 use crate::string::sconv::StringConv;
 use crate::string::ArchiveMString;
 
@@ -28,6 +28,8 @@ pub mod link_resolver;
 mod sparse;
 pub mod stat;
 mod strmode;
+#[cfg(test)]
+mod tests;
 mod xattr;
 
 pub use link_resolver::LinkResolver;
@@ -83,8 +85,6 @@ pub const AE_MSET_DIGEST_SHA256: u32 = 8;
 pub const AE_MSET_DIGEST_SHA384: u32 = 16;
 pub const AE_MSET_DIGEST_SHA512: u32 = 32;
 
-const ARCHIVE_OK: i32 = 0;
-const ARCHIVE_WARN: i32 = -20;
 
 /// Anything that can stand for a C `const char *` argument: a byte string or `NULL`.
 pub trait OptBytes {

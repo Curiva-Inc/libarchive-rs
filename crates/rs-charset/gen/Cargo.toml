@@ -1,0 +1,10 @@
+[package]
+name = "rs-charset-gen"
+description = "Dev-only generator for the rs-charset tables (dumps glibc iconv and parses libarchive's composition header)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+charset-oracle = { path = "../../charset-oracle" }
