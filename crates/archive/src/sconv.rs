@@ -11,6 +11,17 @@
 //!
 //! DEVIATION: windows code-page paths (`SCONV_WIN_CP`) are not ported; `best_effort_strncat_in_locale`
 //! never reads past the supplied slice (the C reads up to the next NUL).
+#![allow(
+    clippy::too_many_arguments,
+    clippy::needless_range_loop,
+    clippy::collapsible_if,
+    clippy::collapsible_match,
+    clippy::while_let_loop,
+    clippy::blocks_in_conditions,
+    clippy::needless_late_init,
+    clippy::should_implement_trait,
+    clippy::unnecessary_map_or
+)]
 
 #[path = "sconv/composition.rs"]
 mod composition;
@@ -77,7 +88,9 @@ enum Conv {
 pub struct StringConv {
     from_charset: String,
     to_charset: String,
+    #[allow(dead_code)] // Windows code pages (SCONV_WIN_CP) are not ported
     from_cp: u32,
+    #[allow(dead_code)]
     to_cp: u32,
     /// Set if from_charset and to_charset are the same.
     same: bool,
@@ -279,7 +292,11 @@ impl StringConv {
 
     /// C: `get_sconv_object` minus the per-archive cache.
     fn get(fc: &str, tc: &str, flag: u32) -> Result<StringConv, SconvError> {
-        let sc = StringConv::create(&canonical_charset_name(fc), &canonical_charset_name(tc), flag);
+        let sc = StringConv::create(
+            &canonical_charset_name(fc),
+            &canonical_charset_name(tc),
+            flag,
+        );
         // If there is no converter for current string conversion object, we cannot handle this
         // conversion.
         if sc.converter.is_empty() {
@@ -328,7 +345,9 @@ impl StringConv {
     pub fn set_opt(&mut self, opt: i32) {
         if let Some(rs) = &self.rs {
             if opt > 0 {
-                rs.lock().unwrap_or_else(|e| e.into_inner()).set_opt(opt as u32);
+                rs.lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .set_opt(opt as u32);
             }
         }
         match opt {
@@ -394,7 +413,11 @@ impl SconvCache {
     }
 
     /// `archive_string_conversion_to_charset(a, ...)`.
-    pub fn to_charset(&mut self, charset: &str, best_effort: bool) -> Result<Arc<StringConv>, SconvError> {
+    pub fn to_charset(
+        &mut self,
+        charset: &str,
+        best_effort: bool,
+    ) -> Result<Arc<StringConv>, SconvError> {
         let mut flag = SCONV_TO_CHARSET;
         if best_effort {
             flag |= SCONV_BEST_EFFORT;
@@ -403,7 +426,11 @@ impl SconvCache {
     }
 
     /// `archive_string_conversion_from_charset(a, ...)`.
-    pub fn from_charset(&mut self, charset: &str, best_effort: bool) -> Result<Arc<StringConv>, SconvError> {
+    pub fn from_charset(
+        &mut self,
+        charset: &str,
+        best_effort: bool,
+    ) -> Result<Arc<StringConv>, SconvError> {
         let mut flag = SCONV_FROM_CHARSET;
         if best_effort {
             flag |= SCONV_BEST_EFFORT;
@@ -441,7 +468,12 @@ fn utf16nbytes(p: &[u8], n: usize) -> usize {
 }
 
 /// C: `archive_strncat_l`.
-pub fn archive_strncat_l(as_: &mut ArchiveString, p: &[u8], n: usize, sc: Option<&StringConv>) -> i32 {
+pub fn archive_strncat_l(
+    as_: &mut ArchiveString,
+    p: &[u8],
+    n: usize,
+    sc: Option<&StringConv>,
+) -> i32 {
     let mut length = 0;
     if !p.is_empty() && n > 0 {
         length = match sc {
@@ -706,9 +738,7 @@ fn combine_surrogate_pair(uc: u32, uc2: u32) -> u32 {
 fn cesu8_to_unicode(s: &[u8]) -> (i32, u32) {
     let n = s.len();
     let (mut cnt, mut wc) = _utf8_to_unicode(s);
-    let invalid = |cnt: i32| -> (i32, u32) {
-        (if cnt > 0 { -cnt } else { cnt }, UNICODE_R_CHAR)
-    };
+    let invalid = |cnt: i32| -> (i32, u32) { (if cnt > 0 { -cnt } else { cnt }, UNICODE_R_CHAR) };
     if cnt == 3 && is_high_surrogate(wc) {
         if n - 3 < 3 {
             return invalid(cnt);
@@ -910,7 +940,11 @@ fn uni_io(sc: &StringConv, iconv_fallback_from: bool) -> UniIo {
     } else {
         (false, false)
     };
-    UniIo { parse_be, parse_utf16, unparse }
+    UniIo {
+        parse_be,
+        parse_utf16,
+        unparse,
+    }
 }
 
 /// C: `archive_string_append_unicode`.

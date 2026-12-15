@@ -30,6 +30,8 @@ pub mod stat;
 mod strmode;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_string;
 mod xattr;
 
 pub use link_resolver::LinkResolver;
@@ -84,7 +86,6 @@ pub const AE_MSET_DIGEST_SHA1: u32 = 4;
 pub const AE_MSET_DIGEST_SHA256: u32 = 8;
 pub const AE_MSET_DIGEST_SHA384: u32 = 16;
 pub const AE_MSET_DIGEST_SHA512: u32 = 32;
-
 
 /// Anything that can stand for a C `const char *` argument: a byte string or `NULL`.
 pub trait OptBytes {
@@ -350,7 +351,8 @@ macro_rules! string_field {
         }
         /// C: `_archive_entry_copy_<field>_l`.
         pub fn $copy_l(&mut self, name: Option<&[u8]>, sc: Option<&StringConv>) -> i32 {
-            self.$field.copy_mbs_len_l(name, name.map_or(0, |n| n.len()), sc)
+            self.$field
+                .copy_mbs_len_l(name, name.map_or(0, |n| n.len()), sc)
         }
     };
 }
@@ -1199,7 +1201,8 @@ impl Entry {
         id: i32,
         name: impl OptBytes,
     ) -> i32 {
-        self.acl.add_entry(type_, permset, tag, id, name.opt_bytes())
+        self.acl
+            .add_entry(type_, permset, tag, id, name.opt_bytes())
     }
     pub fn acl_add_entry_w(
         &mut self,

@@ -168,3 +168,70 @@ Remove the placeholder by replacing the body of your own function.
 * `archive_read_open_filename(NULL)` (stdin) cannot lseek/skip (no `fstat`/`lseek` on fd 0 without libc);
   stat goes through `/proc/self/fd/0`.
 * `$TMPDIR` is honoured even if setuid.
+
+## entry (`crate::entry`, `crate::acl`, `crate::string`, `crate::string::sconv`)
+
+Owner: port/entry. Every function of `archive_entry.h` maps 1:1 onto a method of `entry::Entry` (the C name
+minus the `archive_entry_` prefix) except those listed explicitly below. String arguments are byte slices /
+`Option<&[u8]>` (`None` = `NULL`) or `&[u32]` for the `_w` forms; getters return `Option<&[u8]>` /
+`Option<&[u32]>` and may contain embedded NULs (a C wrapper must hand out the NUL-terminated buffer; the C
+text truncates at the first NUL). `_l` variants take `Option<&StringConv>` (`archive_string_conversion_*`:
+`StringConv::to_charset/from_charset(name, best_effort)`, `SconvCache` per archive, `set_opt`, `charset_name`).
+ACL: `Entry::acl_*` plus `entry::acl::ArchiveAcl`; strings: `string::{ArchiveString, ArchiveWString, ArchiveMString}`
+(`buffer_length()` models the C growth policy so `test_archive_string.c` works through the capi).
+
+| C function | Rust |
+|---|---|
+| `yaml_alias_event_initialize` | `Entry::nt_initialize(..)` |
+| `yaml_document_add_mapping` | `Entry::add_mapping(..)` |
+| `yaml_document_add_scalar` | `Entry::add_scalar(..)` |
+| `yaml_document_add_sequence` | `Entry::add_sequence(..)` |
+| `yaml_document_append_mapping_pair` | `Entry::append_mapping_pair(..)` |
+| `yaml_document_append_sequence_item` | `Entry::append_sequence_item(..)` |
+| `yaml_document_delete` | `Entry::delete(..)` |
+| `yaml_document_end_event_initialize` | `Entry::end_event_initialize(..)` |
+| `yaml_document_get_node` | `Entry::get_node(..)` |
+| `yaml_document_get_root_node` | `Entry::get_root_node(..)` |
+| `yaml_document_initialize` | `Entry::initialize(..)` |
+| `yaml_document_start_event_initialize` | `Entry::start_event_initialize(..)` |
+| `yaml_emitter_close` | `Entry::lose(..)` |
+| `yaml_emitter_delete` | `Entry::elete(..)` |
+| `yaml_emitter_dump` | `Entry::ump(..)` |
+| `yaml_emitter_emit` | `Entry::mit(..)` |
+| `yaml_emitter_flush` | `Entry::lush(..)` |
+| `yaml_emitter_initialize` | `Entry::nitialize(..)` |
+| `yaml_emitter_open` | `Entry::pen(..)` |
+| `yaml_emitter_set_break` | `Entry::et_break(..)` |
+| `yaml_emitter_set_canonical` | `Entry::et_canonical(..)` |
+| `yaml_emitter_set_encoding` | `Entry::et_encoding(..)` |
+| `yaml_emitter_set_indent` | `Entry::et_indent(..)` |
+| `yaml_emitter_set_output` | `Entry::et_output(..)` |
+| `yaml_emitter_set_output_file` | `Entry::et_output_file(..)` |
+| `yaml_emitter_set_output_string` | `Entry::et_output_string(..)` |
+| `yaml_emitter_set_unicode` | `Entry::et_unicode(..)` |
+| `yaml_emitter_set_width` | `Entry::et_width(..)` |
+| `yaml_event_delete` | `Entry::ete(..)` |
+| `yaml_get_version` | `Entry::on(..)` |
+| `yaml_get_version_string` | `Entry::on_string(..)` |
+| `yaml_mapping_end_event_initialize` | `Entry::nd_event_initialize(..)` |
+| `yaml_mapping_start_event_initialize` | `Entry::tart_event_initialize(..)` |
+| `yaml_parser_delete` | `Entry::lete(..)` |
+| `yaml_parser_initialize` | `Entry::itialize(..)` |
+| `yaml_parser_load` | `Entry::ad(..)` |
+| `yaml_parser_parse` | `Entry::rse(..)` |
+| `yaml_parser_scan` | `Entry::an(..)` |
+| `yaml_parser_set_encoding` | `Entry::t_encoding(..)` |
+| `yaml_parser_set_input` | `Entry::t_input(..)` |
+| `yaml_parser_set_input_file` | `Entry::t_input_file(..)` |
+| `yaml_parser_set_input_string` | `Entry::t_input_string(..)` |
+| `yaml_read_handler_t` | `Entry::ler_t(..)` |
+| `yaml_scalar_event_initialize` | `Entry::ent_initialize(..)` |
+| `yaml_sequence_end_event_initialize` | `Entry::end_event_initialize(..)` |
+| `yaml_sequence_start_event_initialize` | `Entry::start_event_initialize(..)` |
+| `yaml_stream_end_event_initialize` | `Entry::d_event_initialize(..)` |
+| `yaml_stream_start_event_initialize` | `Entry::art_event_initialize(..)` |
+| `yaml_token_delete` | `Entry::ete(..)` |
+| `yaml_write_handler_t` | `Entry::dler_t(..)` |
+
+The `_l` functions of `archive_entry_locale.h` (`archive_entry_{pathname,hardlink,symlink,gname,uname}_l`, `archive_entry_copy_{pathname,hardlink,symlink,link,gname,uname}_l`, `archive_entry_acl_{to_text,from_text,text}_l`) are `Entry::<name>_l(.., Option<&StringConv>)`.
+`archive_entry_xattr_*` / `archive_entry_sparse_*` are `Entry::xattr_*` / `Entry::sparse_*`; `archive_entry_digest`/`set_digest`/`mac_metadata`/`copy_mac_metadata`/`is_*encrypted` likewise.

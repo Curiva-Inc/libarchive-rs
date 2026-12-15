@@ -2,6 +2,17 @@
 //! (`archive_acl_to_text_l/_w`, `archive_acl_from_text_l/_nl/_w`).
 //!
 //! C: libarchive/archive_acl.c, libarchive/archive_acl_private.h
+#![allow(
+    clippy::too_many_arguments,
+    clippy::needless_range_loop,
+    clippy::collapsible_if,
+    clippy::collapsible_match,
+    clippy::while_let_loop,
+    clippy::blocks_in_conditions,
+    clippy::needless_late_init,
+    clippy::should_implement_trait,
+    clippy::unnecessary_map_or
+)]
 
 use crate::string::sconv::StringConv;
 use crate::string::ArchiveMString;
@@ -180,10 +191,19 @@ impl AclChar for u32 {
 }
 
 const NFSV4_ACL_PERM_MAP: [(i32, u8); 14] = [
-    (ARCHIVE_ENTRY_ACL_READ_DATA | ARCHIVE_ENTRY_ACL_LIST_DIRECTORY, b'r'),
-    (ARCHIVE_ENTRY_ACL_WRITE_DATA | ARCHIVE_ENTRY_ACL_ADD_FILE, b'w'),
+    (
+        ARCHIVE_ENTRY_ACL_READ_DATA | ARCHIVE_ENTRY_ACL_LIST_DIRECTORY,
+        b'r',
+    ),
+    (
+        ARCHIVE_ENTRY_ACL_WRITE_DATA | ARCHIVE_ENTRY_ACL_ADD_FILE,
+        b'w',
+    ),
     (ARCHIVE_ENTRY_ACL_EXECUTE, b'x'),
-    (ARCHIVE_ENTRY_ACL_APPEND_DATA | ARCHIVE_ENTRY_ACL_ADD_SUBDIRECTORY, b'p'),
+    (
+        ARCHIVE_ENTRY_ACL_APPEND_DATA | ARCHIVE_ENTRY_ACL_ADD_SUBDIRECTORY,
+        b'p',
+    ),
     (ARCHIVE_ENTRY_ACL_DELETE, b'd'),
     (ARCHIVE_ENTRY_ACL_DELETE_CHILD, b'D'),
     (ARCHIVE_ENTRY_ACL_READ_ATTRIBUTES, b'a'),
@@ -238,7 +258,14 @@ impl ArchiveAcl {
     }
 
     /// `archive_acl_add_entry`.
-    pub fn add_entry(&mut self, type_: i32, permset: i32, tag: i32, id: i32, name: Option<&[u8]>) -> i32 {
+    pub fn add_entry(
+        &mut self,
+        type_: i32,
+        permset: i32,
+        tag: i32,
+        id: i32,
+        name: Option<&[u8]>,
+    ) -> i32 {
         if self.special(type_, permset, tag) == 0 {
             return ARCHIVE_OK;
         }
@@ -399,7 +426,8 @@ impl ArchiveAcl {
         if type_ & ARCHIVE_ENTRY_ACL_TYPE_NFS4 == 0 {
             for (i, ap) in self.entries.iter_mut().enumerate() {
                 if ap.type_ == type_ && ap.tag == tag && ap.id == id {
-                    if id != -1 || (tag != ARCHIVE_ENTRY_ACL_USER && tag != ARCHIVE_ENTRY_ACL_GROUP) {
+                    if id != -1 || (tag != ARCHIVE_ENTRY_ACL_USER && tag != ARCHIVE_ENTRY_ACL_GROUP)
+                    {
                         ap.permset = permset;
                         return Some(i);
                     }
@@ -420,7 +448,11 @@ impl ArchiveAcl {
 
     /// `archive_acl_count`: number of entries matching `want_type`.
     pub fn count(&self, want_type: i32) -> i32 {
-        let mut count = self.entries.iter().filter(|ap| ap.type_ & want_type != 0).count() as i32;
+        let mut count = self
+            .entries
+            .iter()
+            .filter(|ap| ap.type_ & want_type != 0)
+            .count() as i32;
         if count > 0 && (want_type & ARCHIVE_ENTRY_ACL_TYPE_ACCESS) != 0 {
             count += 3;
         }
@@ -436,7 +468,11 @@ impl ArchiveAcl {
     pub fn reset(&mut self, want_type: i32) -> i32 {
         let count = self.count(want_type);
         // If the only entries are the three standard ones, then don't return any ACL data.
-        let cutoff = if want_type & ARCHIVE_ENTRY_ACL_TYPE_ACCESS != 0 { 3 } else { 0 };
+        let cutoff = if want_type & ARCHIVE_ENTRY_ACL_TYPE_ACCESS != 0 {
+            3
+        } else {
+            0
+        };
         if count > cutoff {
             self.state = ARCHIVE_ENTRY_ACL_USER_OBJ;
         } else {
@@ -449,7 +485,10 @@ impl ArchiveAcl {
     /// `archive_acl_next`: returns `(status, item)`; on `ARCHIVE_EOF`/`ARCHIVE_WARN` the item is
     /// the C "empty" output.
     pub fn next(&mut self, want_type: i32) -> (i32, AclItem<'_>) {
-        let mut item = AclItem { id: -1, ..AclItem::default() };
+        let mut item = AclItem {
+            id: -1,
+            ..AclItem::default()
+        };
         // The acl_state is either zero (no entries available), -1 (reading from list), or an
         // entry type (retrieve that type from the mode).
         if self.state == 0 {
@@ -488,7 +527,10 @@ impl ArchiveAcl {
         }
         if self.cursor >= self.entries.len() {
             self.state = 0;
-            item = AclItem { id: -1, ..AclItem::default() };
+            item = AclItem {
+                id: -1,
+                ..AclItem::default()
+            };
             return (ARCHIVE_EOF, item); // End of ACL entries.
         }
         let ap = &self.entries[self.cursor];
@@ -582,11 +624,38 @@ impl ArchiveAcl {
         let mut out: Vec<C> = Vec::new();
         let mut count = 0;
         if want_type & ARCHIVE_ENTRY_ACL_TYPE_ACCESS != 0 {
-            append_entry(&mut out, None, ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_USER_OBJ, flags, None, (self.mode & 0o700) as i32, -1);
+            append_entry(
+                &mut out,
+                None,
+                ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+                ARCHIVE_ENTRY_ACL_USER_OBJ,
+                flags,
+                None,
+                (self.mode & 0o700) as i32,
+                -1,
+            );
             out.push(separator);
-            append_entry(&mut out, None, ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_GROUP_OBJ, flags, None, (self.mode & 0o070) as i32, -1);
+            append_entry(
+                &mut out,
+                None,
+                ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+                ARCHIVE_ENTRY_ACL_GROUP_OBJ,
+                flags,
+                None,
+                (self.mode & 0o070) as i32,
+                -1,
+            );
             out.push(separator);
-            append_entry(&mut out, None, ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_OTHER, flags, None, (self.mode & 0o007) as i32, -1);
+            append_entry(
+                &mut out,
+                None,
+                ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+                ARCHIVE_ENTRY_ACL_OTHER,
+                flags,
+                None,
+                (self.mode & 0o007) as i32,
+                -1,
+            );
             count += 3;
         }
         for ap in self.entries.iter().filter(|ap| listed(ap)) {
@@ -621,7 +690,16 @@ impl ArchiveAcl {
             } else {
                 -1
             };
-            append_entry(&mut out, prefix, ap.type_, ap.tag, flags, name.as_deref(), ap.permset, id);
+            append_entry(
+                &mut out,
+                prefix,
+                ap.type_,
+                ap.tag,
+                flags,
+                name.as_deref(),
+                ap.permset,
+                id,
+            );
             count += 1;
         }
         Some(out)
@@ -631,8 +709,9 @@ impl ArchiveAcl {
     /// (or the ACL mixes NFSv4 and POSIX.1e, or a name cannot be converted).
     pub fn to_text_l(&self, flags: i32, sc: Option<&StringConv>) -> Option<Vec<u8>> {
         self.to_text_generic::<u8>(flags, false, |ap| match ap.name.get_mbs_l(sc) {
-            (0, Some(n)) if !n.is_empty() => Ok(Some(n.into_owned())),
-            (0, _) => Ok(None),
+            // The C text builder treats the name as a C string (`strlen`).
+            (0, Some(n)) => Ok(Some(n.iter().copied().take_while(|&c| c != 0).collect())),
+            (0, None) => Ok(None),
             _ => Err(()),
         })
     }
@@ -640,7 +719,8 @@ impl ArchiveAcl {
     /// `archive_acl_to_text_w`.
     pub fn to_text_w(&self, flags: i32) -> Option<Vec<u32>> {
         self.to_text_generic::<u32>(flags, true, |ap| match ap.name.get_wcs() {
-            (0, Some(w)) => Ok(Some(w.to_vec())),
+            // `wcslen` semantics, like the narrow version.
+            (0, Some(w)) => Ok(Some(w.iter().copied().take_while(|&c| c != 0).collect())),
             (0, None) => Ok(None),
             _ => Err(()),
         })
@@ -653,27 +733,45 @@ impl ArchiveAcl {
     }
 
     /// `archive_acl_from_text_nl`.
-    pub fn from_text_nl(&mut self, text: &[u8], length: usize, want_type: i32, sc: Option<&StringConv>) -> i32 {
+    pub fn from_text_nl(
+        &mut self,
+        text: &[u8],
+        length: usize,
+        want_type: i32,
+        sc: Option<&StringConv>,
+    ) -> i32 {
         let length = length.min(text.len());
-        from_text_generic::<u8>(self, &text[..length], false, want_type, |acl, type_, permset, tag, id, name| {
-            acl.add_entry_len_l(
-                type_,
-                permset,
-                tag,
-                id,
-                name,
-                name.map_or(0, |n| n.len()),
-                sc,
-            )
-        })
+        from_text_generic::<u8>(
+            self,
+            &text[..length],
+            false,
+            want_type,
+            |acl, type_, permset, tag, id, name| {
+                acl.add_entry_len_l(
+                    type_,
+                    permset,
+                    tag,
+                    id,
+                    name,
+                    name.map_or(0, |n| n.len()),
+                    sc,
+                )
+            },
+        )
     }
 
     /// `archive_acl_from_text_w` (the text ends at its first NUL).
     pub fn from_text_w(&mut self, text: &[u32], want_type: i32) -> i32 {
         let n = text.iter().position(|&c| c == 0).unwrap_or(text.len());
-        from_text_generic::<u32>(self, &text[..n], true, want_type, |acl, type_, permset, tag, id, name| {
-            acl.add_entry_w_len(type_, permset, tag, id, name, name.map_or(0, |n| n.len()))
-        })
+        from_text_generic::<u32>(
+            self,
+            &text[..n],
+            true,
+            want_type,
+            |acl, type_, permset, tag, id, name| {
+                acl.add_entry_w_len(type_, permset, tag, id, name, name.map_or(0, |n| n.len()))
+            },
+        )
     }
 }
 
@@ -1118,7 +1216,8 @@ fn from_text_generic<C: AclChar>(
             let lt = |f: Field| f.map_or(false, |(a, b)| a < b);
             match tag {
                 ARCHIVE_ENTRY_ACL_OTHER | ARCHIVE_ENTRY_ACL_MASK => {
-                    if fields == n + 2 && lt(field[n + 1]) && ismode(t, field[n + 1], &mut permset) {
+                    if fields == n + 2 && lt(field[n + 1]) && ismode(t, field[n + 1], &mut permset)
+                    {
                         // This is Solaris-style "other:rwx".
                         sol = 1;
                     } else if fields == n + 3 && lt(field[n + 1]) {
