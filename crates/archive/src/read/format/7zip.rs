@@ -11,10 +11,23 @@
 //! * Where the C indexes arrays out of range on malformed input (undefined behaviour) the port
 //!   fails with the nearest ordinary error instead.
 
+#![allow(
+    clippy::needless_range_loop,
+    clippy::manual_range_contains,
+    clippy::collapsible_if,
+    clippy::implicit_saturating_sub,
+    clippy::field_reassign_with_default,
+    clippy::unnecessary_map_or,
+    clippy::manual_unwrap_or_default,
+    clippy::needless_late_init,
+    clippy::int_plus_one,
+    clippy::too_many_arguments,
+    clippy::type_complexity
+)]
+
 use std::borrow::Cow;
 use std::sync::Arc;
 
-use crate::check_magic::*;
 use crate::crc32::crc32;
 use crate::endian::*;
 use crate::entry::*;
@@ -243,7 +256,6 @@ impl ByteIn for PpmdIn<'_> {
                 None => false,
             };
             if !ok {
-                drop(a);
                 archive_set_error!(self.ar, ARCHIVE_ERRNO_FILE_FORMAT, "Truncated 7z file data");
                 self.overconsumed = true;
                 return 0;
@@ -266,7 +278,11 @@ impl ByteIn for PpmdIn<'_> {
 
 /// Result of one codec call inside [`SevenZip::decompress`].
 enum Codec {
-    Done { t_avail_in: usize, t_avail_out: usize, eof: bool },
+    Done {
+        t_avail_in: usize,
+        t_avail_out: usize,
+        eof: bool,
+    },
     Fail(i32, String),
 }
 
@@ -353,7 +369,12 @@ pub struct SevenZip {
 
 /// C: `archive_read_support_format_7zip`
 pub fn support(ar: &mut ArchiveRead) -> Status {
-    check_magic!(ar, ARCHIVE_READ_MAGIC, ARCHIVE_STATE_NEW, "archive_read_support_format_7zip");
+    check_magic!(
+        ar,
+        ARCHIVE_READ_MAGIC,
+        ARCHIVE_STATE_NEW,
+        "archive_read_support_format_7zip"
+    );
     let zip = SevenZip::new();
     let _ = ar.register_format("7zip", Box::new(zip));
     Status::Ok
@@ -436,7 +457,12 @@ impl SevenZip {
         }
     }
 
-    fn conv_from_charset(&mut self, ar: &mut ArchiveRead, charset: &str, best_effort: bool) -> Option<Arc<StringConv>> {
+    fn conv_from_charset(
+        &mut self,
+        ar: &mut ArchiveRead,
+        charset: &str,
+        best_effort: bool,
+    ) -> Option<Arc<StringConv>> {
         match self.sconvs.from_charset(charset, best_effort) {
             Ok(sc) => Some(sc),
             Err(e) => {
@@ -482,6 +508,7 @@ fn ahead_copy(ar: &mut ArchiveRead, n: usize) -> Option<(Vec<u8>, isize)> {
 }
 
 /// C: find_pe_overlay
+#[allow(clippy::never_loop, clippy::while_let_loop)]
 fn find_pe_overlay(ar: &mut ArchiveRead) -> isize {
     loop {
         // Read Dos header to find e_lfanew
@@ -554,6 +581,7 @@ fn find_pe_overlay(ar: &mut ArchiveRead) -> isize {
 }
 
 /// C: find_elf_data_sec
+#[allow(clippy::never_loop, clippy::while_let_loop)]
 fn find_elf_data_sec(ar: &mut ArchiveRead) -> isize {
     let mut min_addr: isize = SFX_MIN_ADDR;
     loop {
@@ -576,9 +604,27 @@ fn find_elf_data_sec(ar: &mut ArchiveRead) -> isize {
         }
         let format_64 = h[ELF_HDR_EI_CLASS_OFFSET] == 0x2;
         let big_endian = h[ELF_HDR_EI_DATA_OFFSET] == 0x2;
-        let dec16 = |p: &[u8]| -> u16 { if big_endian { archive_be16dec(p) } else { archive_le16dec(p) } };
-        let dec32 = |p: &[u8]| -> u32 { if big_endian { archive_be32dec(p) } else { archive_le32dec(p) } };
-        let dec64 = |p: &[u8]| -> u64 { if big_endian { archive_be64dec(p) } else { archive_le64dec(p) } };
+        let dec16 = |p: &[u8]| -> u16 {
+            if big_endian {
+                archive_be16dec(p)
+            } else {
+                archive_le16dec(p)
+            }
+        };
+        let dec32 = |p: &[u8]| -> u32 {
+            if big_endian {
+                archive_be32dec(p)
+            } else {
+                archive_le32dec(p)
+            }
+        };
+        let dec64 = |p: &[u8]| -> u64 {
+            if big_endian {
+                archive_be64dec(p)
+            } else {
+                archive_le64dec(p)
+            }
+        };
 
         // Read section header table info
         let e_shoff: u64;
@@ -622,7 +668,10 @@ fn find_elf_data_sec(ar: &mut ArchiveRead) -> isize {
             if format_64 {
                 (dec64(&h[base + 0x18..]), dec64(&h[base + 0x20..]))
             } else {
-                (dec32(&h[base + 0x10..]) as u64, dec32(&h[base + 0x14..]) as u64)
+                (
+                    dec32(&h[base + 0x10..]) as u64,
+                    dec32(&h[base + 0x14..]) as u64,
+                )
             }
         };
         if strtab_size < 6 || strtab_size > usize::MAX as u64 {
@@ -727,7 +776,9 @@ impl SevenZip {
             }
             if found {
                 ar.read_consume(skip as i64);
-                self.seek_base = (min_addr as u64).wrapping_add(offset as u64).wrapping_add(skip as u64);
+                self.seek_base = (min_addr as u64)
+                    .wrapping_add(offset as u64)
+                    .wrapping_add(skip as u64);
                 return Status::Ok;
             }
             ar.read_consume(skip as i64);
@@ -740,7 +791,11 @@ impl SevenZip {
     }
 
     fn skip_sfx_fatal(ar: &mut ArchiveRead) -> Status {
-        archive_set_error!(ar, ARCHIVE_ERRNO_FILE_FORMAT, "Couldn't find out 7-Zip header");
+        archive_set_error!(
+            ar,
+            ARCHIVE_ERRNO_FILE_FORMAT,
+            "Couldn't find out 7-Zip header"
+        );
         Status::Fatal
     }
 }
@@ -769,7 +824,11 @@ impl FormatReader for SevenZip {
         // or first four bytes are "\x7F\x45LF" available on posix like system, seek the 7-Zip
         // signature.
         if (p[0] == b'M' && p[1] == b'Z') || p[..4] == *b"\x7F\x45LF" {
-            let min_addr: isize = if p[0] == b'M' { find_pe_overlay(ar) } else { find_elf_data_sec(ar) };
+            let min_addr: isize = if p[0] == b'M' {
+                find_pe_overlay(ar)
+            } else {
+                find_elf_data_sec(ar)
+            };
             let mut offset = min_addr;
             let mut window: isize = 4096;
             while offset + window <= (min_addr + SFX_MAX_OFFSET) {
@@ -926,7 +985,8 @@ impl FormatReader for SevenZip {
         }
 
         // These attributes are supported by the windows implementation of archive_write_disk.
-        let supported_attrs = FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM;
+        let supported_attrs =
+            FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM;
         if zip_entry.attr & supported_attrs != 0 {
             let mut text = String::new();
             if zip_entry.attr & FILE_ATTRIBUTE_READONLY != 0 {
@@ -939,7 +999,7 @@ impl FormatReader for SevenZip {
                 text.push_str(",system");
             }
             if !text.is_empty() {
-                entry.copy_fflags_text(text[1..].as_bytes());
+                entry.copy_fflags_text(&text.as_bytes()[1..]);
             }
         }
 
@@ -1023,7 +1083,12 @@ impl FormatReader for SevenZip {
         }
 
         // Update checksum
-        let cur = self.entries.as_ref().and_then(|e| e.get(self.entry)).cloned().unwrap_or_default();
+        let cur = self
+            .entries
+            .as_ref()
+            .and_then(|e| e.get(self.entry))
+            .cloned()
+            .unwrap_or_default();
         if (cur.flg & CRC32_IS_SET) != 0 && bytes != 0 {
             self.entry_crc32 = crc32(self.entry_crc32, &buf);
         }
@@ -1031,7 +1096,13 @@ impl FormatReader for SevenZip {
         // If we hit the end, swallow any end-of-data marker.
         if self.end_of_entry {
             // Check computed CRC against file contents.
-            let want = self.si.ss.digests.get(cur.ss_index as usize).copied().unwrap_or(0);
+            let want = self
+                .si
+                .ss
+                .digests
+                .get(cur.ss_index as usize)
+                .copied()
+                .unwrap_or(0);
             if (cur.flg & CRC32_IS_SET) != 0 && want != self.entry_crc32 {
                 archive_set_error!(
                     ar,
@@ -1127,13 +1198,35 @@ impl SevenZip {
 fn lzma_set_error(ar: &mut ArchiveRead, ret: Ret) {
     match ret {
         Ret::StreamEnd | Ret::Ok => {}
-        Ret::MemError => archive_set_error!(ar, ENOMEM, "Lzma library error: Cannot allocate memory"),
+        Ret::MemError => {
+            archive_set_error!(ar, ENOMEM, "Lzma library error: Cannot allocate memory")
+        }
         Ret::MemlimitError => archive_set_error!(ar, ENOMEM, "Lzma library error: Out of memory"),
-        Ret::FormatError => archive_set_error!(ar, ARCHIVE_ERRNO_MISC, "Lzma library error: format not recognized"),
-        Ret::OptionsError => archive_set_error!(ar, ARCHIVE_ERRNO_MISC, "Lzma library error: Invalid options"),
-        Ret::DataError => archive_set_error!(ar, ARCHIVE_ERRNO_MISC, "Lzma library error: Corrupted input data"),
-        Ret::BufError => archive_set_error!(ar, ARCHIVE_ERRNO_MISC, "Lzma library error:  No progress is possible"),
-        _ => archive_set_error!(ar, ARCHIVE_ERRNO_MISC, "Lzma decompression failed:  Unknown error"),
+        Ret::FormatError => archive_set_error!(
+            ar,
+            ARCHIVE_ERRNO_MISC,
+            "Lzma library error: format not recognized"
+        ),
+        Ret::OptionsError => archive_set_error!(
+            ar,
+            ARCHIVE_ERRNO_MISC,
+            "Lzma library error: Invalid options"
+        ),
+        Ret::DataError => archive_set_error!(
+            ar,
+            ARCHIVE_ERRNO_MISC,
+            "Lzma library error: Corrupted input data"
+        ),
+        Ret::BufError => archive_set_error!(
+            ar,
+            ARCHIVE_ERRNO_MISC,
+            "Lzma library error:  No progress is possible"
+        ),
+        _ => archive_set_error!(
+            ar,
+            ARCHIVE_ERRNO_MISC,
+            "Lzma decompression failed:  Unknown error"
+        ),
     }
 }
 
@@ -1153,7 +1246,12 @@ fn decode_codec_id(codec_id: &[u8]) -> u64 {
 
 impl SevenZip {
     // C: init_decompression
-    fn init_decompression(&mut self, ar: &mut ArchiveRead, coder1: &Coder, coder2: Option<&Coder>) -> Status {
+    fn init_decompression(
+        &mut self,
+        ar: &mut ArchiveRead,
+        coder1: &Coder,
+        coder2: Option<&Coder>,
+    ) -> Status {
         self.codec = coder1.codec;
         self.codec2 = u64::MAX;
 
@@ -1167,7 +1265,13 @@ impl SevenZip {
                         && c2.codec != Z_POWERPC
                         && c2.codec != Z_SPARC
                     {
-                        archive_set_error!(ar, ARCHIVE_ERRNO_MISC, "Unsupported filter {:x} for {:x}", c2.codec, coder1.codec);
+                        archive_set_error!(
+                            ar,
+                            ARCHIVE_ERRNO_MISC,
+                            "Unsupported filter {:x} for {:x}",
+                            c2.codec,
+                            coder1.codec
+                        );
                         return Status::Failed;
                     }
                     self.codec2 = c2.codec;
@@ -1198,7 +1302,10 @@ impl SevenZip {
                     match self.codec2 {
                         Z_X86 => {
                             if self.codec == Z_LZMA2 {
-                                filters.push(Filter { id: LZMA_FILTER_X86, options: none });
+                                filters.push(Filter {
+                                    id: LZMA_FILTER_X86,
+                                    options: none,
+                                });
                             } else {
                                 // Use our filter.
                                 self.x86_init();
@@ -1210,7 +1317,11 @@ impl SevenZip {
                         }
                         Z_DELTA => {
                             if c2.properties_size != 1 {
-                                archive_set_error!(ar, ARCHIVE_ERRNO_MISC, "Invalid Delta parameter");
+                                archive_set_error!(
+                                    ar,
+                                    ARCHIVE_ERRNO_MISC,
+                                    "Invalid Delta parameter"
+                                );
                                 return Status::Failed;
                             }
                             filters.push(Filter {
@@ -1222,25 +1333,55 @@ impl SevenZip {
                             });
                         }
                         // Following filters have not been tested yet.
-                        Z_POWERPC => filters.push(Filter { id: LZMA_FILTER_POWERPC, options: none }),
-                        Z_IA64 => filters.push(Filter { id: LZMA_FILTER_IA64, options: none }),
-                        Z_ARM => filters.push(Filter { id: LZMA_FILTER_ARM, options: none }),
-                        Z_ARMTHUMB => filters.push(Filter { id: LZMA_FILTER_ARMTHUMB, options: none }),
-                        Z_ARM64 => filters.push(Filter { id: LZMA_FILTER_ARM64, options: none }),
+                        Z_POWERPC => filters.push(Filter {
+                            id: LZMA_FILTER_POWERPC,
+                            options: none,
+                        }),
+                        Z_IA64 => filters.push(Filter {
+                            id: LZMA_FILTER_IA64,
+                            options: none,
+                        }),
+                        Z_ARM => filters.push(Filter {
+                            id: LZMA_FILTER_ARM,
+                            options: none,
+                        }),
+                        Z_ARMTHUMB => filters.push(Filter {
+                            id: LZMA_FILTER_ARMTHUMB,
+                            options: none,
+                        }),
+                        Z_ARM64 => filters.push(Filter {
+                            id: LZMA_FILTER_ARM64,
+                            options: none,
+                        }),
                         // DEVIATION: LZMA_FILTER_RISCV does not exist in liblzma 5.4.5 (the oracle
                         // build), so Z_RISCV falls to "Unexpected codec ID" like a C built without
                         // LZMA_FILTER_RISCV.
-                        Z_SPARC => filters.push(Filter { id: LZMA_FILTER_SPARC, options: none }),
+                        Z_SPARC => filters.push(Filter {
+                            id: LZMA_FILTER_SPARC,
+                            options: none,
+                        }),
                         _ => {
-                            archive_set_error!(ar, ARCHIVE_ERRNO_MISC, "Unexpected codec ID: {:x}", self.codec2);
+                            archive_set_error!(
+                                ar,
+                                ARCHIVE_ERRNO_MISC,
+                                "Unexpected codec ID: {:x}",
+                                self.codec2
+                            );
                             return Status::Failed;
                         }
                     }
                 }
 
-                let id = if self.codec == Z_LZMA2 { LZMA_FILTER_LZMA2 } else { LZMA_FILTER_LZMA1 };
+                let id = if self.codec == Z_LZMA2 {
+                    LZMA_FILTER_LZMA2
+                } else {
+                    LZMA_FILTER_LZMA1
+                };
                 let props_len = (coder1.properties_size as usize).min(coder1.properties.len());
-                let f = match rs_lzma::dec::api::lzma_properties_decode(id, &coder1.properties[..props_len]) {
+                let f = match rs_lzma::dec::api::lzma_properties_decode(
+                    id,
+                    &coder1.properties[..props_len],
+                ) {
                     Ok(f) => f,
                     Err(r) => {
                         lzma_set_error(ar, r);
@@ -1289,7 +1430,11 @@ impl SevenZip {
                 }
                 let order = coder1.properties[0] as u32;
                 let msize = archive_le32dec(&coder1.properties[1..]);
-                if order < PPMD7_MIN_ORDER || order > PPMD7_MAX_ORDER || msize < PPMD7_MIN_MEM_SIZE || msize > PPMD7_MAX_MEM_SIZE {
+                if order < PPMD7_MIN_ORDER
+                    || order > PPMD7_MAX_ORDER
+                    || msize < PPMD7_MIN_MEM_SIZE
+                    || msize > PPMD7_MAX_MEM_SIZE
+                {
                     archive_set_error!(ar, ARCHIVE_ERRNO_MISC, "Malformed PPMd parameter");
                     return Status::Failed;
                 }
@@ -1308,14 +1453,25 @@ impl SevenZip {
                 self.pp_total_in_state = 0;
                 self.pp_total_out = 0;
             }
-            Z_X86 | Z_X86_BCJ2 | Z_POWERPC | Z_IA64 | Z_ARM | Z_ARMTHUMB | Z_ARM64 | Z_RISCV | Z_SPARC | Z_DELTA => {
-                archive_set_error!(ar, ARCHIVE_ERRNO_MISC, "Unexpected codec ID: {:x}", self.codec);
+            Z_X86 | Z_X86_BCJ2 | Z_POWERPC | Z_IA64 | Z_ARM | Z_ARMTHUMB | Z_ARM64 | Z_RISCV
+            | Z_SPARC | Z_DELTA => {
+                archive_set_error!(
+                    ar,
+                    ARCHIVE_ERRNO_MISC,
+                    "Unexpected codec ID: {:x}",
+                    self.codec
+                );
                 return Status::Failed;
             }
             Z_CRYPTO_MAIN_ZIP | Z_CRYPTO_RAR_29 | Z_CRYPTO_AES_256_SHA_256 => {
                 // DEVIATION: a->entry flags cannot be set from here (see module docs).
                 self.has_encrypted_entries = 1;
-                archive_set_error!(ar, ARCHIVE_ERRNO_MISC, "Crypto codec not supported yet (ID: 0x{:x})", self.codec);
+                archive_set_error!(
+                    ar,
+                    ARCHIVE_ERRNO_MISC,
+                    "Crypto codec not supported yet (ID: 0x{:x})",
+                    self.codec
+                );
                 return Status::Failed;
             }
             _ => {
@@ -1334,7 +1490,13 @@ impl SevenZip {
 impl SevenZip {
     /// C: decompress. `buff` is the output area (`*outbytes` bytes of it are usable) and the input
     /// is the first `*used` bytes of the read-ahead window.
-    fn decompress(&mut self, ar: &mut ArchiveRead, buff: &mut [u8], outbytes: &mut usize, used: &mut usize) -> Status {
+    fn decompress(
+        &mut self,
+        ar: &mut ArchiveRead,
+        buff: &mut [u8],
+        outbytes: &mut usize,
+        used: &mut usize,
+    ) -> Status {
         let o_avail_in = *used;
         let o_avail_out = *outbytes;
         let mut t_avail_in = o_avail_in;
@@ -1383,8 +1545,9 @@ impl SevenZip {
                     return Status::Failed;
                 }
                 let bytes = bytes as usize;
-                self.main_stream_bytes_remaining =
-                    self.main_stream_bytes_remaining.wrapping_sub(remaining - self.tmp_stream_bytes_remaining);
+                self.main_stream_bytes_remaining = self
+                    .main_stream_bytes_remaining
+                    .wrapping_sub(remaining - self.tmp_stream_bytes_remaining);
                 t_avail_out -= bytes;
                 if o_avail_in == 0 || t_avail_out == 0 {
                     *used = 0;
@@ -1414,7 +1577,7 @@ impl SevenZip {
             };
             self.run_codec(ar, codec, target, t_avail_in, t_avail_out, ppmd_flush)
         };
-        let mut eof = false;
+        let eof;
         match res {
             Codec::Fail(errno, msg) => {
                 if self.codec2 == Z_X86_BCJ2 {
@@ -1425,7 +1588,11 @@ impl SevenZip {
                 }
                 return Status::Failed;
             }
-            Codec::Done { t_avail_in: i, t_avail_out: o, eof: e } => {
+            Codec::Done {
+                t_avail_in: i,
+                t_avail_out: o,
+                eof: e,
+            } => {
                 t_avail_in = i;
                 t_avail_out = o;
                 eof = e;
@@ -1450,7 +1617,11 @@ impl SevenZip {
             if self.codec2 == Z_X86 {
                 let l = self.x86_convert(&mut buff[..ob]);
                 self.odd_bcj_size = ob - l;
-                if self.odd_bcj_size > 0 && self.odd_bcj_size <= 4 && o_avail_in != 0 && ret != Status::Eof {
+                if self.odd_bcj_size > 0
+                    && self.odd_bcj_size <= 4
+                    && o_avail_in != 0
+                    && ret != Status::Eof
+                {
                     let n = self.odd_bcj_size;
                     self.odd_bcj[..n].copy_from_slice(&buff[l..l + n]);
                     *outbytes = l;
@@ -1475,7 +1646,10 @@ impl SevenZip {
                 self.tmp_stream_bytes_avail = self.main_stream_bytes_remaining;
             }
             self.tmp_stream_bytes_remaining = self.tmp_stream_bytes_avail;
-            let bytes = self.bcj2_decode(&tmp_buf, &mut buff[bcj2_out_off..bcj2_out_off + bcj2_avail_out]);
+            let bytes = self.bcj2_decode(
+                &tmp_buf,
+                &mut buff[bcj2_out_off..bcj2_out_off + bcj2_avail_out],
+            );
             self.tmp_stream_buff = tmp_buf;
             if bytes < 0 {
                 archive_set_error!(ar, ARCHIVE_ERRNO_MISC, "BCJ2 conversion Failed");
@@ -1512,12 +1686,22 @@ impl SevenZip {
         };
         match codec {
             Z_COPY => {
-                let bytes = if t_avail_in > t_avail_out { t_avail_out } else { t_avail_in };
+                let bytes = if t_avail_in > t_avail_out {
+                    t_avail_out
+                } else {
+                    t_avail_in
+                };
                 target[..bytes].copy_from_slice(&input[..bytes]);
-                Codec::Done { t_avail_in: t_avail_in - bytes, t_avail_out: t_avail_out - bytes, eof: t_avail_in == 0 }
+                Codec::Done {
+                    t_avail_in: t_avail_in - bytes,
+                    t_avail_out: t_avail_out - bytes,
+                    eof: t_avail_in == 0,
+                }
             }
             Z_LZMA | Z_LZMA2 => {
-                let (r, consumed, produced) = self.lzstream.code(Action::Run, input, &mut target[..t_avail_out]);
+                let (r, consumed, produced) =
+                    self.lzstream
+                        .code(Action::Run, input, &mut target[..t_avail_out]);
                 let mut eof = false;
                 match r {
                     Ret::StreamEnd => {
@@ -1526,15 +1710,27 @@ impl SevenZip {
                         eof = true;
                     }
                     Ret::Ok => {}
-                    other => return Codec::Fail(ARCHIVE_ERRNO_MISC, format!("Decompression failed({})", other as i32)),
+                    other => {
+                        return Codec::Fail(
+                            ARCHIVE_ERRNO_MISC,
+                            format!("Decompression failed({})", other as i32),
+                        )
+                    }
                 }
-                Codec::Done { t_avail_in: t_avail_in - consumed, t_avail_out: t_avail_out - produced, eof }
+                Codec::Done {
+                    t_avail_in: t_avail_in - consumed,
+                    t_avail_out: t_avail_out - produced,
+                    eof,
+                }
             }
             Z_BZ2 => {
                 let bz = match self.bzstream.as_mut() {
                     Some(b) => b,
                     None => {
-                        return Codec::Fail(ARCHIVE_ERRNO_MISC, "bzip decompression failed".to_string());
+                        return Codec::Fail(
+                            ARCHIVE_ERRNO_MISC,
+                            "bzip decompression failed".to_string(),
+                        );
                     }
                 };
                 let res = bz.decompress(input, &mut target[..t_avail_out]);
@@ -1546,28 +1742,56 @@ impl SevenZip {
                         eof = true;
                     }
                     0 => {}
-                    _ => return Codec::Fail(ARCHIVE_ERRNO_MISC, "bzip decompression failed".to_string()),
+                    _ => {
+                        return Codec::Fail(
+                            ARCHIVE_ERRNO_MISC,
+                            "bzip decompression failed".to_string(),
+                        )
+                    }
                 }
-                Codec::Done { t_avail_in: t_avail_in - res.consumed, t_avail_out: t_avail_out - res.produced, eof }
+                Codec::Done {
+                    t_avail_in: t_avail_in - res.consumed,
+                    t_avail_out: t_avail_out - res.produced,
+                    eof,
+                }
             }
             Z_DEFLATE => {
                 let st = match self.stream.as_mut() {
                     Some(s) => s,
-                    None => return Codec::Fail(ARCHIVE_ERRNO_MISC, "File decompression failed (-2)".to_string()),
+                    None => {
+                        return Codec::Fail(
+                            ARCHIVE_ERRNO_MISC,
+                            "File decompression failed (-2)".to_string(),
+                        )
+                    }
                 };
                 let (r, consumed, produced) = st.inflate(input, &mut target[..t_avail_out], 0);
                 let mut eof = false;
                 match r {
                     rs_zlib::Z_STREAM_END => eof = true,
                     rs_zlib::Z_OK => {}
-                    other => return Codec::Fail(ARCHIVE_ERRNO_MISC, format!("File decompression failed ({})", other)),
+                    other => {
+                        return Codec::Fail(
+                            ARCHIVE_ERRNO_MISC,
+                            format!("File decompression failed ({})", other),
+                        )
+                    }
                 }
-                Codec::Done { t_avail_in: t_avail_in - consumed, t_avail_out: t_avail_out - produced, eof }
+                Codec::Done {
+                    t_avail_in: t_avail_in - consumed,
+                    t_avail_out: t_avail_out - produced,
+                    eof,
+                }
             }
             Z_ZSTD => {
                 let z = match self.zstd.as_mut() {
                     Some(z) => z,
-                    None => return Codec::Fail(ARCHIVE_ERRNO_MISC, "Zstd decompression failed".to_string()),
+                    None => {
+                        return Codec::Fail(
+                            ARCHIVE_ERRNO_MISC,
+                            "Zstd decompression failed".to_string(),
+                        )
+                    }
                 };
                 let mut inb = rs_zstd::common::buffer::InBuffer::new(input);
                 let mut outb = rs_zstd::common::buffer::OutBuffer::new(&mut target[..t_avail_out]);
@@ -1581,16 +1805,33 @@ impl SevenZip {
                     }
                 }
                 let (ip, op) = (inb.pos, outb.pos);
-                Codec::Done { t_avail_in: t_avail_in - ip, t_avail_out: t_avail_out - op, eof: false }
+                Codec::Done {
+                    t_avail_in: t_avail_in - ip,
+                    t_avail_out: t_avail_out - op,
+                    eof: false,
+                }
             }
-            _ => Codec::Fail(ARCHIVE_ERRNO_MISC, "Decompression internal error".to_string()),
+            _ => Codec::Fail(
+                ARCHIVE_ERRNO_MISC,
+                "Decompression internal error".to_string(),
+            ),
         }
     }
 
     /// PPMd case of `decompress`.
-    fn run_ppmd(&mut self, ar: &mut ArchiveRead, target: &mut [u8], t_avail_in: usize, t_avail_out: usize, flush_in: u64) -> Codec {
+    fn run_ppmd(
+        &mut self,
+        ar: &mut ArchiveRead,
+        target: &mut [u8],
+        t_avail_in: usize,
+        t_avail_out: usize,
+        flush_in: u64,
+    ) -> Codec {
         if self.ppmd7.is_none() || self.ppmd7_stat < 0 || t_avail_out == 0 {
-            return Codec::Fail(ARCHIVE_ERRNO_MISC, "Decompression internal error".to_string());
+            return Codec::Fail(
+                ARCHIVE_ERRNO_MISC,
+                "Decompression internal error".to_string(),
+            );
         }
         let mut model = self.ppmd7.take().unwrap();
         let mut rd = Ppmd7RangeDec::new_7z(PpmdIn {
@@ -1611,7 +1852,10 @@ impl SevenZip {
         if self.ppmd7_stat == 0 {
             if !rd.init() {
                 self.ppmd7_stat = -1;
-                result = Some(Codec::Fail(ARCHIVE_ERRNO_MISC, "Failed to initialize PPMd range decoder".to_string()));
+                result = Some(Codec::Fail(
+                    ARCHIVE_ERRNO_MISC,
+                    "Failed to initialize PPMd range decoder".to_string(),
+                ));
             } else if rd.stream.overconsumed {
                 self.ppmd7_stat = -1;
                 result = Some(Codec::Fail(ARCHIVE_ERRNO_MISC, String::new()));
@@ -1625,7 +1869,10 @@ impl SevenZip {
                 let sym = model.decode_symbol(&mut rd);
                 if sym < 0 {
                     self.ppmd7_stat = -1;
-                    result = Some(Codec::Fail(ARCHIVE_ERRNO_FILE_FORMAT, "Failed to decode PPMd".to_string()));
+                    result = Some(Codec::Fail(
+                        ARCHIVE_ERRNO_FILE_FORMAT,
+                        "Failed to decode PPMd".to_string(),
+                    ));
                     break;
                 }
                 if rd.stream.overconsumed {
@@ -1651,12 +1898,15 @@ impl SevenZip {
         self.rd_code = rd.code;
         self.rd_low = rd.low;
         self.rd_bottom = rd.bottom;
-        drop(rd);
         self.ppmd7 = Some(model);
         if let Some(r) = result {
             return r;
         }
-        Codec::Done { t_avail_in: avail_in_end as usize, t_avail_out: avail_out as usize, eof: false }
+        Codec::Done {
+            t_avail_in: avail_in_end as usize,
+            t_avail_out: avail_out as usize,
+            eof: false,
+        }
     }
 }
 
@@ -1666,7 +1916,12 @@ impl SevenZip {
 
 impl SevenZip {
     /// C: header_bytes. `want_copy == false` only advances (the bytes still feed the CRC).
-    fn header_bytes(&mut self, ar: &mut ArchiveRead, rbytes: usize, want_copy: bool) -> Option<Vec<u8>> {
+    fn header_bytes(
+        &mut self,
+        ar: &mut ArchiveRead,
+        rbytes: usize,
+        want_copy: bool,
+    ) -> Option<Vec<u8>> {
         if self.header_bytes_remaining < rbytes as u64 {
             return None;
         }
@@ -1954,7 +2209,9 @@ impl SevenZip {
             0 => {
                 ci.folders = Vec::new();
                 if ci.num_folders > 0 {
-                    ci.folders.try_reserve_exact(ci.num_folders as usize).map_err(|_| ())?;
+                    ci.folders
+                        .try_reserve_exact(ci.num_folders as usize)
+                        .map_err(|_| ())?;
                 }
                 for _ in 0..ci.num_folders {
                     let f = self.read_folder(ar)?;
@@ -2016,7 +2273,12 @@ impl SevenZip {
     }
 
     // C: read_SubStreamsInfo
-    fn read_substreams_info(&mut self, ar: &mut ArchiveRead, ss: &mut SubStreamInfo, f: &mut [Folder]) -> R<()> {
+    fn read_substreams_info(
+        &mut self,
+        ar: &mut ArchiveRead,
+        ss: &mut SubStreamInfo,
+        f: &mut [Folder],
+    ) -> R<()> {
         *ss = SubStreamInfo::default();
         let num_folders = f.len();
 
@@ -2211,7 +2473,13 @@ impl SevenZip {
     }
 
     // C: read_Times
-    fn read_times(&mut self, ar: &mut ArchiveRead, h: &mut HeaderInfo, ty: u8, entries: &mut [SzEntry]) -> R<()> {
+    fn read_times(
+        &mut self,
+        ar: &mut ArchiveRead,
+        h: &mut HeaderInfo,
+        ty: u8,
+        entries: &mut [SzEntry],
+    ) -> R<()> {
         let num_files = self.num_files as usize;
         let mut time_bools = zvec::<u8>(self.num_files).ok_or(())?;
 
@@ -2261,7 +2529,12 @@ impl SevenZip {
     }
 
     // C: read_Header
-    fn read_header_block(&mut self, ar: &mut ArchiveRead, h: &mut HeaderInfo, check_header_id: bool) -> R<()> {
+    fn read_header_block(
+        &mut self,
+        ar: &mut ArchiveRead,
+        h: &mut HeaderInfo,
+        check_header_id: bool,
+    ) -> R<()> {
         if check_header_id {
             // Read Header.
             let p = self.hb1(ar)?;
@@ -2428,7 +2701,7 @@ impl SevenZip {
                     }
                     h.attr_bools = Some(v);
                 }
-                K_DUMMY | _ => {
+                _ => {
                     if ty == K_DUMMY && ll == 0 {
                         continue;
                     }
@@ -2506,7 +2779,9 @@ impl SevenZip {
                 }
                 if (e.mode & AE_IFMT) == AE_IFDIR && e.name_len >= 2 {
                     let off = e.name_off.unwrap_or(0);
-                    if names_buf[off + e.name_len - 2] != b'/' || names_buf[off + e.name_len - 1] != 0 {
+                    if names_buf[off + e.name_len - 2] != b'/'
+                        || names_buf[off + e.name_len - 1] != 0
+                    {
                         names_buf[off + e.name_len] = b'/';
                         names_buf[off + e.name_len + 1] = 0;
                         e.name_len += 2;
@@ -2541,7 +2816,9 @@ impl SevenZip {
                 continue;
             }
             index_in_folder += 1;
-            if index_in_folder as u64 >= self.si.ci.folders[folder_index as usize].num_unpack_streams {
+            if index_in_folder as u64
+                >= self.si.ci.folders[folder_index as usize].num_unpack_streams
+            {
                 folder_index += 1;
                 index_in_folder = 0;
             }
@@ -2614,7 +2891,12 @@ fn folder_uncompressed_size(f: &Folder) -> u64 {
 
 impl SevenZip {
     // C: slurp_central_directory
-    fn slurp_central_directory(&mut self, ar: &mut ArchiveRead, entry: &mut Entry, header: &mut HeaderInfo) -> Status {
+    fn slurp_central_directory(
+        &mut self,
+        ar: &mut ArchiveRead,
+        entry: &mut Entry,
+        header: &mut HeaderInfo,
+    ) -> Status {
         let _ = entry;
         let (mut p, mut bytes_avail) = match ahead_copy(ar, 32) {
             Some(x) => x,
@@ -2623,7 +2905,11 @@ impl SevenZip {
 
         if (p[0] == b'M' && p[1] == b'Z') || p[..4] == *b"\x7F\x45LF" {
             // This is an executable ? Must be self-extracting...
-            let min_addr: isize = if p[0] == b'M' { find_pe_overlay(ar) } else { find_elf_data_sec(ar) };
+            let min_addr: isize = if p[0] == b'M' {
+                find_pe_overlay(ar)
+            } else {
+                find_elf_data_sec(ar)
+            };
             let r = self.skip_sfx(ar, min_addr);
             if r < Status::Warn {
                 return r;
@@ -2687,7 +2973,7 @@ impl SevenZip {
             }
         };
         // Parse ArchiveProperties.
-        let mut fall = false;
+        let fall;
         match p0 {
             K_ENCODED_HEADER => {
                 // The archive has an encoded header and we have to decode it in order to parse the
@@ -2785,7 +3071,13 @@ impl SevenZip {
     }
 
     // C: get_uncompressed_data. On success `out` holds at least the returned count of bytes.
-    fn get_uncompressed_data(&mut self, ar: &mut ArchiveRead, size: usize, minimum: usize, out: &mut Vec<u8>) -> isize {
+    fn get_uncompressed_data(
+        &mut self,
+        ar: &mut ArchiveRead,
+        size: usize,
+        minimum: usize,
+        out: &mut Vec<u8>,
+    ) -> isize {
         out.clear();
         let mut bytes_avail: isize;
         if self.codec == Z_COPY && self.codec2 == u64::MAX {
@@ -2796,8 +3088,11 @@ impl SevenZip {
                 let d = match a.data {
                     Some(d) => d,
                     None => {
-                        drop(a);
-                        archive_set_error!(ar, ARCHIVE_ERRNO_FILE_FORMAT, "Truncated 7-Zip file data");
+                        archive_set_error!(
+                            ar,
+                            ARCHIVE_ERRNO_FILE_FORMAT,
+                            "Truncated 7-Zip file data"
+                        );
                         return Status::Fatal as isize;
                     }
                 };
@@ -2835,8 +3130,9 @@ impl SevenZip {
             out.extend_from_slice(&self.uncompressed_buffer[ptr.min(end)..end]);
             self.uncompressed_buffer_pointer = Some(ptr + bytes_avail as usize);
         }
-        self.uncompressed_buffer_bytes_remaining =
-            self.uncompressed_buffer_bytes_remaining.wrapping_sub(bytes_avail as usize);
+        self.uncompressed_buffer_bytes_remaining = self
+            .uncompressed_buffer_bytes_remaining
+            .wrapping_sub(bytes_avail as usize);
         bytes_avail
     }
 
@@ -2850,7 +3146,6 @@ impl SevenZip {
             let ok = a.data.is_some() && a.avail > 0;
             let mut bytes_avail = a.avail;
             if !ok {
-                drop(a);
                 archive_set_error!(ar, ARCHIVE_ERRNO_FILE_FORMAT, "Truncated 7-Zip file body");
                 return Status::Fatal as isize;
             }
@@ -2882,18 +3177,21 @@ impl SevenZip {
             }
             self.uncompressed_buffer_alloc = true;
             self.uncompressed_buffer_bytes_remaining = 0;
-        } else if self.uncompressed_buffer_size < minimum || self.uncompressed_buffer_bytes_remaining < minimum {
+        } else if self.uncompressed_buffer_size < minimum
+            || self.uncompressed_buffer_bytes_remaining < minimum
+        {
             // Make sure the uncompressed buffer can have bytes at least `minimum' bytes.
             // NOTE: This case happen when reading the header.
-            let used: usize = match self.uncompressed_buffer_pointer {
-                Some(p) => p,
-                None => 0,
-            };
+            let used: usize = self.uncompressed_buffer_pointer.unwrap_or(0);
             if self.uncompressed_buffer_size < minimum {
                 // Expand the uncompressed buffer up to the minimum size.
                 let mut new_size = minimum + 1023;
                 new_size &= !0x3ff;
-                if self.uncompressed_buffer.try_reserve_exact(new_size.saturating_sub(self.uncompressed_buffer.len())).is_err() {
+                if self
+                    .uncompressed_buffer
+                    .try_reserve_exact(new_size.saturating_sub(self.uncompressed_buffer.len()))
+                    .is_err()
+                {
                     archive_set_error!(ar, ENOMEM, "No memory for 7-Zip decompression");
                     return Status::Fatal as isize;
                 }
@@ -2930,20 +3228,28 @@ impl SevenZip {
             // Drive decompression.
             let mut ubuf = std::mem::take(&mut self.uncompressed_buffer);
             let size = self.uncompressed_buffer_size.min(ubuf.len());
-            let r = self.decompress(ar, &mut ubuf[start.min(size)..size], &mut bytes_out, &mut bytes_in);
+            let r = self.decompress(
+                ar,
+                &mut ubuf[start.min(size)..size],
+                &mut bytes_out,
+                &mut bytes_in,
+            );
             self.uncompressed_buffer = ubuf;
             let end_of_data = match r {
                 Status::Ok => false,
                 Status::Eof => true,
                 _ => return Status::Fatal as isize,
             };
-            self.pack_stream_inbytes_remaining = self.pack_stream_inbytes_remaining.wrapping_sub(bytes_in as u64);
+            self.pack_stream_inbytes_remaining = self
+                .pack_stream_inbytes_remaining
+                .wrapping_sub(bytes_in as u64);
             if (bytes_out as u64) > self.folder_outbytes_remaining {
                 bytes_out = self.folder_outbytes_remaining as usize;
             }
             self.folder_outbytes_remaining -= bytes_out as u64;
-            self.uncompressed_buffer_bytes_remaining =
-                self.uncompressed_buffer_bytes_remaining.wrapping_add(bytes_out);
+            self.uncompressed_buffer_bytes_remaining = self
+                .uncompressed_buffer_bytes_remaining
+                .wrapping_add(bytes_out);
             self.pack_stream_bytes_unconsumed = bytes_in;
 
             // Continue decompression until uncompressed_buffer is full.
@@ -3001,7 +3307,13 @@ impl SevenZip {
     }
 
     // C: read_stream
-    fn read_stream(&mut self, ar: &mut ArchiveRead, size: usize, minimum: usize, out: &mut Vec<u8>) -> isize {
+    fn read_stream(
+        &mut self,
+        ar: &mut ArchiveRead,
+        size: usize,
+        minimum: usize,
+        out: &mut Vec<u8>,
+    ) -> isize {
         let mut skip_bytes: u64 = 0;
 
         if self.uncompressed_buffer_bytes_remaining == 0 {
@@ -3034,10 +3346,20 @@ impl SevenZip {
             // All current folder's pack streams have been consumed. Switch to next folder.
             let efi = self.cur_entry_folder_index();
             if self.folder_index == 0 {
-                let sk = self.si.ci.folders.get(efi as usize).map_or(0, |f| f.skipped_bytes);
+                let sk = self
+                    .si
+                    .ci
+                    .folders
+                    .get(efi as usize)
+                    .map_or(0, |f| f.skipped_bytes);
                 if sk != 0 || self.folder_index != efi {
                     self.folder_index = efi;
-                    skip_bytes = self.si.ci.folders.get(self.folder_index as usize).map_or(0, |f| f.skipped_bytes);
+                    skip_bytes = self
+                        .si
+                        .ci
+                        .folders
+                        .get(self.folder_index as usize)
+                        .map_or(0, |f| f.skipped_bytes);
                 }
             }
 
@@ -3111,8 +3433,17 @@ impl SevenZip {
     }
 
     // C: setup_decode_folder
-    fn setup_decode_folder(&mut self, ar: &mut ArchiveRead, folder: &Folder, header: bool) -> Status {
-        let cname = if header { "archive header" } else { "file content" };
+    fn setup_decode_folder(
+        &mut self,
+        ar: &mut ArchiveRead,
+        folder: &Folder,
+        header: bool,
+    ) -> Status {
+        let cname = if header {
+            "archive header"
+        } else {
+            "file content"
+        };
         let mut found_bcj2 = 0;
 
         // Release the memory which the previous folder used for BCJ2.
@@ -3133,7 +3464,12 @@ impl SevenZip {
                     // For entry that is associated with this folder, mark it as encrypted
                     // (data+metadata). DEVIATION: a->entry is not reachable (see module docs).
                     self.has_encrypted_entries = 1;
-                    archive_set_error!(ar, ARCHIVE_ERRNO_MISC, "The {} is encrypted, but currently not supported", cname);
+                    archive_set_error!(
+                        ar,
+                        ARCHIVE_ERRNO_MISC,
+                        "The {} is encrypted, but currently not supported",
+                        cname
+                    );
                     return Status::Fatal;
                 }
                 Z_X86_BCJ2 => found_bcj2 += 1,
@@ -3160,14 +3496,25 @@ impl SevenZip {
             return Status::Fatal;
         }
         let mut coder1: Coder = folder.coders[0].clone();
-        let mut coder2: Option<Coder> = if folder.num_coders == 2 { Some(folder.coders[1].clone()) } else { None };
+        let mut coder2: Option<Coder> = if folder.num_coders == 2 {
+            Some(folder.coders[1].clone())
+        } else {
+            None
+        };
 
         if found_bcj2 != 0 {
             // Preparation to decode BCJ2. Decoding BCJ2 requires four sources. Those are at
             // least, as far as I know, two types of the storage form.
             let fc = &folder.coders;
-            let coder_copy = Coder { codec: 0, num_in_streams: 1, num_out_streams: 1, properties_size: 0, properties: Vec::new() };
-            let mut scoder: [Coder; 3] = [coder_copy.clone(), coder_copy.clone(), coder_copy.clone()];
+            let coder_copy = Coder {
+                codec: 0,
+                num_in_streams: 1,
+                num_out_streams: 1,
+                properties_size: 0,
+                properties: Vec::new(),
+            };
+            let mut scoder: [Coder; 3] =
+                [coder_copy.clone(), coder_copy.clone(), coder_copy.clone()];
             let mut b: [Vec<u8>; 3] = [Vec::new(), Vec::new(), Vec::new()];
             let mut sunpack: [u64; 3] = [u64::MAX; 3];
             let mut s: [usize; 3] = [0; 3];
@@ -3197,19 +3544,25 @@ impl SevenZip {
                     } else if fc[1].codec == Z_COPY && fc[2].codec == Z_COPY {
                         coder1 = fc[0].clone();
                     } else {
-                        archive_set_error!(ar, ARCHIVE_ERRNO_MISC, "Unsupported form of BCJ2 streams");
+                        archive_set_error!(
+                            ar,
+                            ARCHIVE_ERRNO_MISC,
+                            "Unsupported form of BCJ2 streams"
+                        );
                         return Status::Fatal;
                     }
                 }
                 coder2 = Some(fc[3].clone());
-                self.main_stream_bytes_remaining = folder.unpack_size.get(2).copied().unwrap_or(0) as usize;
+                self.main_stream_bytes_remaining =
+                    folder.unpack_size.get(2).copied().unwrap_or(0) as usize;
             } else if coder2.as_ref().map_or(false, |c| c.codec == Z_X86_BCJ2)
                 && self.pack_stream_remaining == 4
                 && folder.num_in_streams == 5
                 && folder.num_out_streams == 2
             {
                 // Source type 0 made by 7z
-                self.main_stream_bytes_remaining = folder.unpack_size.first().copied().unwrap_or(0) as usize;
+                self.main_stream_bytes_remaining =
+                    folder.unpack_size.first().copied().unwrap_or(0) as usize;
             } else {
                 // We got an unexpected form.
                 archive_set_error!(ar, ARCHIVE_ERRNO_MISC, "Unsupported form of BCJ2 streams");
@@ -3453,7 +3806,8 @@ impl SevenZip {
         while i + 4 <= size {
             if buf[i + 3] == 0xEB {
                 // Calculate the transformed addr.
-                let mut addr: u32 = (buf[i] as u32) | ((buf[i + 1] as u32) << 8) | ((buf[i + 2] as u32) << 16);
+                let mut addr: u32 =
+                    (buf[i] as u32) | ((buf[i + 1] as u32) << 8) | ((buf[i + 2] as u32) << 16);
                 addr <<= 2;
                 addr = addr.wrapping_sub(self.bcj_ip.wrapping_add(i as u32));
                 addr >>= 2;
@@ -3532,7 +3886,9 @@ impl SevenZip {
                 instr <<= 2;
                 instr = instr.wrapping_sub(self.bcj_ip.wrapping_add(i as u32));
                 instr >>= 2;
-                instr = (0x40000000u32.wrapping_sub(instr & 0x400000)) | 0x40000000 | (instr & 0x3FFFFF);
+                instr = (0x40000000u32.wrapping_sub(instr & 0x400000))
+                    | 0x40000000
+                    | (instr & 0x3FFFFF);
 
                 buf[i] = (instr >> 24) as u8;
                 buf[i + 1] = (instr >> 16) as u8;
@@ -3682,7 +4038,8 @@ impl SevenZip {
             if self.bcj2_code < bound {
                 // UPDATE_0
                 self.bcj2_range = bound;
-                self.bcj2_p[prob_idx] = (ttt + ((K_BIT_MODEL_TOTAL - ttt) >> K_NUM_MOVE_BITS)) as u16;
+                self.bcj2_p[prob_idx] =
+                    (ttt + ((K_BIT_MODEL_TOTAL - ttt) >> K_NUM_MOVE_BITS)) as u16;
                 if self.bcj2_range < K_TOP_VALUE {
                     if buffer == buffer_lim {
                         return SZ_ERROR_DATA;
@@ -3732,9 +4089,21 @@ impl SevenZip {
                     buf2 += 4;
                     size2 -= 4;
                 }
-                let dest: u32 = (((v[0] as u32) << 24) | ((v[1] as u32) << 16) | ((v[2] as u32) << 8) | (v[3] as u32))
-                    .wrapping_sub((self.bcj2_out_pos as u32).wrapping_add(out_pos as u32).wrapping_add(4));
-                let out: [u8; 4] = [dest as u8, (dest >> 8) as u8, (dest >> 16) as u8, (dest >> 24) as u8];
+                let dest: u32 = (((v[0] as u32) << 24)
+                    | ((v[1] as u32) << 16)
+                    | ((v[2] as u32) << 8)
+                    | (v[3] as u32))
+                    .wrapping_sub(
+                        (self.bcj2_out_pos as u32)
+                            .wrapping_add(out_pos as u32)
+                            .wrapping_add(4),
+                    );
+                let out: [u8; 4] = [
+                    dest as u8,
+                    (dest >> 8) as u8,
+                    (dest >> 16) as u8,
+                    (dest >> 24) as u8,
+                ];
                 self.bcj2_prev_byte = out[3];
 
                 let mut k = 0usize;

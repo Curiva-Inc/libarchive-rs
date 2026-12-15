@@ -14,7 +14,10 @@ fn refs() -> Vec<(String, Vec<u8>)> {
 }
 
 fn opts_7zip() -> ReadOptions {
-    ReadOptions { formats: vec!["7zip".into()], ..Default::default() }
+    ReadOptions {
+        formats: vec!["7zip".into()],
+        ..Default::default()
+    }
 }
 
 #[test]
@@ -26,16 +29,48 @@ fn reference_files_identical_to_c() {
         for (label, o) in [
             ("7zip-only", opts_7zip()),
             ("all", ReadOptions::default()),
-            ("chunk7", ReadOptions { formats: vec!["7zip".into()], chunk_size: Some(7), ..Default::default() }),
-            ("chunk4096", ReadOptions { formats: vec!["7zip".into()], chunk_size: Some(4096), data_mode: DataMode::Read(100), ..Default::default() }),
-            ("header2", ReadOptions { formats: vec!["7zip".into()], header2: true, data_mode: DataMode::None, ..Default::default() }),
+            (
+                "chunk7",
+                ReadOptions {
+                    formats: vec!["7zip".into()],
+                    chunk_size: Some(7),
+                    ..Default::default()
+                },
+            ),
+            (
+                "chunk4096",
+                ReadOptions {
+                    formats: vec!["7zip".into()],
+                    chunk_size: Some(4096),
+                    data_mode: DataMode::Read(100),
+                    ..Default::default()
+                },
+            ),
+            (
+                "header2",
+                ReadOptions {
+                    formats: vec!["7zip".into()],
+                    header2: true,
+                    data_mode: DataMode::None,
+                    ..Default::default()
+                },
+            ),
         ] {
             if let Some(d) = diff_read(data, &o) {
                 bad.push(format!("{name} [{label}]: {d}"));
             }
         }
     }
-    assert!(bad.is_empty(), "{} diffs:\n{}", bad.len(), bad.iter().take(8).cloned().collect::<Vec<_>>().join("\n---\n"));
+    assert!(
+        bad.is_empty(),
+        "{} diffs:\n{}",
+        bad.len(),
+        bad.iter()
+            .take(8)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n---\n")
+    );
 }
 
 #[test]
@@ -52,7 +87,11 @@ fn mutations_identical_to_c() {
         for k in 0..per {
             let m = mutate(data, &mut rng);
             n += 1;
-            let o = if k % 3 == 0 { ReadOptions::default() } else { opts_7zip() };
+            let o = if k % 3 == 0 {
+                ReadOptions::default()
+            } else {
+                opts_7zip()
+            };
             if let Some(d) = diff_read(&m, &o) {
                 bad.push(format!("{name} mutation #{k}: {d}"));
                 if bad.len() > 6 {
@@ -62,5 +101,10 @@ fn mutations_identical_to_c() {
         }
     }
     assert!(n >= 2000, "only {n} mutations");
-    assert!(bad.is_empty(), "{} diffs of {n}:\n{}", bad.len(), bad.join("\n---\n"));
+    assert!(
+        bad.is_empty(),
+        "{} diffs of {n}:\n{}",
+        bad.len(),
+        bad.join("\n---\n")
+    );
 }

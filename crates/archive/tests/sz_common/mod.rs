@@ -2,7 +2,9 @@
 //! `archive_oracle::ReadReport`, uudecode the reference `.uu` files, fixed-seed mutation.
 #![allow(dead_code)]
 
-use archive::entry::acl::{ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_TYPE_DEFAULT, ARCHIVE_ENTRY_ACL_TYPE_NFS4};
+use archive::entry::acl::{
+    ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_TYPE_DEFAULT, ARCHIVE_ENTRY_ACL_TYPE_NFS4,
+};
 use archive::entry::*;
 use archive::error::Status as PStatus;
 use archive::read::ArchiveRead;
@@ -19,7 +21,11 @@ pub fn uudecode(text: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut started = false;
     for line in text.split(|&b| b == b'\n') {
-        let line = if line.last() == Some(&b'\r') { &line[..line.len() - 1] } else { line };
+        let line = if line.last() == Some(&b'\r') {
+            &line[..line.len() - 1]
+        } else {
+            line
+        };
         if !started {
             if line.starts_with(b"begin ") {
                 started = true;
@@ -80,7 +86,11 @@ impl Rng {
         x.wrapping_mul(0x2545_F491_4F6C_DD1D)
     }
     pub fn below(&mut self, n: usize) -> usize {
-        if n == 0 { 0 } else { (self.next() % n as u64) as usize }
+        if n == 0 {
+            0
+        } else {
+            (self.next() % n as u64) as usize
+        }
     }
 }
 
@@ -146,7 +156,11 @@ fn st(ar: &ArchiveRead, r: PStatus) -> Status {
 }
 
 fn ts(sec: i64, nsec: i64, set: bool) -> Option<archive_oracle::Timespec> {
-    if set { Some(archive_oracle::Timespec { sec, nsec }) } else { None }
+    if set {
+        Some(archive_oracle::Timespec { sec, nsec })
+    } else {
+        None
+    }
 }
 
 fn b(x: Option<&[u8]>) -> Option<Bytes> {
@@ -154,13 +168,21 @@ fn b(x: Option<&[u8]>) -> Option<Bytes> {
 }
 
 fn sf(m: Option<&[u8]>, u: Option<&[u8]>, w: Option<&[u32]>) -> archive_oracle::StrField {
-    archive_oracle::StrField { mbs: b(m), utf8: b(u), wide: w.map(|v| v.to_vec()) }
+    archive_oracle::StrField {
+        mbs: b(m),
+        utf8: b(u),
+        wide: w.map(|v| v.to_vec()),
+    }
 }
 
 pub fn entry_record(e: &mut Entry) -> archive_oracle::EntryRecord {
     let mut r = archive_oracle::EntryRecord::default();
     r.pathname = sf(e.pathname(), e.pathname_utf8(), e.pathname_w());
-    r.sourcepath = archive_oracle::StrField { mbs: b(e.sourcepath()), utf8: None, wide: e.sourcepath_w().map(|v| v.to_vec()) };
+    r.sourcepath = archive_oracle::StrField {
+        mbs: b(e.sourcepath()),
+        utf8: None,
+        wide: e.sourcepath_w().map(|v| v.to_vec()),
+    };
     r.hardlink = sf(e.hardlink(), e.hardlink_utf8(), e.hardlink_w());
     r.symlink = sf(e.symlink(), e.symlink_utf8(), e.symlink_w());
     r.uname = sf(e.uname(), e.uname_utf8(), e.uname_w());
@@ -217,7 +239,9 @@ pub fn entry_record(e: &mut Entry) -> archive_oracle::EntryRecord {
         r.digests.push((name, e.digest(ty).map(|d| d.to_vec())));
     }
     r.acl.types = e.acl_types();
-    r.acl.text_posix1e = b(e.acl_to_text(ARCHIVE_ENTRY_ACL_TYPE_ACCESS | ARCHIVE_ENTRY_ACL_TYPE_DEFAULT).as_deref());
+    r.acl.text_posix1e = b(e
+        .acl_to_text(ARCHIVE_ENTRY_ACL_TYPE_ACCESS | ARCHIVE_ENTRY_ACL_TYPE_DEFAULT)
+        .as_deref());
     r.acl.text_nfs4 = b(e.acl_to_text(ARCHIVE_ENTRY_ACL_TYPE_NFS4).as_deref());
     r.mac_metadata = b(e.mac_metadata());
     r
@@ -280,7 +304,11 @@ pub fn rs_read_archive(bytes: &[u8], opts: &ReadOptions) -> ReadReport {
         loop {
             calls += 1;
             if calls > opts.max_entries {
-                rep.end = Status { code: -1001, errno: 0, message: Some("oracle: max_entries reached".into()) };
+                rep.end = Status {
+                    code: -1001,
+                    errno: 0,
+                    message: Some("oracle: max_entries reached".into()),
+                };
                 break;
             }
             let rc;
@@ -297,14 +325,24 @@ pub fn rs_read_archive(bytes: &[u8], opts: &ReadOptions) -> ReadReport {
                 rep.end = st(&ar, rc);
                 break;
             }
-            let mut re = ReadEntry { header: st(&ar, rc), ..Default::default() };
+            let mut re = ReadEntry {
+                header: st(&ar, rc),
+                ..Default::default()
+            };
             if let Some(r) = rec {
                 re.entry = r;
             }
             re.format_code = ar.archive.archive_format;
-            re.format_name = ar.archive.archive_format_name.as_ref().map(|s| Bytes(s.as_bytes().to_vec()));
+            re.format_name = ar
+                .archive
+                .archive_format_name
+                .as_ref()
+                .map(|s| Bytes(s.as_bytes().to_vec()));
             read_entry_data(&mut ar, opts.data_mode, &mut re);
-            let fatal = re.data_error.as_ref().is_some_and(|s| s.code == PStatus::Fatal as i32);
+            let fatal = re
+                .data_error
+                .as_ref()
+                .is_some_and(|s| s.code == PStatus::Fatal as i32);
             rep.entries.push(re);
             if fatal {
                 rep.end = st(&ar, PStatus::Fatal);
@@ -312,14 +350,25 @@ pub fn rs_read_archive(bytes: &[u8], opts: &ReadOptions) -> ReadReport {
             }
         }
         rep.format_code = ar.archive.archive_format;
-        rep.format_name = ar.archive.archive_format_name.as_ref().map(|s| Bytes(s.as_bytes().to_vec()));
+        rep.format_name = ar
+            .archive
+            .archive_format_name
+            .as_ref()
+            .map(|s| Bytes(s.as_bytes().to_vec()));
         let n = ar.filter_count();
         for i in 0..n {
-            rep.filters.push((ar.filter_code(i), ar.filter_name(i).map(|s| Bytes(s.as_bytes().to_vec()))));
+            rep.filters.push((
+                ar.filter_code(i),
+                ar.filter_name(i).map(|s| Bytes(s.as_bytes().to_vec())),
+            ));
         }
         rep.file_count = ar.archive.file_count;
     } else {
-        rep.end = rep.setup_errors.last().map(|(_, s)| s.clone()).unwrap_or_default();
+        rep.end = rep
+            .setup_errors
+            .last()
+            .map(|(_, s)| s.clone())
+            .unwrap_or_default();
     }
     let crc = ar.close();
     rep.close = st(&ar, crc);
@@ -349,7 +398,11 @@ fn read_entry_data(ar: &mut ArchiveRead, mode: DataMode, re: &mut ReadEntry) {
                 re.data.extend_from_slice(&blk);
                 re.blocks.push((off, blk));
             }
-            re.data_error = Some(Status { code: -1000, errno: 0, message: Some("oracle: block loop cap".into()) });
+            re.data_error = Some(Status {
+                code: -1000,
+                errno: 0,
+                message: Some("oracle: block loop cap".into()),
+            });
         }
         DataMode::Read(n) => {
             let mut buf = vec![0u8; n.max(1)];
@@ -364,7 +417,11 @@ fn read_entry_data(ar: &mut ArchiveRead, mode: DataMode, re: &mut ReadEntry) {
                 }
                 re.data.extend_from_slice(&buf[..rc as usize]);
             }
-            re.data_error = Some(Status { code: -1000, errno: 0, message: Some("oracle: read loop cap".into()) });
+            re.data_error = Some(Status {
+                code: -1000,
+                errno: 0,
+                message: Some("oracle: read loop cap".into()),
+            });
         }
     }
 }
@@ -372,6 +429,7 @@ fn read_entry_data(ar: &mut ArchiveRead, mode: DataMode, re: &mut ReadEntry) {
 /// Compare the port against the C oracle on one input; returns a description of the first
 /// difference, or `None` when the reports are identical.
 pub fn diff_read(bytes: &[u8], opts: &ReadOptions) -> Option<String> {
+    archive::string::set_locale(archive::string::Locale::C);
     let c = archive_oracle::read_archive(bytes, opts);
     let r = rs_read_archive(bytes, opts);
     if c == r {
@@ -382,7 +440,10 @@ pub fn diff_read(bytes: &[u8], opts: &ReadOptions) -> Option<String> {
 
 pub fn first_report_diff(c: &ReadReport, r: &ReadReport) -> String {
     if c.setup_errors != r.setup_errors {
-        return format!("setup_errors\n C: {:?}\n R: {:?}", c.setup_errors, r.setup_errors);
+        return format!(
+            "setup_errors\n C: {:?}\n R: {:?}",
+            c.setup_errors, r.setup_errors
+        );
     }
     for (i, (a, b)) in c.entries.iter().zip(r.entries.iter()).enumerate() {
         if a != b {
@@ -394,13 +455,26 @@ pub fn first_report_diff(c: &ReadReport, r: &ReadReport) -> String {
             }
             if a.data != b.data {
                 let k = a.data.iter().zip(b.data.iter()).position(|(x, y)| x != y);
-                return format!("entry {i} data (len {} vs {}, first diff {:?}) err C {:?} R {:?}", a.data.len(), b.data.len(), k, a.data_error, b.data_error);
+                return format!(
+                    "entry {i} data (len {} vs {}, first diff {:?}) err C {:?} R {:?}",
+                    a.data.len(),
+                    b.data.len(),
+                    k,
+                    a.data_error,
+                    b.data_error
+                );
             }
             return format!("entry {i} other\n C: fmt {} {:?} blocks {:?} err {:?}\n R: fmt {} {:?} blocks {:?} err {:?}", a.format_code, a.format_name, a.blocks.iter().map(|x| (x.0, x.1.len())).collect::<Vec<_>>(), a.data_error, b.format_code, b.format_name, b.blocks.iter().map(|x| (x.0, x.1.len())).collect::<Vec<_>>(), b.data_error);
         }
     }
     if c.entries.len() != r.entries.len() {
-        return format!("entry count {} vs {}; end C {:?} R {:?}", c.entries.len(), r.entries.len(), c.end, r.end);
+        return format!(
+            "entry count {} vs {}; end C {:?} R {:?}",
+            c.entries.len(),
+            r.entries.len(),
+            c.end,
+            r.end
+        );
     }
     format!(
         "tail\n C: end {:?} fmt {} {:?} filters {:?} fc {} close {:?}\n R: end {:?} fmt {} {:?} filters {:?} fc {} close {:?}",
