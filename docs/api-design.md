@@ -147,6 +147,12 @@ Dispatch tables (`set_format_by_name/by_code`, `add_filter_by_name/by_code`,
   by `ArchiveRead` and `ArchiveWrite`; disk/match objects implement it too.
 * `util.rs`: all `archive.h` constants, `archive_version_*`, `archive_mktemp`/`archive_mkstemp` (std only),
   `archive_utility_string_sort`.
+* Module map in `lib.rs`: framework (`check_magic, error, options, read, util, virtual_, write`);
+  entry/string workers (`entry`, `string`, with `acl` and `sconv` nested as path modules); util worker
+  (`cmdline crc32 endian getdate pathmatch ppmd7 ppmd8 ppmd_util random rb time xattr_names`, one file each
+  directly under `src/`); L3 `disk/` (stub files `acl read_disk read_disk_entry read_disk_lookup write_disk
+  write_disk_lookup`; the only tree allowed `#![allow(unsafe_code)]`). `rs-zlib` is a path dependency
+  (crc32 of the util worker).
 
 ## Stubs and failure semantics
 Unported read formats/filters return `Status::Warn` with an "... not implemented yet" message and

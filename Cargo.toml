@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/rs-zlib", "crates/archive"]
+members = ["crates/rs-zlib", "crates/archive", "crates/archive-util-difftest"]
 
 [workspace.package]
 version = "0.1.0"
