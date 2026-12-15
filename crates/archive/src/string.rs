@@ -13,7 +13,9 @@
 //! DEVIATION: C reports "errno" side channels (`EILSEQ`, `ENOMEM`) from the conversion
 //! helpers.  Allocation failure does not exist here; `EILSEQ` is implied by a `-1` return.
 
-use crate::sconv::StringConv;
+#[path = "sconv.rs"]
+pub mod sconv;
+use self::sconv::StringConv;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::OnceLock;
 
@@ -347,7 +349,7 @@ impl ArchiveString {
     /// `archive_strncat_l`.  `sc == None` copies.  Returns 0 on success, -1 on a conversion
     /// failure (the string still receives a best-effort result).
     pub fn strncat_l(&mut self, p: &[u8], n: usize, sc: Option<&StringConv>) -> i32 {
-        crate::sconv::archive_strncat_l(self, p, n, sc)
+        sconv::archive_strncat_l(self, p, n, sc)
     }
 
     /// `archive_strncpy_l`.

@@ -17,10 +17,12 @@
 
 use std::borrow::Cow;
 
-use crate::acl::{AclItem, ArchiveAcl};
-use crate::sconv::StringConv;
+use self::acl::{AclItem, ArchiveAcl};
+use crate::string::sconv::StringConv;
 use crate::string::ArchiveMString;
 
+#[path = "../acl.rs"]
+pub mod acl;
 pub mod fflags;
 pub mod link_resolver;
 mod sparse;
@@ -1245,7 +1247,7 @@ impl Entry {
 
     /// Deprecated flag translation; returns `true` when the (POSIX.1e style) text is wanted.
     fn acl_text_compat(flags: &mut i32) -> bool {
-        use crate::acl::*;
+        use super::acl::*;
         if *flags & ARCHIVE_ENTRY_ACL_TYPE_POSIX1E == 0 {
             return false;
         }

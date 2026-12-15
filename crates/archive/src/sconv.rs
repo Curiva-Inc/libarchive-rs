@@ -11,6 +11,7 @@
 //! DEVIATION: windows code-page paths (`SCONV_WIN_CP`) are not ported; `best_effort_strncat_in_locale`
 //! never reads past the supplied slice (the C reads up to the next NUL).
 
+#[path = "sconv/composition.rs"]
 mod composition;
 
 use crate::string::{locale, locale_charset, mbrtowc, wcrtomb, ArchiveString, Locale, Mbr};

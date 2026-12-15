@@ -3,7 +3,7 @@
 //!
 //! C: libarchive/archive_acl.c, libarchive/archive_acl_private.h
 
-use crate::sconv::StringConv;
+use crate::string::sconv::StringConv;
 use crate::string::ArchiveMString;
 
 // Return codes of the `archive_acl_*` functions.
