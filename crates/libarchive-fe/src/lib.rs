@@ -6,6 +6,7 @@ pub mod err;
 pub mod line_reader;
 pub mod passphrase;
 pub mod pending;
+pub mod pending_cpio;
 pub mod api;
 pub mod regex;
 pub mod sys;
