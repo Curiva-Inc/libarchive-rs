@@ -1,0 +1,12 @@
+[package]
+name = "archive-disk-difftest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Differential tests of the disk layer (write_disk, read_disk, match) against the C oracle"
+
+[dependencies]
+archive = { path = "../archive" }
+archive-oracle = { path = "../archive-oracle" }
+libc = "0.2"

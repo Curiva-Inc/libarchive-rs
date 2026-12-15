@@ -1,0 +1,10 @@
+[package]
+name = "archive-difftest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Differential tests: the Rust port against the C oracle (skeleton + helpers)"
+
+[dependencies]
+archive-oracle = { path = "../archive-oracle" }

@@ -1,0 +1,5 @@
+cpio/cmdline.c
+cpio/cpio.c
+libarchive_fe/lafe_err.c
+libarchive_fe/line_reader.c
+libarchive_fe/passphrase.c
