@@ -1,0 +1,13 @@
+[package]
+name = "archive-oracle"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "The original C libarchive 3.8.4 (scalar, reference codecs) built as a test oracle, with safe wrappers"
+
+[dependencies]
+libc = "0.2"
+
+[build-dependencies]
+cc = "1"

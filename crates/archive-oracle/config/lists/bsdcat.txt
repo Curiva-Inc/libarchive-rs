@@ -1,0 +1,3 @@
+cat/bsdcat.c
+cat/cmdline.c
+libarchive_fe/lafe_err.c
