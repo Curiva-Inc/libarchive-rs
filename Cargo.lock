@@ -6,7 +6,11 @@ version = 4
 name = "archive"
 version = "0.1.0"
 dependencies = [
+ "rs-bzip2",
+ "rs-lz4",
+ "rs-lzma",
  "rs-zlib",
+ "rs-zstd",
 ]
 
 [[package]]
