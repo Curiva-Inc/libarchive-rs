@@ -276,3 +276,73 @@ fn mutate_rar5() {
 fn mutate_rar4() {
     run("rar4", false, 3500);
 }
+
+
+/// Mutates one volume of each reference multi-volume set and reads the whole set.
+fn run_volumes(family: &str, v5: bool, count_default: usize) {
+    let count: usize = std::env::var("RAR_MUTATIONS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(count_default);
+    let seed: u64 = std::env::var("RAR_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+    let wd = Watchdog::start(120);
+    let sets: Vec<(&str, Vec<Vec<u8>>)> = volume_groups()
+        .into_iter()
+        .filter(|(g, _)| g.starts_with("rar5") == v5)
+        .map(|(g, l)| (g, l.iter().map(|n| load_uu(n)).collect()))
+        .collect();
+    assert!(!sets.is_empty());
+    let mut rng = Rng(0x1234_5678_9ABC_DEF1 ^ seed.wrapping_mul(0xA24BAED4963EE407));
+    let mut fails: Vec<String> = vec![];
+    let mut deep = 0usize;
+    for i in 0..count {
+        let (g, vols) = &sets[i % sets.len()];
+        let which = rng.below(vols.len());
+        let (m, label) = mutate(&vols[which], &mut rng, v5);
+        let mode = match rng.below(5) {
+            0 => Mode::Skip,
+            1 => Mode::Alternate,
+            2 => Mode::AlternateOdd,
+            3 => Mode::Seek,
+            _ => Mode::Full,
+        };
+        wd.case(format!("{family} #{i} seed {seed} {g} vol {which} {label} {mode:?}"));
+        let files: Vec<_> = vols
+            .iter()
+            .enumerate()
+            .map(|(k, v)| {
+                let bytes = if k == which { &m } else { v };
+                write_tmp(&format!("{family}-{k}.vol"), bytes)
+            })
+            .collect();
+        let o = Opts { mode, format: if v5 { "rar5" } else { "rar" }, ..Default::default() };
+        let c = read_c(&Input::Files(&files), &o);
+        let r = read_rust(&Input::Files(&files), &o);
+        if c.ents.iter().any(|e| e.blocks.iter().any(|b| !b.1.is_empty())) {
+            deep += 1;
+        }
+        if let Some(d) = diff(&c, &r) {
+            let keep: Vec<_> = vols
+                .iter()
+                .enumerate()
+                .map(|(k, v)| write_tmp(&format!("{family}-{seed}-{i}-{k}.vol"), if k == which { &m } else { v }))
+                .collect();
+            fails.push(format!("#{i} {g} vol {which} {label} {mode:?} -> {}: {d}", keep[0].display()));
+        }
+    }
+    eprintln!("{family}: {count} volume-set mutations, {deep} produced data");
+    for f in fails.iter().take(25) {
+        eprintln!("FAIL {f}");
+    }
+    assert!(fails.is_empty(), "{} of {} mutated sets differ", fails.len(), count);
+}
+
+#[test]
+fn mutate_rar4_volumes() {
+    run_volumes("rar4vol", false, 1500);
+}
+
+#[test]
+fn mutate_rar5_volumes() {
+    run_volumes("rar5vol", true, 1500);
+}

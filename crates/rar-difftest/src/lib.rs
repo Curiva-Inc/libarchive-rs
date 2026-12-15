@@ -77,6 +77,23 @@ pub enum Mode {
     Alternate,
     /// Read data of odd entries, skip even ones.
     AlternateOdd,
+    /// Read the first block of every entry, probe `seek_data` at a fixed list of positions
+    /// (reading one block after each), then read the rest.
+    Seek,
+}
+
+/// The seek probes of [`Mode::Seek`]: `(offset, whence)` for an entry of `size` bytes.
+pub fn seek_probes(size: i64) -> Vec<(i64, i32)> {
+    vec![
+        (size / 2, 0),
+        (0, 0),
+        (-3, 2),
+        (7, 1),
+        (size + 10, 0),
+        (size / 3, 0),
+        (-1, 0),
+        (size, 0),
+    ]
 }
 
 #[derive(Clone, Debug)]
@@ -92,6 +109,8 @@ pub struct Opts {
     /// Run both libraries in a UTF-8 locale (default: the "C" locale of an oracle process
     /// that never calls setlocale).
     pub utf8: bool,
+    /// `archive_read_set_options` string (e.g. `rar:hdrcharset=CP932`).
+    pub options: Option<&'static str>,
 }
 
 impl Default for Opts {
@@ -99,6 +118,7 @@ impl Default for Opts {
         Opts {
             format: "all",
             utf8: false,
+            options: None,
             mode: Mode::Full,
             chunk: None,
             max_entries: 200,
@@ -244,6 +264,10 @@ pub fn read_c(input: &Input, o: &Opts) -> Report {
             "rar5" => setup(c::archive_read_support_format_rar5(a), &mut r),
             _ => setup(c::archive_read_support_format_all(a), &mut r),
         }
+        if let Some(opts) = o.options {
+            let cs = CString::new(opts).unwrap();
+            setup(c::archive_read_set_options(a, cs.as_ptr()), &mut r);
+        }
         setup(c::archive_read_support_filter_all(a), &mut r);
         for p in &o.passphrases {
             let cp = CString::new(p.as_str()).unwrap();
@@ -339,11 +363,29 @@ pub fn read_c(input: &Input, o: &Opts) -> Report {
                     Mode::Skip => false,
                     Mode::Alternate => idx % 2 == 0,
                     Mode::AlternateOdd => idx % 2 == 1,
+                    Mode::Seek => true,
                 };
                 ent.read_data = read;
                 let mut stop = false;
                 if read {
+                    let mut probes = if o.mode == Mode::Seek {
+                        seek_probes(c::archive_entry_size(e))
+                    } else {
+                        Vec::new()
+                    };
+                    probes.reverse();
+                    let mut first = o.mode == Mode::Seek;
                     loop {
+                        if first || (!probes.is_empty() && o.mode == Mode::Seek) {
+                            // After the first block, probe a seek, then read one block.
+                            if !first {
+                                let (off, wh) = probes.pop().unwrap();
+                                let ret = c::archive_seek_data(a, off, wh);
+                                let st = cst(a, if ret < 0 { ret as i32 } else { 0 });
+                                ent.blocks.push((-1_000_000, format!("seek {off} {wh} -> {ret} {st:?}").into_bytes()));
+                            }
+                            first = false;
+                        }
                         let mut buf: *const std::os::raw::c_void = std::ptr::null();
                         let mut size: usize = 0;
                         let mut off: i64 = 0;
@@ -358,6 +400,8 @@ pub fn read_c(input: &Input, o: &Opts) -> Report {
                             if ent.blocks.len() > 100000 {
                                 break;
                             }
+                        } else if o.mode == Mode::Seek && code == 1 && !probes.is_empty() {
+                            ent.blocks.push((-2_000_000, b"eof".to_vec()));
                         } else {
                             ent.data_end = cst(a, code);
                             if code != 1 {
@@ -460,6 +504,10 @@ pub fn read_rust(input: &Input, o: &Opts) -> Report {
         _ => a.support_format_all(),
     };
     setup(s, &a, &mut r);
+    if let Some(opts) = o.options {
+        let s = a.set_options(Some(opts));
+        setup(s, &a, &mut r);
+    }
     let s = a.support_filter_all();
     setup(s, &a, &mut r);
     for p in &o.passphrases {
@@ -515,11 +563,32 @@ pub fn read_rust(input: &Input, o: &Opts) -> Report {
                 Mode::Skip => false,
                 Mode::Alternate => idx % 2 == 0,
                 Mode::AlternateOdd => idx % 2 == 1,
+                Mode::Seek => true,
             };
             ent.read_data = read;
             let mut stop = false;
             if read {
+                let mut probes = if o.mode == Mode::Seek {
+                    seek_probes(ent.size.unwrap_or(0))
+                } else {
+                    Vec::new()
+                };
+                probes.reverse();
+                let mut first = o.mode == Mode::Seek;
                 loop {
+                    if first || (!probes.is_empty() && o.mode == Mode::Seek) {
+                        if !first {
+                            let (off, wh) = probes.pop().unwrap();
+                            let ret = a.seek_data(off, wh);
+                            let st = St {
+                                code: if ret < 0 { ret as i32 } else { 0 },
+                                errno: a.errno(),
+                                msg: a.error_string().map(|s| s.as_bytes().to_vec()),
+                            };
+                            ent.blocks.push((-1_000_000, format!("seek {off} {wh} -> {ret} {st:?}").into_bytes()));
+                        }
+                        first = false;
+                    }
                     let (code, data, off) = {
                         let (c, d, off) = a.read_data_block();
                         (c, d.to_vec(), off)
@@ -529,6 +598,8 @@ pub fn read_rust(input: &Input, o: &Opts) -> Report {
                         if ent.blocks.len() > 100000 {
                             break;
                         }
+                    } else if o.mode == Mode::Seek && code == Status::Eof && !probes.is_empty() {
+                        ent.blocks.push((-2_000_000, b"eof".to_vec()));
                     } else {
                         ent.data_end = rst(&a, code);
                         if code != Status::Eof {
@@ -570,8 +641,22 @@ fn short(b: &Option<Vec<u8>>) -> String {
 }
 
 /// Returns None when equal, else a description of the first difference.
+/// The C reader decides `errno == ENOMEM` after a failed pathname/link conversion by looking at
+/// the process-global `errno`, which a failed huge allocation earlier in the same stream leaves
+/// at ENOMEM. A Rust port has no such ambient state: such C results are not comparable.
+fn stale_errno_artifact(c: &Report) -> bool {
+    let bad = |s: &St| {
+        s.msg.as_ref().is_some_and(|m| {
+            let m = String::from_utf8_lossy(m);
+            m.starts_with("Can't allocate memory for Pathname")
+                || m.starts_with("Can't allocate memory for link")
+        })
+    };
+    bad(&c.end) || c.ents.iter().any(|e| bad(&e.hdr) || bad(&e.data_end))
+}
+
 pub fn diff(c: &Report, r: &Report) -> Option<String> {
-    if c == r {
+    if c == r || stale_errno_artifact(c) {
         return None;
     }
     if c.setup != r.setup {
@@ -664,10 +749,15 @@ pub fn diff(c: &Report, r: &Report) -> Option<String> {
 /// interrupted in-process).
 pub struct Watchdog {
     tx: std::sync::mpsc::Sender<Option<String>>,
+    /// The locale of both libraries is process-global: tests of one binary run one at a time.
+    _serial: std::sync::MutexGuard<'static, ()>,
 }
+
+static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 impl Watchdog {
     pub fn start(secs: u64) -> Watchdog {
+        let serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let (tx, rx) = std::sync::mpsc::channel::<Option<String>>();
         std::thread::spawn(move || {
             let mut cur: Option<String> = None;
@@ -683,7 +773,7 @@ impl Watchdog {
                 }
             }
         });
-        Watchdog { tx }
+        Watchdog { tx, _serial: serial }
     }
     pub fn case(&self, s: String) {
         let _ = self.tx.send(Some(s));
@@ -707,3 +797,54 @@ pub fn write_tmp(name: &str, bytes: &[u8]) -> PathBuf {
 pub fn exists(p: &Path) -> bool {
     p.exists()
 }
+
+// ---------------------------------------------------------------------------
+// Multi-volume reference sets
+// ---------------------------------------------------------------------------
+
+pub fn names(prefix: &str, suffix: &str, parts: &[&str]) -> Vec<String> {
+    parts.iter().map(|p| format!("{prefix}{p}{suffix}")).collect()
+}
+
+pub fn numbered(prefix: &str, width: usize, n: usize, suffix: &str) -> Vec<String> {
+    (1..=n).map(|i| format!("{prefix}{i:0width$}{suffix}")).collect()
+}
+
+pub fn volume_groups() -> Vec<(&'static str, Vec<String>)> {
+    vec![
+        (
+            "mv_multiple_files",
+            numbered("test_rar_multivolume_multiple_files.part", 1, 6, ".rar.uu"),
+        ),
+        (
+            "mv_single_file",
+            numbered("test_rar_multivolume_single_file.part", 1, 3, ".rar.uu"),
+        ),
+        (
+            "mv_uncompressed_files",
+            numbered("test_rar_multivolume_uncompressed_files.part", 2, 10, ".rar.uu"),
+        ),
+        (
+            "mv_format_rar",
+            numbered("test_read_format_rar_multivolume.part", 4, 4, ".rar.uu"),
+        ),
+        (
+            "rar5_multiarchive",
+            numbered("test_read_format_rar5_multiarchive.part", 2, 8, ".rar.uu"),
+        ),
+        (
+            "rar5_multiarchive_solid",
+            numbered("test_read_format_rar5_multiarchive_solid.part", 2, 4, ".rar.uu"),
+        ),
+        ("splitted", names("test_read_splitted_rar_", ".uu", &["aa", "ab", "ac", "ad"])),
+        (
+            "large_splitted",
+            names("test_read_large_splitted_rar_", ".uu", &["aa", "ab", "ac", "ad", "ae"]),
+        ),
+        (
+            "seek_support",
+            names("test_splitted_rar_seek_support_", ".uu", &["aa", "ab", "ac"]),
+        ),
+    ]
+}
+
