@@ -12,6 +12,16 @@
 //!   pointer (garbage); the port always uses the intact header.
 //! * `errno` side channels (`ENOMEM` after a failed conversion) do not exist.
 
+#![allow(
+    clippy::collapsible_if,
+    clippy::needless_late_init,
+    clippy::needless_range_loop,
+    clippy::if_same_then_else,
+    clippy::manual_range_contains,
+    clippy::manual_div_ceil,
+    clippy::manual_is_multiple_of
+)]
+
 use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -186,7 +196,6 @@ fn peek_header(ar: &mut ArchiveRead) -> (Option<Header>, isize) {
         None => (None, a.avail),
     }
 }
-
 
 fn err_combine(a: Status, b: Status) -> Status {
     a.min(b)
@@ -435,8 +444,8 @@ fn set_conversion_failed_error(
 
 /// `archive_entry_pathname(e) is NULL/empty` and `archive_entry_pathname_w(e) is NULL/empty`.
 fn empty_mbs_wcs(mbs: Option<&[u8]>, wcs: Option<&[u32]>) -> bool {
-    mbs.map_or(true, |m| m.first().map_or(true, |&c| c == 0))
-        && wcs.map_or(true, |w| w.first().map_or(true, |&c| c == 0))
+    mbs.is_none_or(|m| m.first().is_none_or(|&c| c == 0))
+        && wcs.is_none_or(|w| w.first().is_none_or(|&c| c == 0))
 }
 
 impl Tar {
@@ -474,7 +483,12 @@ impl Tar {
     }
 
     /// C: `gnu_add_sparse_entry`
-    fn gnu_add_sparse_entry(&mut self, ar: &mut ArchiveRead, offset: i64, remaining: i64) -> Status {
+    fn gnu_add_sparse_entry(
+        &mut self,
+        ar: &mut ArchiveRead,
+        offset: i64,
+        remaining: i64,
+    ) -> Status {
         // The C links the new node before validating it.
         self.sparse_list.push_back(SparseBlock::default());
         if remaining < 0 || offset < 0 || offset > i64::MAX - remaining {
@@ -513,10 +527,7 @@ impl Tar {
                 Ok(v)
             }
             None => {
-                ar.set_error(
-                    EINVAL,
-                    "Truncated archive detected while reading metadata",
-                );
+                ar.set_error(EINVAL, "Truncated archive detected while reading metadata");
                 *unconsumed = 0;
                 Err(Status::Fatal)
             }
@@ -555,7 +566,7 @@ impl Tar {
         let mut ret = Status::Failed;
         if key == "compat-2x" {
             // Handle UTF-8 filenames as libarchive 2.x
-            self.compat_2x = val.map_or(false, |v| !v.is_empty());
+            self.compat_2x = val.is_some_and(|v| !v.is_empty());
             self.init_default_conversion = self.compat_2x;
             return Status::Ok;
         } else if key == "hdrcharset" {
@@ -575,10 +586,10 @@ impl Tar {
             }
             return ret;
         } else if key == "mac-ext" {
-            self.process_mac_extensions = val.map_or(false, |v| !v.is_empty());
+            self.process_mac_extensions = val.is_some_and(|v| !v.is_empty());
             return Status::Ok;
         } else if key == "read_concatenated_archives" {
-            self.read_concatenated_archives = val.map_or(false, |v| !v.is_empty());
+            self.read_concatenated_archives = val.is_some_and(|v| !v.is_empty());
             return Status::Ok;
         }
         // The "warn" return just informs the options supervisor that we didn't handle it.
@@ -603,7 +614,7 @@ impl FormatReader for Tar {
             entry.set_dev((1 + g.1) as u64); // Don't use zero.
             g.0 += 1;
             entry.set_ino(g.0 as i64); // Don't use zero.
-            // Limit generated st_ino number to 16 bits.
+                                       // Limit generated st_ino number to 16 bits.
             if g.0 >= 0xffff {
                 g.1 += 1;
                 g.0 = 0;
@@ -668,7 +679,7 @@ impl FormatReader for Tar {
     fn read_data(&mut self, ar: &mut ArchiveRead, block: &mut DataBlock) -> Status {
         loop {
             // Remove exhausted entries from sparse list.
-            while self.sparse_list.front().map_or(false, |p| p.remaining == 0) {
+            while self.sparse_list.front().is_some_and(|p| p.remaining == 0) {
                 self.sparse_list.pop_front();
             }
 
@@ -857,7 +868,11 @@ impl Tar {
                     ar.set_error(EINVAL, "Damaged tar archive (bad header checksum)");
                     // If we've read some critical information (pax headers, etc) and _then_ see
                     // a bad header, we can't really recover.
-                    return if eof_fatal { Status::Fatal } else { Status::Retry };
+                    return if eof_fatal {
+                        Status::Fatal
+                    } else {
+                        Status::Retry
+                    };
                 }
                 h = hh;
                 break;
@@ -1022,10 +1037,7 @@ impl Tar {
                             }
                             self.entry_bytes_remaining -= bytes_read;
                         } else {
-                            ar.set_error(
-                                ARCHIVE_ERRNO_MISC,
-                                "Unrecognized GNU sparse file format",
-                            );
+                            ar.set_error(ARCHIVE_ERRNO_MISC, "Unrecognized GNU sparse file format");
                             return Status::Warn;
                         }
                     }
@@ -1403,7 +1415,10 @@ impl Tar {
         }
 
         // Handle POSIX ustar fields.
-        if entry.uname().map_or(true, |u| u.first().map_or(true, |&c| c == 0)) {
+        if entry
+            .uname()
+            .is_none_or(|u| u.first().is_none_or(|&c| c == 0))
+        {
             if entry.copy_uname_l(Some(fld(h, H_UNAME)), sc.as_deref()) != 0 {
                 err = set_conversion_failed_error(ar, sc.as_deref(), "Uname");
                 if err == Status::Fatal {
@@ -1412,7 +1427,10 @@ impl Tar {
             }
         }
 
-        if entry.gname().map_or(true, |u| u.first().map_or(true, |&c| c == 0)) {
+        if entry
+            .gname()
+            .is_none_or(|u| u.first().is_none_or(|&c| c == 0))
+        {
             if entry.copy_gname_l(Some(fld(h, H_GNAME)), sc.as_deref()) != 0 {
                 err = set_conversion_failed_error(ar, sc.as_deref(), "Gname");
                 if err == Status::Fatal {
@@ -1443,7 +1461,7 @@ impl Tar {
         h: &Header,
         unconsumed: &mut i64,
     ) -> Status {
-        let mut err = Status::Ok;
+        let mut err: Status;
         let sc = self.sconv.clone();
 
         // GNU header is like POSIX ustar, except 'prefix' is replaced with some other fields.
@@ -1459,7 +1477,10 @@ impl Tar {
         }
 
         // Fields common to ustar and GNU.
-        if entry.uname().map_or(true, |u| u.first().map_or(true, |&c| c == 0)) {
+        if entry
+            .uname()
+            .is_none_or(|u| u.first().is_none_or(|&c| c == 0))
+        {
             if entry.copy_uname_l(Some(fld(h, H_UNAME)), sc.as_deref()) != 0 {
                 err = set_conversion_failed_error(ar, sc.as_deref(), "Uname");
                 if err == Status::Fatal {
@@ -1468,7 +1489,10 @@ impl Tar {
             }
         }
 
-        if entry.gname().map_or(true, |u| u.first().map_or(true, |&c| c == 0)) {
+        if entry
+            .gname()
+            .is_none_or(|u| u.first().is_none_or(|&c| c == 0))
+        {
             if entry.copy_gname_l(Some(fld(h, H_GNAME)), sc.as_deref()) != 0 {
                 err = set_conversion_failed_error(ar, sc.as_deref(), "Gname");
                 if err == Status::Fatal {
@@ -1911,7 +1935,10 @@ impl Tar {
             ar.read_consume(value_length as i64);
             ar.set_error(
                 ARCHIVE_ERRNO_MISC,
-                format!("Unreasonably large ACL: {} > {}", value_length as u64, ACL_LIMIT as u64),
+                format!(
+                    "Unreasonably large ACL: {} > {}",
+                    value_length as u64, ACL_LIMIT as u64
+                ),
             );
             return Status::Warn;
         }
@@ -1928,7 +1955,12 @@ impl Tar {
         };
 
         let sc = self.sconv_acl.clone();
-        let r = Status::from_code(entry.acl_mut().from_text_nl(&p, value_length, type_, sc.as_deref()));
+        let r = Status::from_code(entry.acl_mut().from_text_nl(
+            &p,
+            value_length,
+            type_,
+            sc.as_deref(),
+        ));
         ar.read_consume(value_length as i64);
         // Workaround: Force perm_is_set() to be correct. If this bit were stored in the ACL,
         // this wouldn't be needed.
@@ -2658,7 +2690,12 @@ impl Tar {
     }
 
     /// C: `gnu_sparse_old_read`
-    fn gnu_sparse_old_read(&mut self, ar: &mut ArchiveRead, h: &Header, unconsumed: &mut i64) -> Status {
+    fn gnu_sparse_old_read(
+        &mut self,
+        ar: &mut ArchiveRead,
+        h: &Header,
+        unconsumed: &mut i64,
+    ) -> Status {
         if self.gnu_sparse_old_parse(ar, &h[H_GNU_SPARSE..H_GNU_SPARSE + 96], 4) != Status::Ok {
             return Status::Fatal;
         }
@@ -2696,7 +2733,12 @@ impl Tar {
     }
 
     /// C: `gnu_sparse_old_parse`
-    fn gnu_sparse_old_parse(&mut self, ar: &mut ArchiveRead, sparse: &[u8], length: usize) -> Status {
+    fn gnu_sparse_old_parse(
+        &mut self,
+        ar: &mut ArchiveRead,
+        sparse: &[u8],
+        length: usize,
+    ) -> Status {
         let mut i = 0;
         while i < length && sparse[i * 24] != 0 {
             let off = tar_atol(&sparse[i * 24..i * 24 + 12]);
@@ -2938,7 +2980,9 @@ fn parse_pax_prolog(d: &[u8], did_read: usize, ext_size: i64, max_line: usize) -
                 "Ignoring malformed pax attributes: malformed attribute size field".into(),
             );
         }
-        line_length = line_length.wrapping_mul(10).wrapping_add((c - b'0') as usize);
+        line_length = line_length
+            .wrapping_mul(10)
+            .wrapping_add((c - b'0') as usize);
         if line_length > max_line {
             return Prolog::Malformed(format!(
                 "Ignoring malformed pax attribute: size > {}",

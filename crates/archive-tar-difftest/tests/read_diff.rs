@@ -28,9 +28,20 @@ fn variants() -> Vec<ReadOptions> {
     let base = tar_read_opts();
     vec![
         base.clone(),
-        ReadOptions { chunk_size: Some(7), ..base.clone() },
-        ReadOptions { chunk_size: Some(512), data_mode: DataMode::Read(100), ..base.clone() },
-        ReadOptions { header2: true, chunk_size: Some(10240), ..base.clone() },
+        ReadOptions {
+            chunk_size: Some(7),
+            ..base.clone()
+        },
+        ReadOptions {
+            chunk_size: Some(512),
+            data_mode: DataMode::Read(100),
+            ..base.clone()
+        },
+        ReadOptions {
+            header2: true,
+            chunk_size: Some(10240),
+            ..base.clone()
+        },
     ]
 }
 
@@ -84,12 +95,20 @@ fn oracle_written_archives() {
             // write entry by entry so one failing entry does not hide the rest
             let w = write_archive(&set, &wo);
             for (vi, o) in variants().iter().enumerate() {
-                compare(&format!("{fmt} {opts:?} seed {seed} variant {vi}"), &w.bytes, o);
+                compare(
+                    &format!("{fmt} {opts:?} seed {seed} variant {vi}"),
+                    &w.bytes,
+                    o,
+                );
             }
             // each entry alone
             for (i, e) in set.iter().enumerate() {
                 let w = write_archive(std::slice::from_ref(e), &wo);
-                compare(&format!("{fmt} {opts:?} seed {seed} entry {i}"), &w.bytes, &tar_read_opts());
+                compare(
+                    &format!("{fmt} {opts:?} seed {seed} entry {i}"),
+                    &w.bytes,
+                    &tar_read_opts(),
+                );
             }
         }
     }
@@ -97,7 +116,10 @@ fn oracle_written_archives() {
 
 #[test]
 fn mutations() {
-    let per_format: usize = std::env::var("MUTATIONS").ok().and_then(|s| s.parse().ok()).unwrap_or(2500);
+    let per_format: usize = std::env::var("MUTATIONS")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(2500);
     for (k, (fmt, opts)) in writers().into_iter().enumerate() {
         let set = rich_entry_set(99);
         let mut wo = WriteOptions::new(fmt);
