@@ -20,7 +20,11 @@ pub fn uudecode(text: &[u8]) -> Option<(String, u32, Vec<u8>)> {
     }
     let mut out = Vec::new();
     for l in lines {
-        let l = if l.last() == Some(&b'\r') { &l[..l.len() - 1] } else { l };
+        let l = if l.last() == Some(&b'\r') {
+            &l[..l.len() - 1]
+        } else {
+            l
+        };
         if l == b"end" {
             return Some((name, mode, out));
         }
@@ -34,7 +38,9 @@ pub fn uudecode(text: &[u8]) -> Option<(String, u32, Vec<u8>)> {
         let mut dec = Vec::new();
         let mut i = 1;
         while dec.len() < n && i + 3 < l.len() + 3 {
-            let g = |k: usize| -> u32 { (l.get(i + k).copied().unwrap_or(b' ').wrapping_sub(b' ') & 0x3f) as u32 };
+            let g = |k: usize| -> u32 {
+                (l.get(i + k).copied().unwrap_or(b' ').wrapping_sub(b' ') & 0x3f) as u32
+            };
             let v = (g(0) << 18) | (g(1) << 12) | (g(2) << 6) | g(3);
             dec.push((v >> 16) as u8);
             dec.push((v >> 8) as u8);

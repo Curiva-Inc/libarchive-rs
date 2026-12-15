@@ -154,7 +154,9 @@ pub fn entry_record(e: &mut Entry) -> EntryRecord {
         r.digests.push((name, e.digest(ty).map(|d| d.to_vec())));
     }
     r.acl.types = e.acl_types();
-    let all = ARCHIVE_ENTRY_ACL_TYPE_ACCESS | ARCHIVE_ENTRY_ACL_TYPE_DEFAULT | ARCHIVE_ENTRY_ACL_TYPE_NFS4;
+    let all = ARCHIVE_ENTRY_ACL_TYPE_ACCESS
+        | ARCHIVE_ENTRY_ACL_TYPE_DEFAULT
+        | ARCHIVE_ENTRY_ACL_TYPE_NFS4;
     e.acl_reset(all);
     loop {
         let (rc, item) = e.acl_next(all);
@@ -199,7 +201,8 @@ pub fn port_read_archive(bytes: &[u8], opts: &ReadOptions) -> ReadReport {
         ($label:expr, $rc:expr) => {{
             let rc: PStatus = $rc;
             if rc != PStatus::Ok {
-                rep.setup_errors.push(($label.to_string(), pstatus(rc, &ar.archive)));
+                rep.setup_errors
+                    .push(($label.to_string(), pstatus(rc, &ar.archive)));
             }
             rc
         }};
@@ -416,7 +419,13 @@ pub fn build_entry(s: &EntrySpec) -> Entry {
         e.sparse_add_entry(*o, *l);
     }
     for ac in &s.acl {
-        e.acl_add_entry(ac.atype, ac.permset, ac.tag, ac.qual, ac.name.as_ref().map(|n| &n.0[..]));
+        e.acl_add_entry(
+            ac.atype,
+            ac.permset,
+            ac.tag,
+            ac.qual,
+            ac.name.as_ref().map(|n| &n.0[..]),
+        );
     }
     if let Some(m) = &s.mac_metadata {
         e.copy_mac_metadata(Some(&m.0));
@@ -444,7 +453,8 @@ pub fn port_write_archive(entries: &[EntrySpec], opts: &WriteOptions) -> WriteRe
         ($label:expr, $idx:expr, $rc:expr) => {{
             let rc: PStatus = $rc;
             if rc != PStatus::Ok {
-                rep.errors.push(($label.to_string(), $idx, pstatus(rc, &a.archive)));
+                rep.errors
+                    .push(($label.to_string(), $idx, pstatus(rc, &a.archive)));
             }
             rc
         }};
@@ -485,7 +495,10 @@ pub fn port_write_archive(entries: &[EntrySpec], opts: &WriteOptions) -> WriteRe
         let rc = a.set_bytes_in_last_block(n);
         chk!("set_bytes_in_last_block", None, rc);
     }
-    assert!(opts.memory_cap.is_none(), "memory_cap not supported by the port adapter");
+    assert!(
+        opts.memory_cap.is_none(),
+        "memory_cap not supported by the port adapter"
+    );
     let orc = a.open(Box::new(VecSink(out.clone())));
     let opened = chk!("open", None, orc) == PStatus::Ok;
     if opened {
@@ -524,7 +537,9 @@ pub fn port_write_archive(entries: &[EntrySpec], opts: &WriteOptions) -> WriteRe
                             }
                         }
                     }
-                    WriteMode::Blocks => panic!("WriteMode::Blocks not supported by the port adapter"),
+                    WriteMode::Blocks => {
+                        panic!("WriteMode::Blocks not supported by the port adapter")
+                    }
                 }
             }
             let fr = a.finish_entry();

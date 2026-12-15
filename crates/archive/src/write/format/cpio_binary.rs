@@ -275,16 +275,16 @@ impl Cpio {
             );
             return Status::Fatal;
         }
-        if a.archive.archive_format == ARCHIVE_FORMAT_CPIO_PWB {
-            if (h_mode as u32 & AE_IFMT) == AE_IFLNK {
-                a.set_error(
-                    EINVAL,
-                    "symbolic links cannot be represented in the PWB cpio format",
-                );
-                return Status::Fatal;
-            }
-            // we could turn off AE_IFREG here, but it does no harm, and allows v7 cpio
-            // to read the entry without confusion
+        // (PWB: we could turn off AE_IFREG here, but it does no harm, and allows v7 cpio
+        // to read the entry without confusion)
+        if a.archive.archive_format == ARCHIVE_FORMAT_CPIO_PWB
+            && (h_mode as u32 & AE_IFMT) == AE_IFLNK
+        {
+            a.set_error(
+                EINVAL,
+                "symbolic links cannot be represented in the PWB cpio format",
+            );
+            return Status::Fatal;
         }
         put16(&mut h, 6, h_mode); // h_mode
 
@@ -324,7 +324,10 @@ impl Cpio {
         let link = cstr(&p);
         if !link.is_empty() {
             if a.archive.archive_format == ARCHIVE_FORMAT_CPIO_PWB {
-                a.set_error(EINVAL, "symlinks are not supported by UNIX V6 or by PWB cpio");
+                a.set_error(
+                    EINVAL,
+                    "symlinks are not supported by UNIX V6 or by PWB cpio",
+                );
                 return Status::Fatal;
             }
             put32(&mut h, 22, link.len() as u32); // symlink
@@ -356,14 +359,14 @@ impl Cpio {
         }
 
         self.entry_bytes_remaining = entry.size() as u64;
-        if (self.entry_bytes_remaining % 2) != 0 {
+        if !self.entry_bytes_remaining.is_multiple_of(2) {
             self.entry_bytes_remaining += 1;
         }
 
         // Write the symlink now.
         if !link.is_empty() {
             let mut ret = a.write_output(link);
-            if ret == Status::Ok && (link.len() % 2) != 0 {
+            if ret == Status::Ok && !link.len().is_multiple_of(2) {
                 ret = a.write_nulls(1);
             }
             if ret != Status::Ok {

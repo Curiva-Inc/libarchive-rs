@@ -5,7 +5,7 @@ use archive_oracle::{Bytes, EntrySpec, Timespec, WriteMode};
 /// xorshift64* with a fixed seed: reproducible across runs and hosts.
 pub struct Rng(pub u64);
 impl Rng {
-    pub fn next(&mut self) -> u64 {
+    pub fn next_u64(&mut self) -> u64 {
         let mut x = self.0;
         x ^= x >> 12;
         x ^= x << 25;
@@ -17,11 +17,11 @@ impl Rng {
         if n == 0 {
             0
         } else {
-            self.next() % n
+            self.next_u64() % n
         }
     }
     pub fn bytes(&mut self, n: usize) -> Vec<u8> {
-        (0..n).map(|_| self.next() as u8).collect()
+        (0..n).map(|_| self.next_u64() as u8).collect()
     }
 }
 
@@ -39,9 +39,9 @@ pub fn mutate(rng: &mut Rng, src: &[u8]) -> Vec<u8> {
         let pos = rng.below(v.len() as u64) as usize;
         match rng.below(8) {
             0 => v[pos] ^= 1 << rng.below(8),
-            1 => v[pos] = rng.next() as u8,
+            1 => v[pos] = rng.next_u64() as u8,
             2 => v[pos] = [0u8, 0xff, b'0', b'7', b'9', b'/', b' ', b'\n'][rng.below(8) as usize],
-            3 => v.insert(pos, rng.next() as u8),
+            3 => v.insert(pos, rng.next_u64() as u8),
             4 => {
                 v.remove(pos);
             }
@@ -49,7 +49,7 @@ pub fn mutate(rng: &mut Rng, src: &[u8]) -> Vec<u8> {
             6 => {
                 let l = (rng.below(16) as usize).min(v.len() - pos);
                 for b in &mut v[pos..pos + l] {
-                    *b = rng.next() as u8;
+                    *b = rng.next_u64() as u8;
                 }
             }
             _ => {
@@ -68,7 +68,10 @@ pub fn mutate(rng: &mut Rng, src: &[u8]) -> Vec<u8> {
 fn fixed(mut e: EntrySpec, uid: i64, gid: i64, mtime: i64) -> EntrySpec {
     e.uid = uid;
     e.gid = gid;
-    e.mtime = Some(Timespec { sec: mtime, nsec: 0 });
+    e.mtime = Some(Timespec {
+        sec: mtime,
+        nsec: 0,
+    });
     e
 }
 
@@ -78,8 +81,16 @@ pub fn entry_set(seed: u64, n: usize, binary_safe: bool, big: bool) -> Vec<Entry
     let mut rng = Rng(seed | 1);
     let mut v = Vec::new();
     let names = [
-        "a", "dir/file.txt", "dir/sub/deep/name with spaces", "t\u{e9}st-\u{4e2d}\u{6587}.txt",
-        "x/y/z/", "name'quote", "a$b`c", "line\nbreak", "./dot", "very/long/",
+        "a",
+        "dir/file.txt",
+        "dir/sub/deep/name with spaces",
+        "t\u{e9}st-\u{4e2d}\u{6587}.txt",
+        "x/y/z/",
+        "name'quote",
+        "a$b`c",
+        "line\nbreak",
+        "./dot",
+        "very/long/",
     ];
     let mut ino = 100i64;
     for i in 0..n {
@@ -94,7 +105,7 @@ pub fn entry_set(seed: u64, n: usize, binary_safe: bool, big: bool) -> Vec<Entry
         let mtime = rng.below(2_000_000_000) as i64;
         ino += 1;
         let mut e = match kind {
-            0 | 1 | 2 | 3 => {
+            0..=3 => {
                 let len = match rng.below(5) {
                     0 => 0,
                     1 => rng.below(10) as usize,
@@ -118,7 +129,10 @@ pub fn entry_set(seed: u64, n: usize, binary_safe: bool, big: bool) -> Vec<Entry
                 e
             }
             4 => EntrySpec::dir(&name),
-            5 => EntrySpec::symlink(&name, &format!("target/{}", "t".repeat(rng.below(200) as usize))),
+            5 => EntrySpec::symlink(
+                &name,
+                &format!("target/{}", "t".repeat(rng.below(200) as usize)),
+            ),
             6 => {
                 let mut e = EntrySpec::file(&name, b"");
                 e.filetype = 0o020000; // AE_IFCHR
