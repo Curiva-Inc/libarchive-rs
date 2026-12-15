@@ -6,8 +6,23 @@ version = 4
 name = "archive"
 version = "0.1.0"
 dependencies = [
+ "archive-oracle",
+ "libc",
+ "rs-bzip2",
  "rs-charset",
+ "rs-lz4",
+ "rs-lzma",
  "rs-zlib",
+ "rs-zstd",
+]
+
+[[package]]
+name = "archive-cpio-difftest"
+version = "0.1.0"
+dependencies = [
+ "archive",
+ "archive-difftest",
+ "archive-oracle",
 ]
 
 [[package]]
@@ -15,6 +30,15 @@ name = "archive-difftest"
 version = "0.1.0"
 dependencies = [
  "archive-oracle",
+]
+
+[[package]]
+name = "archive-disk-difftest"
+version = "0.1.0"
+dependencies = [
+ "archive",
+ "archive-oracle",
+ "libc",
 ]
 
 [[package]]
@@ -40,6 +64,13 @@ version = "0.1.0"
 dependencies = [
  "archive",
  "rs-zlib",
+]
+
+[[package]]
+name = "bzip2-oracle"
+version = "0.1.0"
+dependencies = [
+ "rs-bzip2",
 ]
 
 [[package]]
@@ -84,6 +115,18 @@ version = "0.1.0"
 
 [[package]]
 name = "lzma-oracle"
+version = "0.1.0"
+
+[[package]]
+name = "rfilters-difftest"
+version = "0.1.0"
+dependencies = [
+ "archive",
+ "archive-oracle",
+]
+
+[[package]]
+name = "rs-bzip2"
 version = "0.1.0"
 
 [[package]]

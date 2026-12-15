@@ -70,7 +70,6 @@ struct Step {
     nc: usize,
 }
 
-
 #[derive(Clone, Copy, Default)]
 struct EncState {
     /// BIG5-HKSCS: code of a held U+00CA / U+00EA awaiting a combining mark.
@@ -87,9 +86,15 @@ pub(crate) struct Ctx {
     /// Character held back by CP1255/CP1258 style decoders (the part of the
     /// conversion state glibc saves and restores).
     held: Option<u32>,
+    /// BIG5-HKSCS decoder: second character of a two-character code whose
+    /// first character was written but whose second could not be (glibc's
+    /// `lasttwo`, kept in the conversion state and retried on every later call).
+    pending: Option<u32>,
     enc: EncState,
     /// Number of `iconv()` calls so far (glibc's invocation counter).
     calls: u64,
+    /// Invocation counter of the encoding step (BOM emission).
+    enc_calls: u64,
     /// Source is UHC (CP949): see [`Dec::BadConsumed`].
     uhc_quirk: bool,
 }
@@ -131,6 +136,13 @@ fn wr32(out: &mut Vec<u8>, v: u32, be: bool) {
 /// glibc's strict UTF-8 decoder: no overlongs, no surrogates, nothing above
 /// U+10FFFF; truncated sequences are errors too.
 fn utf8_decode(s: &[u8]) -> Option<(u32, usize)> {
+    utf8_decode_with(s, false)
+}
+
+/// `lax` mirrors glibc's UTF-8 -> internal step, which accepts four-byte
+/// sequences up to U+1FFFFF (the encoder then decides whether it can store
+/// them: UCS-4 and UTF-8 can, UTF-16/32 and the legacy charsets cannot).
+fn utf8_decode_with(s: &[u8], lax: bool) -> Option<(u32, usize)> {
     let b0 = s[0];
     match b0 {
         0x00..=0x7F => Some((b0 as u32, 1)),
@@ -152,7 +164,7 @@ fn utf8_decode(s: &[u8]) -> Option<(u32, usize)> {
             }
             Some((cp, 3))
         }
-        0xF0..=0xF4 => {
+        0xF0..=0xF7 if lax || b0 <= 0xF4 => {
             let (b1, b2, b3) = (*s.get(1)?, *s.get(2)?, *s.get(3)?);
             if b1 & 0xC0 != 0x80 || b2 & 0xC0 != 0x80 || b3 & 0xC0 != 0x80 {
                 return None;
@@ -161,10 +173,26 @@ fn utf8_decode(s: &[u8]) -> Option<(u32, usize)> {
                 | ((b1 as u32 & 0x3F) << 12)
                 | ((b2 as u32 & 0x3F) << 6)
                 | (b3 as u32 & 0x3F);
-            if !(0x10000..=0x10FFFF).contains(&cp) {
+            if !(0x10000..=if lax { 0x1F_FFFF } else { 0x10FFFF }).contains(&cp) {
                 return None;
             }
             Some((cp, 4))
+        }
+        0xF8..=0xFD if lax => {
+            // glibc also decodes the historical 5- and 6-byte forms.
+            let n = if b0 <= 0xFB { 5 } else { 6 };
+            let mut cp = (b0 as u32) & (0x7F >> n);
+            for i in 1..n {
+                let b = *s.get(i)?;
+                if b & 0xC0 != 0x80 {
+                    return None;
+                }
+                cp = (cp << 6) | (b as u32 & 0x3F);
+            }
+            if cp < if n == 5 { 0x20_0000 } else { 0x400_0000 } {
+                return None;
+            }
+            Some((cp, n))
         }
         _ => None,
     }
@@ -226,8 +254,10 @@ impl Ctx {
             to: lookup_charset(to)?,
             endian: None,
             held: None,
+            pending: None,
             enc: EncState::default(),
             calls: 0,
+            enc_calls: 0,
             uhc_quirk: names::resolve(from) == Some("UHC"),
         })
     }
@@ -239,7 +269,7 @@ impl Ctx {
             nc: 1,
         };
         match self.from {
-            Cs::Utf8 => utf8_decode(s).map(|(cp, n)| one(cp, n)),
+            Cs::Utf8 => utf8_decode_with(s, true).map(|(cp, n)| one(cp, n)),
             Cs::Utf16(e) | Cs::Ucs2(e) => {
                 let ucs2 = matches!(self.from, Cs::Ucs2(_));
                 let mut endian = e;
@@ -433,22 +463,18 @@ impl Ctx {
     /// conversion stopped on an error (invalid or incomplete input, or a
     /// character the target charset cannot represent) rather than finishing.
     pub(crate) fn run(&mut self, input: &[u8], out: &mut Vec<u8>) -> (usize, bool) {
-        self.calls += 1;
-        // Encoders that announce themselves with a BOM do so on the first call.
-        if self.calls == 1 {
-            match self.to {
-                Cs::Utf16(Endian::Bom) => out.extend_from_slice(&[0xFF, 0xFE]),
-                Cs::Utf32(Endian::Bom) => out.extend_from_slice(&[0xFF, 0xFE, 0, 0]),
-                _ => {}
-            }
-        }
+        // glibc runs two gconv steps (source -> internal -> target), each with
+        // its own invocation counter: `calls` belongs to the decoding step
+        // (BOM sniffing), `enc_calls` to the encoding step (BOM emission).
+        let mut pos = 0usize;
+        let first = self.calls == 0;
         // glibc reports an unrepresentable character by re-running the
         // decoder with room for exactly the characters before it, so the
         // error position (and decoder state) is that after the last input
         // unit that produced output, not the start of the failing unit.
-        let mut pos = 0usize;
         // UTF-16 / UTF-32 sources sniff a BOM in the prologue of the first call.
-        if self.calls == 1 {
+        // Too short an input returns before the counter is touched.
+        if first {
             let (need, e32) = match self.from {
                 Cs::Utf16(Endian::Bom) => (2, false),
                 Cs::Utf32(Endian::Bom) => (4, true),
@@ -456,15 +482,19 @@ impl Ctx {
             };
             if need > 0 {
                 if input.len() < need {
-                    self.calls -= 1;
                     return (0, true);
                 }
+
                 let v = if e32 {
                     u32::from_le_bytes([input[0], input[1], input[2], input[3]])
                 } else {
                     u16::from_le_bytes([input[0], input[1]]) as u32
                 };
-                let (bom, bom_oe) = if e32 { (0xFEFF, 0xFFFE_0000) } else { (0xFEFF, 0xFFFE) };
+                let (bom, bom_oe) = if e32 {
+                    (0xFEFF, 0xFFFE_0000)
+                } else {
+                    (0xFEFF, 0xFFFE)
+                };
                 if v == bom {
                     self.endian = Some(Endian::Le);
                     pos = need;
@@ -474,24 +504,51 @@ impl Ctx {
                 }
             }
         }
+        self.calls += 1;
         let mut ok = (pos, self.held);
         let mut chars_out = 0usize;
         while pos < input.len() {
             if self.uhc_quirk && input[pos..].starts_with(&[0xA2, 0xE8]) {
                 return (pos + 2, true);
             }
+            if let Some(p) = self.pending {
+                if !self.encode(p, out) {
+                    self.held = ok.1;
+                    return (ok.0, true);
+                }
+                self.pending = None;
+                chars_out += 1;
+                ok = (pos, self.held);
+                continue;
+            }
             let saved = self.held;
             let Some(step) = self.decode(&input[pos..]) else {
                 self.held = saved;
                 return (pos, true);
             };
+            if step.nc > 0 && self.enc_calls == 0 {
+                // The encoding step announces itself with a BOM the first time
+                // it is invoked, and keeps it even if it then fails.
+                self.enc_calls = 1;
+                match self.to {
+                    Cs::Utf16(Endian::Bom) => out.extend_from_slice(&[0xFF, 0xFE]),
+                    Cs::Utf32(Endian::Bom) => out.extend_from_slice(&[0xFF, 0xFE, 0, 0]),
+                    _ => {}
+                }
+            }
             for i in 0..step.nc {
                 if !self.encode(step.cps[i], out) {
+                    if i == 1 && matches!(self.from, Cs::Mbcs { hkscs: true, .. }) {
+                        // First character of a two-character code written:
+                        // the input is consumed, the second is left pending.
+                        self.pending = Some(step.cps[1]);
+                        return (pos + step.n, true);
+                    }
                     self.held = ok.1;
                     if chars_out + i == 0 {
-                        // "If we haven't produced a single character
-                        // decrement the invocation counter."
-                        self.calls -= 1;
+                        // glibc: "If we haven't produced a single character
+                        // decrement the invocation counter" (decoding step).
+                        self.calls = self.calls.saturating_sub(1);
                     }
                     return (ok.0, true);
                 }
