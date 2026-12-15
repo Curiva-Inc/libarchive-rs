@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/rs-zlib", "crates/rs-digest", "crates/digest-oracle", "crates/rs-lzma", "crates/lzma-oracle", "crates/xtask", "crates/archive-oracle", "crates/archive-difftest", "crates/archive", "crates/archive-util-difftest", "crates/rs-charset", "crates/rs-charset/gen", "crates/charset-oracle"]
+members = ["crates/rs-zlib", "crates/rs-digest", "crates/digest-oracle", "crates/rs-lzma", "crates/lzma-oracle", "crates/xtask", "crates/archive-oracle", "crates/archive-difftest", "crates/archive", "crates/archive-util-difftest", "crates/rs-charset", "crates/rs-charset/gen", "crates/charset-oracle", "crates/archive-tar-difftest"]
 
 [workspace.package]
 version = "0.1.0"
