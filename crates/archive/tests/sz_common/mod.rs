@@ -2,6 +2,7 @@
 //! `archive_oracle::ReadReport`, uudecode the reference `.uu` files, fixed-seed mutation.
 #![allow(dead_code)]
 
+use archive::entry::acl::{ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_TYPE_DEFAULT, ARCHIVE_ENTRY_ACL_TYPE_NFS4};
 use archive::entry::*;
 use archive::error::Status as PStatus;
 use archive::read::ArchiveRead;
@@ -216,6 +217,8 @@ pub fn entry_record(e: &mut Entry) -> archive_oracle::EntryRecord {
         r.digests.push((name, e.digest(ty).map(|d| d.to_vec())));
     }
     r.acl.types = e.acl_types();
+    r.acl.text_posix1e = b(e.acl_to_text(ARCHIVE_ENTRY_ACL_TYPE_ACCESS | ARCHIVE_ENTRY_ACL_TYPE_DEFAULT).as_deref());
+    r.acl.text_nfs4 = b(e.acl_to_text(ARCHIVE_ENTRY_ACL_TYPE_NFS4).as_deref());
     r.mac_metadata = b(e.mac_metadata());
     r
 }
@@ -238,7 +241,7 @@ pub fn rs_read_archive(bytes: &[u8], opts: &ReadOptions) -> ReadReport {
         let r = ar.support_filter_all();
         chk!("support_filter all", r);
     }
-    for f in &opts.filters {
+    if let Some(f) = opts.filters.first() {
         panic!("rs_read_archive: filter {f} unsupported by the helper");
     }
     if opts.formats.is_empty() {
