@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/rs-zlib"]
+members = ["crates/rs-zlib", "crates/rs-xml", "crates/xml-oracle", "crates/xml-oracle/libxml2"]
 
 [workspace.package]
 version = "0.1.0"
