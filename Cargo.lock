@@ -3,19 +3,23 @@
 version = 4
 
 [[package]]
-name = "archive"
+name = "rs-xml"
 version = "0.1.0"
-dependencies = [
- "rs-zlib",
-]
-
-[[package]]
-name = "archive-util-difftest"
-version = "0.1.0"
-dependencies = [
- "rs-zlib",
-]
 
 [[package]]
 name = "rs-zlib"
 version = "0.1.0"
+
+[[package]]
+name = "xml-oracle"
+version = "0.1.0"
+dependencies = [
+ "rs-xml",
+]
+
+[[package]]
+name = "xml-oracle-libxml2"
+version = "0.1.0"
+dependencies = [
+ "rs-xml",
+]
