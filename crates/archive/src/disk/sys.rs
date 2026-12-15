@@ -296,6 +296,14 @@ pub fn fsetxattr(fd: i32, name: &[u8], value: &[u8], flags: i32) -> i32 {
     unsafe { libc::fsetxattr(fd, n.as_ptr(), value.as_ptr() as *const libc::c_void, value.len(), flags) }
 }
 
+/// `setxattr` (follows symlinks).
+pub fn setxattr(path: &[u8], name: &[u8], value: &[u8], flags: i32) -> i32 {
+    let p = cpath(path);
+    let n = cpath(name);
+    // SAFETY: both strings are NUL-terminated; value is a valid region.
+    unsafe { libc::setxattr(p.as_ptr(), n.as_ptr(), value.as_ptr() as *const libc::c_void, value.len(), flags) }
+}
+
 pub fn lsetxattr(path: &[u8], name: &[u8], value: &[u8], flags: i32) -> i32 {
     let p = cpath(path);
     let n = cpath(name);
@@ -460,5 +468,292 @@ pub fn mkstemp(template: &[u8]) -> Result<(i32, Vec<u8>), i32> {
         if e != libc::EEXIST {
             return Err(e);
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Read-side helpers (archive_read_disk_posix.c / archive_read_disk_entry_from_file.c).
+// ---------------------------------------------------------------------------------------------
+
+/// `__archive_ensure_cloexec_flag`.
+pub fn ensure_cloexec(fd: i32) {
+    if fd >= 0 {
+        // SAFETY: fcntl with F_GETFD/F_SETFD only touches the descriptor flags.
+        unsafe {
+            let f = libc::fcntl(fd, libc::F_GETFD);
+            if f >= 0 {
+                libc::fcntl(fd, libc::F_SETFD, f | libc::FD_CLOEXEC);
+            }
+        }
+    }
+}
+
+/// `tree_dup`: `fcntl(F_DUPFD_CLOEXEC)`, falling back to `dup` plus `FD_CLOEXEC`.
+pub fn dup_cloexec(fd: i32) -> i32 {
+    // SAFETY: F_DUPFD_CLOEXEC takes an int argument and does not touch memory.
+    let n = unsafe { libc::fcntl(fd, libc::F_DUPFD_CLOEXEC, 0) };
+    if n != -1 {
+        return n;
+    }
+    // SAFETY: dup only duplicates a descriptor.
+    let n = unsafe { libc::dup(fd) };
+    ensure_cloexec(n);
+    n
+}
+
+/// `fstatfs`.
+pub fn fstatfs(fd: i32) -> Result<libc::statfs, i32> {
+    // SAFETY: statfs is plain old data; all-zero is a valid value.
+    let mut s: libc::statfs = unsafe { std::mem::zeroed() };
+    // SAFETY: s is a valid out-pointer.
+    let r = unsafe { libc::fstatfs(fd, &mut s) };
+    if r == 0 {
+        Ok(s)
+    } else {
+        Err(errno())
+    }
+}
+
+/// `fstatvfs`.
+pub fn fstatvfs(fd: i32) -> Result<libc::statvfs, i32> {
+    // SAFETY: statvfs is plain old data; all-zero is a valid value.
+    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: s is a valid out-pointer.
+    let r = unsafe { libc::fstatvfs(fd, &mut s) };
+    if r == 0 {
+        Ok(s)
+    } else {
+        Err(errno())
+    }
+}
+
+/// `fpathconf`: `-1` and `errno` on failure.
+pub fn fpathconf(fd: i32, name: i32) -> i64 {
+    // SAFETY: fpathconf takes two ints.
+    unsafe { libc::fpathconf(fd, name) as i64 }
+}
+
+/// A directory stream (`DIR *`) made from a descriptor with `fdopendir`.
+pub struct Dir(*mut libc::DIR);
+
+impl Dir {
+    /// `fdopendir(fd)`; the descriptor now belongs to the stream.  `None` (errno set) on failure.
+    pub fn from_fd(fd: i32) -> Option<Dir> {
+        // SAFETY: fdopendir takes ownership of fd on success.
+        let d = unsafe { libc::fdopendir(fd) };
+        if d.is_null() {
+            None
+        } else {
+            Some(Dir(d))
+        }
+    }
+
+    /// `readdir`: `Ok(None)` at the end of the directory, `Err(errno)` on a read error.
+    pub fn read(&mut self) -> Result<Option<Vec<u8>>, i32> {
+        set_errno(0);
+        // SAFETY: self.0 is a valid open DIR stream.
+        let de = unsafe { libc::readdir(self.0) };
+        if de.is_null() {
+            let e = errno();
+            return if e != 0 { Err(e) } else { Ok(None) };
+        }
+        // SAFETY: readdir returned a valid dirent whose d_name is NUL-terminated.
+        let name = unsafe { std::ffi::CStr::from_ptr((*de).d_name.as_ptr()) };
+        Ok(Some(name.to_bytes().to_vec()))
+    }
+}
+
+impl Drop for Dir {
+    fn drop(&mut self) {
+        // SAFETY: self.0 is a valid open DIR stream, closed exactly once.
+        unsafe {
+            libc::closedir(self.0);
+        }
+    }
+}
+
+/// `futimens(fd, {atime, mtime})`.
+pub fn futimens_fd(fd: i32, atime: i64, atime_nsec: i64, mtime: i64, mtime_nsec: i64) -> i32 {
+    set_file_times(fd, b"", atime, atime_nsec, mtime, mtime_nsec)
+}
+
+/// `futimesat(dirfd, name, times)` / `lutimes(name, times)` with microsecond precision, as the
+/// restore-atime fallback of the C code does (`utimensat` is the same operation).
+pub fn utimes_at(dirfd: i32, name: &[u8], follow: bool, atime: i64, atime_nsec: i64, mtime: i64, mtime_nsec: i64) -> i32 {
+    let ts = [
+        libc::timespec {
+            tv_sec: atime as libc::time_t,
+            tv_nsec: ((atime_nsec / 1000) * 1000) as _,
+        },
+        libc::timespec {
+            tv_sec: mtime as libc::time_t,
+            tv_nsec: ((mtime_nsec / 1000) * 1000) as _,
+        },
+    ];
+    let c = cpath(name);
+    let flags = if follow { 0 } else { libc::AT_SYMLINK_NOFOLLOW };
+    // SAFETY: c is NUL-terminated and ts is a valid array of two timespecs.
+    unsafe { libc::utimensat(dirfd, c.as_ptr(), ts.as_ptr(), flags) }
+}
+
+/// `fgetxattr`/`lgetxattr`/`getxattr` selected like the C code: a descriptor when `fd >= 0`, else
+/// `lgetxattr` (`follow == false`) or `getxattr` on `path`.  `buf == None` queries the size.
+pub fn getxattr_call(path: Option<&[u8]>, fd: i32, name: &[u8], follow: bool, buf: Option<&mut [u8]>) -> isize {
+    let n = cpath(name);
+    let p = path.map(cpath);
+    let (ptr, size) = match buf {
+        Some(b) => (b.as_mut_ptr() as *mut libc::c_void, b.len()),
+        None => (std::ptr::null_mut(), 0),
+    };
+    // SAFETY: strings are NUL-terminated; ptr is null (size 0) or valid for size bytes.
+    unsafe {
+        if fd >= 0 {
+            libc::fgetxattr(fd, n.as_ptr(), ptr, size) as isize
+        } else if let Some(p) = p.as_ref() {
+            if follow {
+                libc::getxattr(p.as_ptr(), n.as_ptr(), ptr, size) as isize
+            } else {
+                libc::lgetxattr(p.as_ptr(), n.as_ptr(), ptr, size) as isize
+            }
+        } else {
+            set_errno(libc::EFAULT);
+            -1
+        }
+    }
+}
+
+/// `flistxattr`/`llistxattr`/`listxattr`, selected as for [`getxattr_call`].
+pub fn listxattr_call(path: Option<&[u8]>, fd: i32, follow: bool, buf: Option<&mut [u8]>) -> isize {
+    let p = path.map(cpath);
+    let (ptr, size) = match buf {
+        Some(b) => (b.as_mut_ptr() as *mut libc::c_char, b.len()),
+        None => (std::ptr::null_mut(), 0),
+    };
+    // SAFETY: path is NUL-terminated; ptr is null (size 0) or valid for size bytes.
+    unsafe {
+        if fd >= 0 {
+            libc::flistxattr(fd, ptr, size) as isize
+        } else if let Some(p) = p.as_ref() {
+            if follow {
+                libc::listxattr(p.as_ptr(), ptr, size) as isize
+            } else {
+                libc::llistxattr(p.as_ptr(), ptr, size) as isize
+            }
+        } else {
+            set_errno(libc::EFAULT);
+            -1
+        }
+    }
+}
+
+/// `struct fiemap_extent` (linux/fiemap.h).
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct FiemapExtent {
+    pub fe_logical: u64,
+    pub fe_physical: u64,
+    pub fe_length: u64,
+    pub fe_reserved64: [u64; 2],
+    pub fe_flags: u32,
+    pub fe_reserved: [u32; 3],
+}
+
+/// `struct fiemap` followed by room for `FIEMAP_EXTENTS` extents (the C code uses a 4096 byte
+/// buffer: `(4096 - 32) / 56 = 72` extents).
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Fiemap {
+    pub fm_start: u64,
+    pub fm_length: u64,
+    pub fm_flags: u32,
+    pub fm_mapped_extents: u32,
+    pub fm_extent_count: u32,
+    pub fm_reserved: u32,
+    pub fm_extents: [FiemapExtent; FIEMAP_EXTENTS],
+}
+
+pub const FIEMAP_EXTENTS: usize = 72;
+pub const FIEMAP_FLAG_SYNC: u32 = 0x0000_0001;
+pub const FIEMAP_EXTENT_LAST: u32 = 0x0000_0001;
+pub const FIEMAP_EXTENT_UNWRITTEN: u32 = 0x0000_0800;
+/// `_IOWR('f', 11, struct fiemap)`.
+pub const FS_IOC_FIEMAP: libc::c_ulong = 0xC020_660B;
+
+impl Fiemap {
+    pub fn new() -> Fiemap {
+        Fiemap {
+            fm_start: 0,
+            fm_length: 0,
+            fm_flags: 0,
+            fm_mapped_extents: 0,
+            fm_extent_count: 0,
+            fm_reserved: 0,
+            fm_extents: [FiemapExtent::default(); FIEMAP_EXTENTS],
+        }
+    }
+}
+
+impl Default for Fiemap {
+    fn default() -> Self {
+        Fiemap::new()
+    }
+}
+
+/// `ioctl(fd, FS_IOC_FIEMAP, fm)`.
+pub fn fiemap(fd: i32, fm: &mut Fiemap) -> i32 {
+    // SAFETY: Fiemap is repr(C) with the layout of struct fiemap plus extents; the kernel reads
+    // the header and writes at most fm_extent_count (<= FIEMAP_EXTENTS) extents into it.
+    unsafe { libc::ioctl(fd, FS_IOC_FIEMAP as _, fm as *mut Fiemap) }
+}
+
+/// `getpwuid_r`/`getgrgid_r` result: `Ok(Some(name))`, `Ok(None)` (no such id) or `Err(r)`.
+pub fn user_name(id: u32) -> Result<Option<Vec<u8>>, i32> {
+    let mut buf: Vec<u8> = vec![0; 256];
+    loop {
+        // SAFETY: passwd is plain old data; all-zero is a valid initial value.
+        let mut pw: libc::passwd = unsafe { std::mem::zeroed() };
+        let mut result: *mut libc::passwd = std::ptr::null_mut();
+        // SAFETY: buf is valid for buf.len() bytes; pw/result are valid out-pointers.
+        let r = unsafe { libc::getpwuid_r(id, &mut pw, buf.as_mut_ptr() as *mut libc::c_char, buf.len(), &mut result) };
+        if r == libc::ERANGE {
+            let n = buf.len() * 2;
+            buf.resize(n, 0);
+            continue;
+        }
+        if r != 0 {
+            return Err(r);
+        }
+        if result.is_null() {
+            return Ok(None);
+        }
+        // SAFETY: on success pw_name points to a NUL-terminated string inside buf.
+        let name = unsafe { std::ffi::CStr::from_ptr(pw.pw_name) };
+        return Ok(Some(name.to_bytes().to_vec()));
+    }
+}
+
+/// See [`user_name`].
+pub fn group_name(id: u32) -> Result<Option<Vec<u8>>, i32> {
+    let mut buf: Vec<u8> = vec![0; 256];
+    loop {
+        // SAFETY: group is plain old data; all-zero is a valid initial value.
+        let mut gr: libc::group = unsafe { std::mem::zeroed() };
+        let mut result: *mut libc::group = std::ptr::null_mut();
+        // SAFETY: buf is valid for buf.len() bytes; gr/result are valid out-pointers.
+        let r = unsafe { libc::getgrgid_r(id, &mut gr, buf.as_mut_ptr() as *mut libc::c_char, buf.len(), &mut result) };
+        if r == libc::ERANGE {
+            let n = buf.len() * 2;
+            buf.resize(n, 0);
+            continue;
+        }
+        if r != 0 {
+            return Err(r);
+        }
+        if result.is_null() {
+            return Ok(None);
+        }
+        // SAFETY: on success gr_name points to a NUL-terminated string inside buf.
+        let name = unsafe { std::ffi::CStr::from_ptr(gr.gr_name) };
+        return Ok(Some(name.to_bytes().to_vec()));
     }
 }
