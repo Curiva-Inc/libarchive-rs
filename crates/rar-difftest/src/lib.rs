@@ -89,12 +89,16 @@ pub struct Opts {
     pub max_entries: usize,
     /// Cap on bytes recorded per entry (the rest is hashed away: still compared by length).
     pub passphrases: Vec<String>,
+    /// Run both libraries in a UTF-8 locale (default: the "C" locale of an oracle process
+    /// that never calls setlocale).
+    pub utf8: bool,
 }
 
 impl Default for Opts {
     fn default() -> Opts {
         Opts {
             format: "all",
+            utf8: false,
             mode: Mode::Full,
             chunk: None,
             max_entries: 200,
@@ -213,10 +217,22 @@ fn unrecognized(r: &Report) -> bool {
     r.ents.is_empty() && (r.end.code == -30 || !r.setup.is_empty())
 }
 
+extern "C" {
+    fn setlocale(category: i32, locale: *const std::ffi::c_char) -> *mut std::ffi::c_char;
+}
+
 pub fn read_c(input: &Input, o: &Opts) -> Report {
     let mut r = Report::default();
     // SAFETY: plain use of the C API; every pointer comes from libarchive itself.
     unsafe {
+        setlocale(
+            0,
+            if o.utf8 {
+                c"C.utf8".as_ptr()
+            } else {
+                c"C".as_ptr()
+            },
+        );
         let a = c::archive_read_new();
         let setup = |code: i32, r: &mut Report| {
             if code != 0 {
@@ -427,6 +443,11 @@ fn fill(ent: &mut Ent, e: &mut Entry) {
 
 pub fn read_rust(input: &Input, o: &Opts) -> Report {
     let mut r = Report::default();
+    archive::string::set_locale(if o.utf8 {
+        archive::string::Locale::Utf8
+    } else {
+        archive::string::Locale::C
+    });
     let mut a = ArchiveRead::new();
     let setup = |s: Status, a: &ArchiveRead, r: &mut Report| {
         if s != Status::Ok {
