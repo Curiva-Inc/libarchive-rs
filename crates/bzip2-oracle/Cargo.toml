@@ -1,0 +1,10 @@
+[package]
+name = "bzip2-oracle"
+description = "Dev-only oracle: hand-declared bindings to the system libbz2.so.1 plus differential tests against rs-bzip2."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+rs-bzip2 = { path = "../rs-bzip2" }
