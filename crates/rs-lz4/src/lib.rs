@@ -9,6 +9,7 @@ pub mod block;
 pub mod decode;
 pub mod frame;
 pub mod hc;
+pub mod legacy;
 pub mod xxh32;
 
 /// `LZ4_VERSION_NUMBER` (1.9.4).
