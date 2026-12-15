@@ -615,7 +615,8 @@ impl ArchiveWriteDisk {
             archive_set_error!(self.archive, 0, "Too much data: Truncating file at {} bytes", fs as u64);
             return ARCHIVE_WARN as isize;
         }
-        buff.len() as isize
+        // ARCHIVE_VERSION_NUMBER < 3999000: the C returns ARCHIVE_OK, not the size.
+        ARCHIVE_OK as isize
     }
 
     /// `archive_write_data` on a disk archive.
