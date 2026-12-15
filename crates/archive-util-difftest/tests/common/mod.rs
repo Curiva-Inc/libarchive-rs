@@ -52,3 +52,10 @@ pub fn set_c_tz(tz: Option<&str>) {
 }
 
 pub type CInt = c_int;
+
+/// `TZ` is process-global state in the C library: every test that changes it
+/// holds this lock for its whole duration.
+pub fn tz_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}

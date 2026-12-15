@@ -163,7 +163,19 @@ const MON_YDAY: [[i64; 13]; 2] = [
 /// `off` is the (east-positive) offset in force before the change.
 // C: glibc time/tzset.c compute_change
 fn compute_change(rule: &Rule, year: i64, off: i64) -> i64 {
-    let mut t = days_from_civil(year, 1, 1) * SECS_PER_DAY;
+    // glibc: for years <= 1970 the base is 0 (rules are then evaluated
+    // relative to 1970-01-01, so a POSIX rule never fires for earlier times);
+    // otherwise the day count is computed in `int` and wraps for
+    // year > ~5.88M.
+    let mut t = if year > 1970 {
+        let y = year as i32;
+        let days = y.wrapping_sub(1970).wrapping_mul(365).wrapping_add(
+            ((y - 1 - 1968) / 4).wrapping_sub((y - 1 - 1900) / 100).wrapping_add((y - 1 - 1600) / 400),
+        );
+        i64::from(days) * SECS_PER_DAY
+    } else {
+        0
+    };
     match rule.kind {
         RuleKind::J1 => {
             t += i64::from(rule.d - 1) * SECS_PER_DAY;
@@ -586,12 +598,15 @@ impl TimeZone {
     }
 
     /// `mktime`: interpret `tm` as local time.  Fixes up `tm` (normalised
-    /// fields, `tm_wday`, `tm_yday`, `tm_isdst`) and returns the epoch time,
-    /// or `None` (C: `(time_t)-1` with `EOVERFLOW`).  The input `tm_isdst`
-    /// is treated as negative ("unknown"), the only case libarchive uses.
+    /// fields, `tm_wday`, `tm_yday`, `tm_isdst`, `tm_gmtoff`) and returns the
+    /// epoch time, or `None` (C: `(time_t)-1` with `EOVERFLOW`).  A
+    /// non-negative input `tm_isdst` is honoured the way glibc honours it.
     // C: glibc time/mktime.c __mktime_internal (gnulib)
     pub fn mktime(&self, tm: &mut Tm) -> Option<i64> {
         static LOCALTIME_OFFSET: AtomicI64 = AtomicI64::new(0);
+        let isdst = tm.tm_isdst;
+        // `isdst_differ`: both known and unequal as booleans.
+        let isdst_differ = |a: i32, b: i32| (a != 0) != (b != 0) && a >= 0 && b >= 0;
         // Seconds the fields describe, read as if they were UTC.
         let l = timegm(tm)?;
         let guessed_offset = LOCALTIME_OFFSET.load(Ordering::Relaxed);
@@ -601,19 +616,25 @@ impl TimeZone {
         let mut t2 = t0;
         let mut remaining = 6;
         let mut dst2 = false;
-        let (mut lt, mut ldst);
+        let mut ldst;
+        let matched;
         loop {
             let (off, dst) = self.offset_at(t)?;
-            lt = off;
             ldst = dst;
             // guess_time_tm: t + (target - local(t)) = l - off.
-            let gt = l.checked_sub(lt)?;
+            let gt = l.checked_sub(off)?;
             if gt == t {
+                matched = true;
                 break;
             }
-            if t == t1 && t != t2 && dst2 <= ldst {
+            let lcur = i32::from(ldst);
+            if t == t1
+                && t != t2
+                && (if isdst < 0 { i32::from(dst2) <= lcur } else { (isdst != 0) != ldst })
+            {
                 // Oscillating between two guesses (a skipped local time):
                 // accept the current one.
+                matched = false;
                 break;
             }
             remaining -= 1;
@@ -625,10 +646,44 @@ impl TimeZone {
             t = gt;
             dst2 = ldst;
         }
-        let _ = ldst;
-        LOCALTIME_OFFSET.store(t - l, Ordering::Relaxed);
-        let mut out = self.localtime(t)?;
-        out.tm_gmtoff = lt;
+        if matched && isdst_differ(isdst, i32::from(ldst)) {
+            // tm_isdst has the wrong value: look for a neighbouring time with
+            // the right one and use its UTC offset.
+            let dst_difference = i64::from(isdst == 0) - i64::from(!ldst);
+            let stride: i64 = 601_200;
+            // Empirical fit: the probe window of the glibc 2.39
+            // build we compare against stops between 381 and 382 strides
+            // (measured with Australia/Lord_Howe), not at gnulib's
+            // 536454000/2 + stride.
+            let delta_bound: i64 = 229_300_000;
+            let mut found = false;
+            let mut delta = stride;
+            'search: while delta < delta_bound {
+                for direction in [-1i64, 1] {
+                    if let Some(ot) = t.checked_add(delta * direction) {
+                        let (ooff, odst) = self.offset_at(ot)?;
+                        if !isdst_differ(isdst, i32::from(odst)) {
+                            // Extrapolate back to the desired time.
+                            if let Some(gt) = l.checked_sub(ooff) {
+                                if self.offset_at(gt).is_some() {
+                                    t = gt;
+                                    found = true;
+                                    break 'search;
+                                }
+                            }
+                        }
+                    }
+                }
+                delta += stride;
+            }
+            if !found {
+                // No unusual DST offset was found nearby.  Assume one-hour DST.
+                t = t.checked_add(3600 * dst_difference)?;
+                self.offset_at(t)?;
+            }
+        }
+        LOCALTIME_OFFSET.store(t.wrapping_sub(l), Ordering::Relaxed);
+        let out = self.localtime(t)?;
         *tm = out;
         Some(t)
     }

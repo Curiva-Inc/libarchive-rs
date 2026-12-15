@@ -360,3 +360,47 @@ void shim_le16enc(uint8_t *p, uint16_t v) { archive_le16enc(p, v); }
 void shim_le32enc(uint8_t *p, uint32_t v) { archive_le32enc(p, v); }
 void shim_le64enc(uint8_t *p, uint64_t v) { archive_le64enc(p, v); }
 unsigned long shim_intree_crc32(unsigned long crc, const void *p, size_t len) { return crc32(crc, p, len); }
+
+/* ---- libc time reference ---- */
+/* f: sec, min, hour, mday, mon, year, wday, yday, isdst (in/out), gmtoff (out). */
+int shim_mktime_full(int *f, int64_t *gmtoff, int64_t *result)
+{
+	struct tm t;
+	memset(&t, 0, sizeof(t));
+	t.tm_sec = f[0]; t.tm_min = f[1]; t.tm_hour = f[2];
+	t.tm_mday = f[3]; t.tm_mon = f[4]; t.tm_year = f[5];
+	t.tm_isdst = f[8];
+	*result = (int64_t)mktime(&t);
+	f[0] = t.tm_sec; f[1] = t.tm_min; f[2] = t.tm_hour;
+	f[3] = t.tm_mday; f[4] = t.tm_mon; f[5] = t.tm_year;
+	f[6] = t.tm_wday; f[7] = t.tm_yday; f[8] = t.tm_isdst;
+	*gmtoff = t.tm_gmtoff;
+	return 1;
+}
+
+int shim_localtime(int64_t tt, int *f, int64_t *gmtoff)
+{
+	struct tm t;
+	time_t x = (time_t)tt;
+	memset(&t, 0, sizeof(t));
+	if (localtime_r(&x, &t) == NULL)
+		return 0;
+	f[0] = t.tm_sec; f[1] = t.tm_min; f[2] = t.tm_hour;
+	f[3] = t.tm_mday; f[4] = t.tm_mon; f[5] = t.tm_year;
+	f[6] = t.tm_wday; f[7] = t.tm_yday; f[8] = t.tm_isdst;
+	*gmtoff = t.tm_gmtoff;
+	return 1;
+}
+
+int shim_gmtime(int64_t tt, int *f)
+{
+	struct tm t;
+	time_t x = (time_t)tt;
+	memset(&t, 0, sizeof(t));
+	if (gmtime_r(&x, &t) == NULL)
+		return 0;
+	f[0] = t.tm_sec; f[1] = t.tm_min; f[2] = t.tm_hour;
+	f[3] = t.tm_mday; f[4] = t.tm_mon; f[5] = t.tm_year;
+	f[6] = t.tm_wday; f[7] = t.tm_yday; f[8] = t.tm_isdst;
+	return 1;
+}
