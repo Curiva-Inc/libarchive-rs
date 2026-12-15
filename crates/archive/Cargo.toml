@@ -16,6 +16,7 @@ rs-bzip2 = { path = "../rs-bzip2" }
 rs-lzma = { path = "../rs-lzma" }
 rs-lz4 = { path = "../rs-lz4" }
 rs-zstd = { path = "../rs-zstd" }
+libc = "0.2"
 
 [dev-dependencies]
 archive-oracle = { path = "../archive-oracle" }
