@@ -143,7 +143,13 @@ impl RangeEncoder {
     }
 
     // C: range_encoder.h:rc_encode. Returns true if the output buffer is full.
-    pub fn encode(&mut self, probs: &mut [u16], out: &mut [u8], out_pos: &mut usize, out_size: usize) -> bool {
+    pub fn encode(
+        &mut self,
+        probs: &mut [u16],
+        out: &mut [u8],
+        out_pos: &mut usize,
+        out_size: usize,
+    ) -> bool {
         debug_assert!(self.count <= RC_SYMBOLS_MAX);
         while self.pos < self.count {
             if self.range < RC_TOP_VALUE {
@@ -209,7 +215,13 @@ impl RangeEncoder {
         let mut out_pos = self.out_total;
         let mut pos = self.pos;
 
-        fn shift_low_dummy(low: &mut u64, cache_size: &mut u64, cache: &mut u8, out_pos: &mut u64, out_size: u64) -> bool {
+        fn shift_low_dummy(
+            low: &mut u64,
+            cache_size: &mut u64,
+            cache: &mut u8,
+            out_pos: &mut u64,
+            out_size: u64,
+        ) -> bool {
             if (*low as u32) < 0xFF00_0000 || (*low >> 32) as u32 != 0 {
                 loop {
                     if *out_pos == out_size {
@@ -231,7 +243,13 @@ impl RangeEncoder {
 
         loop {
             if range < RC_TOP_VALUE {
-                if shift_low_dummy(&mut low, &mut cache_size, &mut cache, &mut out_pos, out_limit) {
+                if shift_low_dummy(
+                    &mut low,
+                    &mut cache_size,
+                    &mut cache,
+                    &mut out_pos,
+                    out_limit,
+                ) {
                     return true;
                 }
                 range <<= RC_SHIFT_BITS;
@@ -262,7 +280,13 @@ impl RangeEncoder {
             pos += 1;
         }
         for _ in 0..5 {
-            if shift_low_dummy(&mut low, &mut cache_size, &mut cache, &mut out_pos, out_limit) {
+            if shift_low_dummy(
+                &mut low,
+                &mut cache_size,
+                &mut cache,
+                &mut out_pos,
+                out_limit,
+            ) {
                 return true;
             }
         }

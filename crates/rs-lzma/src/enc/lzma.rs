@@ -1,6 +1,8 @@
 //! LZMA1 encoder: C: liblzma/lzma/lzma_encoder.c, lzma_encoder_private.h
 use super::fastpos::get_dist_slot;
-use super::lz::{mf_get_hash_bytes, lzma_lz_encoder_memusage, LzCode, LzEncoder, LzOptions, Match, Mf};
+use super::lz::{
+    lzma_lz_encoder_memusage, mf_get_hash_bytes, LzCode, LzEncoder, LzOptions, Match, Mf,
+};
 use super::price::*;
 use super::rc::RangeEncoder;
 use crate::common::lzma_common::*;
@@ -29,7 +31,8 @@ pub const DIST_SPECIAL_OFF: usize = DIST_SLOT_OFF + DIST_STATES * DIST_SLOTS;
 pub const DIST_SPECIAL_LEN: usize = FULL_DISTANCES - DIST_MODEL_END as usize;
 pub const DIST_ALIGN_OFF: usize = DIST_SPECIAL_OFF + DIST_SPECIAL_LEN;
 pub const MATCH_LEN_OFF: usize = DIST_ALIGN_OFF + ALIGN_SIZE;
-pub const LEN_PROBS: usize = 2 + POS_STATES_MAX * LEN_LOW_SYMBOLS + POS_STATES_MAX * LEN_MID_SYMBOLS + LEN_HIGH_SYMBOLS;
+pub const LEN_PROBS: usize =
+    2 + POS_STATES_MAX * LEN_LOW_SYMBOLS + POS_STATES_MAX * LEN_MID_SYMBOLS + LEN_HIGH_SYMBOLS;
 pub const REP_LEN_OFF: usize = MATCH_LEN_OFF + LEN_PROBS;
 pub const PROBS_TOTAL: usize = REP_LEN_OFF + LEN_PROBS;
 
@@ -56,7 +59,12 @@ pub struct LengthEncoder {
 
 impl LengthEncoder {
     fn new(base: usize) -> Self {
-        LengthEncoder { base, prices: vec![0; POS_STATES_MAX * LEN_SYMBOLS], table_size: 0, counters: [0; POS_STATES_MAX] }
+        LengthEncoder {
+            base,
+            prices: vec![0; POS_STATES_MAX * LEN_SYMBOLS],
+            table_size: 0,
+            counters: [0; POS_STATES_MAX],
+        }
     }
     #[inline(always)]
     fn choice(&self) -> usize {
@@ -101,12 +109,17 @@ impl LengthEncoder {
             i += 1;
         }
         while i < table_size && (i as usize) < LEN_LOW_SYMBOLS + LEN_MID_SYMBOLS {
-            prices[i as usize] = b0 + rc_bittree_price(&probs[mid..], LEN_MID_BITS, i - LEN_LOW_SYMBOLS as u32);
+            prices[i as usize] =
+                b0 + rc_bittree_price(&probs[mid..], LEN_MID_BITS, i - LEN_LOW_SYMBOLS as u32);
             i += 1;
         }
         while i < table_size {
-            prices[i as usize] =
-                b1 + rc_bittree_price(&probs[high..], LEN_HIGH_BITS, i - (LEN_LOW_SYMBOLS + LEN_MID_SYMBOLS) as u32);
+            prices[i as usize] = b1
+                + rc_bittree_price(
+                    &probs[high..],
+                    LEN_HIGH_BITS,
+                    i - (LEN_LOW_SYMBOLS + LEN_MID_SYMBOLS) as u32,
+                );
             i += 1;
         }
     }
@@ -297,8 +310,18 @@ impl Lzma1Encoder {
         }
         let num_pos_states = 1usize << options.pb;
         let fast_mode = self.fast_mode;
-        length_encoder_reset(&mut self.match_len_encoder, &mut self.probs, num_pos_states, fast_mode);
-        length_encoder_reset(&mut self.rep_len_encoder, &mut self.probs, num_pos_states, fast_mode);
+        length_encoder_reset(
+            &mut self.match_len_encoder,
+            &mut self.probs,
+            num_pos_states,
+            fast_mode,
+        );
+        length_encoder_reset(
+            &mut self.rep_len_encoder,
+            &mut self.probs,
+            num_pos_states,
+            fast_mode,
+        );
 
         self.match_price_count = u32::MAX / 2;
         self.align_price_count = u32::MAX / 2;
@@ -331,7 +354,12 @@ impl Lzma1Encoder {
         let cur_byte = mf.buffer[base];
         let prev = mf.buffer[base - 1];
         let subcoder = LITERAL_OFF
-            + literal_subcoder_index(self.literal_context_bits, self.literal_pos_mask, position, prev);
+            + literal_subcoder_index(
+                self.literal_context_bits,
+                self.literal_pos_mask,
+                position,
+                prev,
+            );
         if is_literal_state(self.state) {
             self.rc.bittree(subcoder, 8, cur_byte as u32);
         } else {
@@ -346,7 +374,11 @@ impl Lzma1Encoder {
         debug_assert!(len <= MATCH_LEN_MAX);
         len -= MATCH_LEN_MIN;
         let fast_mode = self.fast_mode;
-        let lc = if is_rep { &mut self.rep_len_encoder } else { &mut self.match_len_encoder };
+        let lc = if is_rep {
+            &mut self.rep_len_encoder
+        } else {
+            &mut self.match_len_encoder
+        };
         let ps = pos_state as usize;
         if (len as usize) < LEN_LOW_SYMBOLS {
             self.rc.bit(lc.choice(), 0);
@@ -377,7 +409,11 @@ impl Lzma1Encoder {
         self.length(false, pos_state, len);
         let dist_slot = get_dist_slot(distance);
         let dist_state = get_dist_state(len);
-        self.rc.bittree(DIST_SLOT_OFF + dist_state * DIST_SLOTS, DIST_SLOT_BITS, dist_slot);
+        self.rc.bittree(
+            DIST_SLOT_OFF + dist_state * DIST_SLOTS,
+            DIST_SLOT_BITS,
+            dist_slot,
+        );
         if dist_slot >= DIST_MODEL_START {
             let footer_bits = (dist_slot >> 1) - 1;
             let base = (2 | (dist_slot & 1)) << footer_bits;
@@ -389,8 +425,13 @@ impl Lzma1Encoder {
                     dist_reduced,
                 );
             } else {
-                self.rc.direct(dist_reduced >> ALIGN_BITS, footer_bits - ALIGN_BITS);
-                self.rc.bittree_reverse(DIST_ALIGN_OFF as isize, ALIGN_BITS, dist_reduced & ALIGN_MASK);
+                self.rc
+                    .direct(dist_reduced >> ALIGN_BITS, footer_bits - ALIGN_BITS);
+                self.rc.bittree_reverse(
+                    DIST_ALIGN_OFF as isize,
+                    ALIGN_BITS,
+                    dist_reduced & ALIGN_MASK,
+                );
                 self.align_price_count += 1;
             }
         }
@@ -406,7 +447,10 @@ impl Lzma1Encoder {
         let st = self.state as usize;
         if rep == 0 {
             self.rc.bit(IS_REP0_OFF + st, 0);
-            self.rc.bit(IS_REP0_LONG_OFF + st * POS_STATES_MAX + pos_state as usize, (len != 1) as u32);
+            self.rc.bit(
+                IS_REP0_LONG_OFF + st * POS_STATES_MAX + pos_state as usize,
+                (len != 1) as u32,
+            );
         } else {
             let distance = self.reps[rep as usize];
             self.rc.bit(IS_REP0_OFF + st, 1);
@@ -437,10 +481,12 @@ impl Lzma1Encoder {
         let st = self.state as usize;
         if back == u32::MAX {
             debug_assert!(len == 1);
-            self.rc.bit(IS_MATCH_OFF + st * POS_STATES_MAX + pos_state as usize, 0);
+            self.rc
+                .bit(IS_MATCH_OFF + st * POS_STATES_MAX + pos_state as usize, 0);
             self.literal(mf, position);
         } else {
-            self.rc.bit(IS_MATCH_OFF + st * POS_STATES_MAX + pos_state as usize, 1);
+            self.rc
+                .bit(IS_MATCH_OFF + st * POS_STATES_MAX + pos_state as usize, 1);
             if (back as usize) < REPS {
                 self.rc.bit(IS_REP_OFF + st, 1);
                 self.rep_match(pos_state, back, len);
@@ -478,13 +524,21 @@ impl Lzma1Encoder {
     fn encode_eopm(&mut self, position: u32) {
         let pos_state = position & self.pos_mask;
         let st = self.state as usize;
-        self.rc.bit(IS_MATCH_OFF + st * POS_STATES_MAX + pos_state as usize, 1);
+        self.rc
+            .bit(IS_MATCH_OFF + st * POS_STATES_MAX + pos_state as usize, 1);
         self.rc.bit(IS_REP_OFF + st, 0);
         self.match_(pos_state, u32::MAX, MATCH_LEN_MIN);
     }
 
     // C: lzma_encoder.c:lzma_lzma_encode
-    pub fn encode(&mut self, mf: &mut Mf, out: &mut [u8], out_pos: &mut usize, out_size: usize, limit: u32) -> Ret {
+    pub fn encode(
+        &mut self,
+        mf: &mut Mf,
+        out: &mut [u8],
+        out_pos: &mut usize,
+        out_size: usize,
+        limit: u32,
+    ) -> Ret {
         if !self.is_initialized && !self.encode_init(mf) {
             return Ret::Ok;
         }
@@ -499,7 +553,8 @@ impl Lzma1Encoder {
         loop {
             if limit != u32::MAX
                 && (mf.read_pos - mf.read_ahead >= limit
-                    || *out_pos as u64 + self.rc.pending() >= (LZMA2_CHUNK_MAX as u64) - LOOP_INPUT_MAX as u64)
+                    || *out_pos as u64 + self.rc.pending()
+                        >= (LZMA2_CHUNK_MAX as u64) - LOOP_INPUT_MAX as u64)
             {
                 break;
             }
@@ -573,7 +628,8 @@ impl Lzma1Encoder {
                 i as u32 - base,
             );
             for dist_state in 0..DIST_STATES {
-                self.dist_prices[dist_state][i] = price + self.dist_slot_prices[dist_state][dist_slot as usize];
+                self.dist_prices[dist_state][i] =
+                    price + self.dist_slot_prices[dist_state][dist_slot as usize];
             }
         }
         self.match_price_count = 0;
@@ -582,15 +638,24 @@ impl Lzma1Encoder {
     // C: lzma_encoder_optimum_normal.c:fill_align_prices
     pub(super) fn fill_align_prices(&mut self) {
         for i in 0..ALIGN_SIZE {
-            self.align_prices[i] =
-                rc_bittree_reverse_price(&self.probs, DIST_ALIGN_OFF as isize, ALIGN_BITS, i as u32);
+            self.align_prices[i] = rc_bittree_reverse_price(
+                &self.probs,
+                DIST_ALIGN_OFF as isize,
+                ALIGN_BITS,
+                i as u32,
+            );
         }
         self.align_price_count = 0;
     }
 }
 
 // C: lzma_encoder.c:length_encoder_reset
-fn length_encoder_reset(lencoder: &mut LengthEncoder, probs: &mut [u16], num_pos_states: usize, fast_mode: bool) {
+fn length_encoder_reset(
+    lencoder: &mut LengthEncoder,
+    probs: &mut [u16],
+    num_pos_states: usize,
+    fast_mode: bool,
+) {
     probs[lencoder.choice()] = PROB_INIT;
     probs[lencoder.choice2()] = PROB_INIT;
     for ps in 0..num_pos_states {

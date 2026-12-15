@@ -27,25 +27,48 @@ fn rust_raw(chain: &[Filter], input: &[u8]) -> Result<Vec<u8>, Ret> {
 }
 
 fn bcj(id: u64, off: u32) -> Filter {
-    Filter { id, options: FilterOptions::Bcj(BcjOptions { start_offset: off }) }
+    Filter {
+        id,
+        options: FilterOptions::Bcj(BcjOptions { start_offset: off }),
+    }
 }
 fn bcj_none(id: u64) -> Filter {
-    Filter { id, options: FilterOptions::None }
+    Filter {
+        id,
+        options: FilterOptions::None,
+    }
 }
 fn delta(dist: u32) -> Filter {
-    Filter { id: LZMA_FILTER_DELTA, options: FilterOptions::Delta(DeltaOptions { delta_type: 0, dist }) }
+    Filter {
+        id: LZMA_FILTER_DELTA,
+        options: FilterOptions::Delta(DeltaOptions {
+            delta_type: 0,
+            dist,
+        }),
+    }
 }
 fn lzma2(p: u32) -> Filter {
-    Filter { id: LZMA_FILTER_LZMA2, options: FilterOptions::Lzma(preset(p)) }
+    Filter {
+        id: LZMA_FILTER_LZMA2,
+        options: FilterOptions::Lzma(preset(p)),
+    }
 }
 fn lzma1(p: u32) -> Filter {
-    Filter { id: LZMA_FILTER_LZMA1, options: FilterOptions::Lzma(preset(p)) }
+    Filter {
+        id: LZMA_FILTER_LZMA1,
+        options: FilterOptions::Lzma(preset(p)),
+    }
 }
 
 fn check_chain(name: &str, chain: &[Filter], data: &[u8]) {
     let want = oracle::raw_buffer_encode(chain, data, data.len() * 2 + 8192).unwrap();
     let got = rust_raw(chain, data).unwrap();
-    assert!(got == want, "chain {name}: mismatch ({} vs {} bytes)", got.len(), want.len());
+    assert!(
+        got == want,
+        "chain {name}: mismatch ({} vs {} bytes)",
+        got.len(),
+        want.len()
+    );
 }
 
 const BCJ_IDS: [(u64, &str, u32); 7] = [
@@ -72,10 +95,26 @@ fn bcj_filters() {
     for (id, nm, align) in BCJ_IDS {
         for (iname, d) in &inputs {
             for p in [0u32, 3, 6] {
-                check_chain(&format!("{nm}+lzma2/{p}/{iname}"), &[bcj_none(id), lzma2(p)], d);
-                check_chain(&format!("{nm}(0)+lzma2/{p}/{iname}"), &[bcj(id, 0), lzma2(p)], d);
-                check_chain(&format!("{nm}+lzma1/{p}/{iname}"), &[bcj_none(id), lzma1(p)], d);
-                check_chain(&format!("{nm}(off)+lzma2/{p}/{iname}"), &[bcj(id, align * 1000), lzma2(p)], d);
+                check_chain(
+                    &format!("{nm}+lzma2/{p}/{iname}"),
+                    &[bcj_none(id), lzma2(p)],
+                    d,
+                );
+                check_chain(
+                    &format!("{nm}(0)+lzma2/{p}/{iname}"),
+                    &[bcj(id, 0), lzma2(p)],
+                    d,
+                );
+                check_chain(
+                    &format!("{nm}+lzma1/{p}/{iname}"),
+                    &[bcj_none(id), lzma1(p)],
+                    d,
+                );
+                check_chain(
+                    &format!("{nm}(off)+lzma2/{p}/{iname}"),
+                    &[bcj(id, align * 1000), lzma2(p)],
+                    d,
+                );
             }
         }
     }
@@ -93,19 +132,45 @@ fn delta_and_combined_chains() {
     ];
     for (iname, d) in &inputs {
         for dist in [1u32, 2, 3, 4, 16, 255, 256] {
-            check_chain(&format!("delta{dist}+lzma2/{iname}"), &[delta(dist), lzma2(6)], d);
-            check_chain(&format!("delta{dist}+lzma1/{iname}"), &[delta(dist), lzma1(1)], d);
+            check_chain(
+                &format!("delta{dist}+lzma2/{iname}"),
+                &[delta(dist), lzma2(6)],
+                d,
+            );
+            check_chain(
+                &format!("delta{dist}+lzma1/{iname}"),
+                &[delta(dist), lzma1(1)],
+                d,
+            );
         }
-        check_chain(&format!("x86+delta+lzma2/{iname}"), &[bcj_none(LZMA_FILTER_X86), delta(4), lzma2(4)], d);
-        check_chain(&format!("delta+arm+lzma2/{iname}"), &[delta(2), bcj_none(LZMA_FILTER_ARM), lzma2(2)], d);
+        check_chain(
+            &format!("x86+delta+lzma2/{iname}"),
+            &[bcj_none(LZMA_FILTER_X86), delta(4), lzma2(4)],
+            d,
+        );
+        check_chain(
+            &format!("delta+arm+lzma2/{iname}"),
+            &[delta(2), bcj_none(LZMA_FILTER_ARM), lzma2(2)],
+            d,
+        );
         check_chain(
             &format!("4filters/{iname}"),
-            &[bcj_none(LZMA_FILTER_ARM64), delta(8), bcj(LZMA_FILTER_SPARC, 4), lzma2(5)],
+            &[
+                bcj_none(LZMA_FILTER_ARM64),
+                delta(8),
+                bcj(LZMA_FILTER_SPARC, 4),
+                lzma2(5),
+            ],
             d,
         );
         check_chain(
             &format!("sparc+ppc+ia64+lzma2/{iname}"),
-            &[bcj_none(LZMA_FILTER_SPARC), bcj_none(LZMA_FILTER_POWERPC), bcj_none(LZMA_FILTER_IA64), lzma2(1)],
+            &[
+                bcj_none(LZMA_FILTER_SPARC),
+                bcj_none(LZMA_FILTER_POWERPC),
+                bcj_none(LZMA_FILTER_IA64),
+                lzma2(1),
+            ],
             d,
         );
     }
@@ -122,8 +187,19 @@ fn memusage_matches() {
     }
     chains.push(vec![delta(4), lzma2(6)]);
     chains.push(vec![bcj_none(LZMA_FILTER_X86), lzma2(6)]);
-    chains.push(vec![bcj_none(LZMA_FILTER_X86), delta(1), bcj_none(LZMA_FILTER_ARM), lzma2(3)]);
-    for mf in [MatchFinder::Hc3, MatchFinder::Hc4, MatchFinder::Bt2, MatchFinder::Bt3, MatchFinder::Bt4] {
+    chains.push(vec![
+        bcj_none(LZMA_FILTER_X86),
+        delta(1),
+        bcj_none(LZMA_FILTER_ARM),
+        lzma2(3),
+    ]);
+    for mf in [
+        MatchFinder::Hc3,
+        MatchFinder::Hc4,
+        MatchFinder::Bt2,
+        MatchFinder::Bt3,
+        MatchFinder::Bt4,
+    ] {
         for dict in [4096u32, 65535, 1 << 20, (1 << 24) + 3] {
             for nice in [2u32, 5, 273] {
                 for mode in [Mode::Fast, Mode::Normal] {
@@ -132,8 +208,14 @@ fn memusage_matches() {
                     o.dict_size = dict;
                     o.nice_len = nice;
                     o.mode = mode;
-                    chains.push(vec![Filter { id: LZMA_FILTER_LZMA2, options: FilterOptions::Lzma(o.clone()) }]);
-                    chains.push(vec![Filter { id: LZMA_FILTER_LZMA1, options: FilterOptions::Lzma(o) }]);
+                    chains.push(vec![Filter {
+                        id: LZMA_FILTER_LZMA2,
+                        options: FilterOptions::Lzma(o.clone()),
+                    }]);
+                    chains.push(vec![Filter {
+                        id: LZMA_FILTER_LZMA1,
+                        options: FilterOptions::Lzma(o),
+                    }]);
                 }
             }
         }
@@ -142,7 +224,12 @@ fn memusage_matches() {
         let oc = oracle::OracleChain::new(c);
         // SAFETY: valid NULL-id terminated filter array.
         let want = unsafe { oracle::lzma_raw_encoder_memusage(oc.filters.as_ptr()) };
-        assert_eq!(lzma_raw_encoder_memusage(c), want, "chain {:?}", c.iter().map(|f| f.id).collect::<Vec<_>>());
+        assert_eq!(
+            lzma_raw_encoder_memusage(c),
+            want,
+            "chain {:?}",
+            c.iter().map(|f| f.id).collect::<Vec<_>>()
+        );
     }
     // invalid chains
     let bad: Vec<Vec<Filter>> = vec![
@@ -151,7 +238,10 @@ fn memusage_matches() {
         vec![lzma2(1), lzma2(1)],
         vec![delta(0), lzma2(1)],
         vec![delta(257), lzma2(1)],
-        vec![Filter { id: 0x1234, options: FilterOptions::None }],
+        vec![Filter {
+            id: 0x1234,
+            options: FilterOptions::None,
+        }],
         vec![bcj_none(LZMA_FILTER_X86); 5],
     ];
     for c in &bad {
@@ -168,11 +258,28 @@ fn properties_match() {
         fs.push(lzma1(p));
         fs.push(lzma2(p));
     }
-    for d in [4096u32, 4097, 5000, 1 << 20, (1 << 20) + 1, 3 << 19, (1 << 30) + 1, 1 << 31, u32::MAX, 0] {
+    for d in [
+        4096u32,
+        4097,
+        5000,
+        1 << 20,
+        (1 << 20) + 1,
+        3 << 19,
+        (1 << 30) + 1,
+        1 << 31,
+        u32::MAX,
+        0,
+    ] {
         let mut o = preset(6);
         o.dict_size = d;
-        fs.push(Filter { id: LZMA_FILTER_LZMA2, options: FilterOptions::Lzma(o.clone()) });
-        fs.push(Filter { id: LZMA_FILTER_LZMA1, options: FilterOptions::Lzma(o) });
+        fs.push(Filter {
+            id: LZMA_FILTER_LZMA2,
+            options: FilterOptions::Lzma(o.clone()),
+        });
+        fs.push(Filter {
+            id: LZMA_FILTER_LZMA1,
+            options: FilterOptions::Lzma(o),
+        });
     }
     for (id, _, _) in BCJ_IDS {
         fs.push(bcj_none(id));

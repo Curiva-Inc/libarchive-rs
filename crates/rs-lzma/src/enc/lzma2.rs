@@ -34,7 +34,9 @@ pub struct Lzma2Coder {
 impl Lzma2Coder {
     // C: lzma2_encoder.c:lzma2_header_lzma
     fn header_lzma(&mut self) {
-        debug_assert!(self.uncompressed_size > 0 && self.uncompressed_size <= LZMA2_UNCOMPRESSED_MAX as usize);
+        debug_assert!(
+            self.uncompressed_size > 0 && self.uncompressed_size <= LZMA2_UNCOMPRESSED_MAX as usize
+        );
         debug_assert!(self.compressed_size > 0 && self.compressed_size <= LZMA2_CHUNK_MAX as usize);
         let mut pos;
         if self.need_properties {
@@ -78,7 +80,9 @@ impl Lzma2Coder {
 
     // C: lzma2_encoder.c:lzma2_header_uncompressed
     fn header_uncompressed(&mut self) {
-        debug_assert!(self.uncompressed_size > 0 && self.uncompressed_size <= LZMA2_CHUNK_MAX as usize);
+        debug_assert!(
+            self.uncompressed_size > 0 && self.uncompressed_size <= LZMA2_CHUNK_MAX as usize
+        );
         self.buf[0] = if self.need_dictionary_reset { 1 } else { 2 };
         self.need_dictionary_reset = false;
         self.buf[1] = ((self.uncompressed_size - 1) >> 8) as u8;
@@ -98,7 +102,11 @@ impl LzCode for Lzma2Coder {
                             out[*out_pos] = 0;
                             *out_pos += 1;
                         }
-                        return if mf.action == Action::Run { Ret::Ok } else { Ret::StreamEnd };
+                        return if mf.action == Action::Run {
+                            Ret::Ok
+                        } else {
+                            Ret::StreamEnd
+                        };
                     }
                     if self.need_state_reset {
                         let r = self.lzma.reset(&self.opt_cur);
@@ -112,12 +120,11 @@ impl LzCode for Lzma2Coder {
                 }
                 Seq::LzmaEncode => {
                     let left = LZMA2_UNCOMPRESSED_MAX - self.uncompressed_size as u32;
-                    let limit;
-                    if left < mf.match_len_max {
-                        limit = 0;
+                    let limit = if left < mf.match_len_max {
+                        0
                     } else {
-                        limit = (mf.read_pos - mf.read_ahead) + left - mf.match_len_max;
-                    }
+                        (mf.read_pos - mf.read_ahead) + left - mf.match_len_max
+                    };
                     let read_start = mf.read_pos - mf.read_ahead;
                     let ret = self.lzma.encode(
                         mf,
@@ -146,7 +153,8 @@ impl LzCode for Lzma2Coder {
                 }
                 Seq::LzmaCopy => {
                     let n = (self.compressed_size - self.buf_pos).min(out_size - *out_pos);
-                    out[*out_pos..*out_pos + n].copy_from_slice(&self.buf[self.buf_pos..self.buf_pos + n]);
+                    out[*out_pos..*out_pos + n]
+                        .copy_from_slice(&self.buf[self.buf_pos..self.buf_pos + n]);
                     self.buf_pos += n;
                     *out_pos += n;
                     if self.buf_pos != self.compressed_size {
@@ -156,7 +164,8 @@ impl LzCode for Lzma2Coder {
                 }
                 Seq::UncompressedHeader => {
                     let n = (LZMA2_HEADER_UNCOMPRESSED - self.buf_pos).min(out_size - *out_pos);
-                    out[*out_pos..*out_pos + n].copy_from_slice(&self.buf[self.buf_pos..self.buf_pos + n]);
+                    out[*out_pos..*out_pos + n]
+                        .copy_from_slice(&self.buf[self.buf_pos..self.buf_pos + n]);
                     self.buf_pos += n;
                     *out_pos += n;
                     if self.buf_pos != LZMA2_HEADER_UNCOMPRESSED {
@@ -208,7 +217,8 @@ pub fn lzma_lzma2_encoder_init(
     next: Option<Box<dyn NextCoder>>,
 ) -> Result<LzEncoder, Ret> {
     let opt_cur = options.clone();
-    let (lzma, mut lz_options): (Box<Lzma1Encoder>, LzOptions) = Lzma1Encoder::create(LZMA_FILTER_LZMA2, &opt_cur)?;
+    let (lzma, mut lz_options): (Box<Lzma1Encoder>, LzOptions) =
+        Lzma1Encoder::create(LZMA_FILTER_LZMA2, &opt_cur)?;
     if lz_options.before_size + lz_options.dict_size < LZMA2_CHUNK_MAX as usize {
         lz_options.before_size = LZMA2_CHUNK_MAX as usize - lz_options.dict_size;
     }

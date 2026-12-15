@@ -1,5 +1,7 @@
 //! Delta filter encoder: C: liblzma/delta/delta_{common,encoder}.c
-use crate::common::delta::{lzma_delta_coder_memusage as common_memusage, LZMA_DELTA_DIST_MAX, LZMA_DELTA_DIST_MIN};
+use crate::common::delta::{
+    lzma_delta_coder_memusage as common_memusage, LZMA_DELTA_DIST_MAX, LZMA_DELTA_DIST_MIN,
+};
 use crate::common::types::*;
 use crate::common::NextCoder;
 
@@ -43,7 +45,12 @@ impl DeltaCoder {
             FilterOptions::Delta(o) => o.dist,
             _ => unreachable!(),
         };
-        Ok(DeltaCoder { next: None, distance: dist as usize, pos: 0, history: [0; 256] })
+        Ok(DeltaCoder {
+            next: None,
+            distance: dist as usize,
+            pos: 0,
+            history: [0; 256],
+        })
     }
 
     pub fn set_next(&mut self, next: Box<dyn NextCoder>) {
@@ -75,7 +82,14 @@ impl DeltaCoder {
 
 impl NextCoder for DeltaCoder {
     // C: delta_encoder.c:delta_encode
-    fn code(&mut self, input: &[u8], in_pos: &mut usize, out: &mut [u8], out_pos: &mut usize, action: Action) -> Ret {
+    fn code(
+        &mut self,
+        input: &[u8],
+        in_pos: &mut usize,
+        out: &mut [u8],
+        out_pos: &mut usize,
+        action: Action,
+    ) -> Ret {
         let ret;
         if self.next.is_none() {
             let in_avail = input.len() - *in_pos;
@@ -88,10 +102,18 @@ impl NextCoder for DeltaCoder {
             }
             *in_pos += size;
             *out_pos += size;
-            ret = if action != Action::Run && *in_pos == input.len() { Ret::StreamEnd } else { Ret::Ok };
+            ret = if action != Action::Run && *in_pos == input.len() {
+                Ret::StreamEnd
+            } else {
+                Ret::Ok
+            };
         } else {
             let out_start = *out_pos;
-            ret = self.next.as_mut().unwrap().code(input, in_pos, out, out_pos, action);
+            ret = self
+                .next
+                .as_mut()
+                .unwrap()
+                .code(input, in_pos, out, out_pos, action);
             let size = *out_pos - out_start;
             if size > 0 {
                 self.encode_in_place(&mut out[out_start..out_start + size]);

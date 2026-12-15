@@ -67,7 +67,9 @@ impl Index {
 
     /// `lzma_index_append`.
     pub fn append(&mut self, unpadded_size: u64, uncompressed_size: u64) -> Ret {
-        if !(UNPADDED_SIZE_MIN..=UNPADDED_SIZE_MAX).contains(&unpadded_size) || uncompressed_size > VLI_MAX {
+        if !(UNPADDED_SIZE_MIN..=UNPADDED_SIZE_MAX).contains(&unpadded_size)
+            || uncompressed_size > VLI_MAX
+        {
             return Ret::ProgError;
         }
         let compressed_base = if self.records.is_empty() {

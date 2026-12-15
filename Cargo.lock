@@ -3,7 +3,18 @@
 version = 4
 
 [[package]]
+name = "digest-oracle"
+version = "0.1.0"
+dependencies = [
+ "rs-digest",
+]
+
+[[package]]
 name = "lzma-oracle"
+version = "0.1.0"
+
+[[package]]
+name = "rs-digest"
 version = "0.1.0"
 
 [[package]]

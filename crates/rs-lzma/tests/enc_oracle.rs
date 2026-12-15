@@ -74,6 +74,12 @@ pub struct StreamC {
     pub reserved_enum2: u32,
 }
 
+impl Default for StreamC {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl StreamC {
     pub fn new() -> StreamC {
         // SAFETY: LZMA_STREAM_INIT is all zeroes.
@@ -127,6 +133,7 @@ extern "C" {
 }
 
 /// Reference-side description of a filter chain (owns the C option structs).
+#[allow(clippy::vec_box)] // boxes keep the option structs at stable addresses
 pub struct OracleChain {
     pub filters: Vec<FilterC>,
     _lzma: Vec<Box<LzmaOptionsC>>,
@@ -137,7 +144,11 @@ pub struct OracleChain {
 pub fn lzma_opts_c(o: &rs_lzma::common::LzmaOptions) -> LzmaOptionsC {
     LzmaOptionsC {
         dict_size: o.dict_size,
-        preset_dict: if o.preset_dict.is_empty() { std::ptr::null() } else { o.preset_dict.as_ptr() },
+        preset_dict: if o.preset_dict.is_empty() {
+            std::ptr::null()
+        } else {
+            o.preset_dict.as_ptr()
+        },
         preset_dict_size: o.preset_dict.len() as u32,
         lc: o.lc,
         lp: o.lp,
@@ -166,7 +177,12 @@ pub fn lzma_opts_c(o: &rs_lzma::common::LzmaOptions) -> LzmaOptionsC {
 impl OracleChain {
     pub fn new(chain: &[rs_lzma::common::Filter]) -> OracleChain {
         use rs_lzma::common::FilterOptions;
-        let mut c = OracleChain { filters: Vec::new(), _lzma: Vec::new(), _delta: Vec::new(), _bcj: Vec::new() };
+        let mut c = OracleChain {
+            filters: Vec::new(),
+            _lzma: Vec::new(),
+            _delta: Vec::new(),
+            _bcj: Vec::new(),
+        };
         for f in chain {
             let p: *mut c_void = match &f.options {
                 FilterOptions::None => std::ptr::null_mut(),
@@ -189,21 +205,33 @@ impl OracleChain {
                     p
                 }
                 FilterOptions::Bcj(o) => {
-                    let mut b = Box::new(BcjOptionsC { start_offset: o.start_offset });
+                    let mut b = Box::new(BcjOptionsC {
+                        start_offset: o.start_offset,
+                    });
                     let p = &mut *b as *mut BcjOptionsC as *mut c_void;
                     c._bcj.push(b);
                     p
                 }
             };
-            c.filters.push(FilterC { id: f.id, options: p });
+            c.filters.push(FilterC {
+                id: f.id,
+                options: p,
+            });
         }
-        c.filters.push(FilterC { id: u64::MAX, options: std::ptr::null_mut() });
+        c.filters.push(FilterC {
+            id: u64::MAX,
+            options: std::ptr::null_mut(),
+        });
         c
     }
 }
 
 /// Oracle `lzma_raw_buffer_encode`; `Err(code)` when the oracle returned an error.
-pub fn raw_buffer_encode(chain: &[rs_lzma::common::Filter], input: &[u8], out_cap: usize) -> Result<Vec<u8>, i32> {
+pub fn raw_buffer_encode(
+    chain: &[rs_lzma::common::Filter],
+    input: &[u8],
+    out_cap: usize,
+) -> Result<Vec<u8>, i32> {
     let c = OracleChain::new(chain);
     let mut out = vec![0u8; out_cap];
     let mut pos = 0usize;
