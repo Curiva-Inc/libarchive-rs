@@ -1,8 +1,7 @@
 //! Single import point of bsdcpio for the three disk/match types.  `ArchiveMatch` and
-//! `ArchiveWriteDisk` are the real ports (branch port/disk); `ArchiveReadDisk` is still the
-//! `libarchive_fe::api` contract stub until `archive_read_disk` lands.  Switching it is the
-//! one `pub use` line below.
+//! `ArchiveWriteDisk` are the real ports (branch port/disk); `ArchiveReadDisk` too (all three
+//! are real ports on port/disk).
 
+pub use archive::disk::read_disk::ArchiveReadDisk;
 pub use archive::disk::write_disk::ArchiveWriteDisk;
 pub use archive::match_::ArchiveMatch;
-pub use libarchive_fe::api::ArchiveReadDisk;

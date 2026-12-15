@@ -90,6 +90,7 @@ impl ArchiveWriteDisk {
 }
 
 impl archive::read::extract::DiskWriter for ArchiveWriteDisk {
+    fn set_options(&mut self, _flags: i32) -> Status { todo!() }
     fn set_skip_file(&mut self, dev: i64, ino: i64) { todo!() }
     fn write_header(&mut self, entry: &mut Entry) -> Status { ArchiveWriteDisk::write_header(self, entry) }
     fn write_data_block(&mut self, data: &[u8], offset: i64) -> isize { ArchiveWriteDisk::write_data_block(self, data, offset) }

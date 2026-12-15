@@ -580,12 +580,17 @@ fn file_to_archive(cpio: &mut Cpio, srcpath: &[u8]) -> i32 {
     let mut entry = Entry::new();
     entry.copy_sourcepath(srcpath);
     let rd = cpio.archive_read_disk.as_mut().expect("archive_read_disk");
-    let r = rd.entry_from_file(&mut entry, None);
+    let r = rd.entry_from_file(&mut entry, -1, None);
     if r < Status::Failed {
-        lafe_errc!(1, 0, "{}", es(rd.error_string()));
+        lafe_errc!(
+            1,
+            0,
+            "{}",
+            es(rd.archive.error_string().map(str::to_string))
+        );
     }
     if r < Status::Ok {
-        lafe_warnc!(0, "{}", es(rd.error_string()));
+        lafe_warnc!(0, "{}", es(rd.archive.error_string().map(str::to_string)));
     }
     if r <= Status::Failed {
         cpio.return_value = 1;
