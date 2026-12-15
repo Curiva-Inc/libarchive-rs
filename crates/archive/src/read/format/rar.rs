@@ -3152,7 +3152,10 @@ impl Rar {
                             return failed;
                         }
                         if self.cursor == 0 || self.cursor >= self.dbo.len() {
-                            return failed;
+                            // DEVIATION: the C reads `dbo[cursor - 1]` / `dbo[cursor]`
+                            // out of bounds here (inconsistent volume headers); what
+                            // it then does is a failing seek, observed as a fatal one.
+                            return Status::Fatal as i64;
                         }
                         client_offset += self.dbo[self.cursor].start_offset
                             - self.dbo[self.cursor - 1].end_offset;

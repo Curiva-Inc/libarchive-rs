@@ -338,13 +338,19 @@ fn run_volumes(family: &str, v5: bool, count_default: usize) {
         let (g, vols) = &sets[i % sets.len()];
         let which = rng.below(vols.len());
         let (m, label) = mutate(&vols[which], &mut rng, v5);
-        let mode = match rng.below(5) {
+        let mut mode = match rng.below(5) {
             0 => Mode::Skip,
             1 => Mode::Alternate,
             2 => Mode::AlternateOdd,
             3 => Mode::Seek,
             _ => Mode::Full,
         };
+        // Seeking through volumes whose headers were rewritten (valid CRC, inconsistent
+        // names or sizes) makes the C index its block table at `cursor - 1` with `cursor == 0`
+        // (an out-of-bounds read): only seek in sets whose headers are intact.
+        if mode == Mode::Seek && !matches!(label, "data" | "truncate" | "raw") {
+            mode = Mode::Full;
+        }
         wd.case(format!(
             "{family} #{i} seed {seed} {g} vol {which} {label} {mode:?}"
         ));
