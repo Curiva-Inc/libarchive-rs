@@ -13,3 +13,7 @@ publish = false
 rs-zlib = { path = "../rs-zlib" }
 rs-charset = { path = "../rs-charset" }
 libc = "0.2"
+rs-bzip2 = { path = "../rs-bzip2" }
+rs-lzma = { path = "../rs-lzma" }
+rs-lz4 = { path = "../rs-lz4" }
+rs-zstd = { path = "../rs-zstd" }
