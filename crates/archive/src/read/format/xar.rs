@@ -467,7 +467,7 @@ fn atohex(b: &mut [u8], p: &[u8]) -> usize {
 /// `timegm` for the fields `parse_time` fills in.
 fn time_from_tm(year: i64, mon: i64, mday: i64, hour: i64, min: i64, sec: i64) -> i64 {
     // days from civil (Howard Hinnant), day-of-month overflow folded in arithmetically.
-    let y = year + 1900 - if mon + 1 <= 2 { 1 } else { 0 };
+    let y = year + 1900 - if mon < 2 { 1 } else { 0 };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
     let m = mon + 1;
@@ -845,7 +845,8 @@ impl Xar {
                 let sum = w.sha1.as_mut().map(|c| c.finalize());
                 match sum {
                     Some(sum) => {
-                        if len != SHA1_SIZE || val.len() < SHA1_SIZE || val[..SHA1_SIZE] != sum[..] {
+                        if len != SHA1_SIZE || val.len() < SHA1_SIZE || val[..SHA1_SIZE] != sum[..]
+                        {
                             r = Status::Failed;
                         }
                     }
@@ -1054,7 +1055,11 @@ impl Xar {
     }
 
     /// C: rd_contents.  Returns the decoded bytes and the number of input bytes used.
-    fn rd_contents(&mut self, ar: &mut ArchiveRead, remaining: u64) -> Result<(Vec<u8>, usize), Status> {
+    fn rd_contents(
+        &mut self,
+        ar: &mut ArchiveRead,
+        remaining: u64,
+    ) -> Result<(Vec<u8>, usize), Status> {
         // Get whatever bytes are immediately available.
         let mut input: Vec<u8> = {
             let ah = ar.read_ahead(1);
@@ -1183,7 +1188,12 @@ impl Xar {
     }
 
     /// C: xml_start
-    fn xml_start(&mut self, ar: &mut ArchiveRead, name: &str, attrs: &[(String, String)]) -> Status {
+    fn xml_start(
+        &mut self,
+        ar: &mut ArchiveRead,
+        name: &str,
+        attrs: &[(String, String)],
+    ) -> Status {
         let _ = ar;
         self.base64text = false;
         let st = self.xmlsts;
@@ -1988,7 +1998,8 @@ impl FormatReader for Xar {
         if self.end_of_file {
             return Status::Eof;
         }
-        let bytes_skipped = ar.read_consume((self.entry_remaining + self.entry_unconsumed as u64) as i64);
+        let bytes_skipped =
+            ar.read_consume((self.entry_remaining + self.entry_unconsumed as u64) as i64);
         if bytes_skipped < 0 {
             return Status::Fatal;
         }

@@ -62,7 +62,10 @@ fn uu_reference_files() {
 /// The archives embedded as C arrays in `test_read_format_xar*.c`.
 fn embedded_arrays() -> Vec<(String, Vec<u8>)> {
     let mut out = Vec::new();
-    for f in ["test_read_format_xar.c", "test_read_format_xar_doublelink.c"] {
+    for f in [
+        "test_read_format_xar.c",
+        "test_read_format_xar_doublelink.c",
+    ] {
         let text = std::fs::read_to_string(oracle_test_dir().join(f)).unwrap();
         let mut rest = text.as_str();
         let mut idx = 0;
@@ -78,7 +81,8 @@ fn embedded_arrays() -> Vec<(String, Vec<u8>)> {
                 .split(',')
                 .filter_map(|t| {
                     let t = t.trim();
-                    t.strip_prefix("0x").and_then(|h| u8::from_str_radix(h, 16).ok())
+                    t.strip_prefix("0x")
+                        .and_then(|h| u8::from_str_radix(h, 16).ok())
                 })
                 .collect();
             if bytes.len() > 28 {
@@ -253,12 +257,20 @@ fn file_el(id: u32, name: &str, ty: &str, extra: &str, children: &str) -> String
 
 fn corpus() -> Vec<(String, Vec<u8>)> {
     let mut v: Vec<(String, Vec<u8>)> = Vec::new();
-    let text: Vec<u8> = (0..3000u32).map(|i| b"hello xar "[(i % 10) as usize]).collect();
+    let text: Vec<u8> = (0..3000u32)
+        .map(|i| b"hello xar "[(i % 10) as usize])
+        .collect();
     let bin: Vec<u8> = (0..700u32).map(|i| (i * 7 + 3) as u8).collect();
 
     // every encoding and checksum combination
     for enc in ["none", "gzip", "bzip2", "xz", "lzma"] {
-        for (asum, esum) in [("sha1", "sha1"), ("md5", "md5"), ("none", "sha1"), ("sha1", "none"), ("none", "none")] {
+        for (asum, esum) in [
+            ("sha1", "sha1"),
+            ("md5", "md5"),
+            ("none", "sha1"),
+            ("sha1", "none"),
+            ("none", "none"),
+        ] {
             for toc_sum in ["sha1", "md5", "none"] {
                 let mut heap = Heap::new();
                 let d1 = data_body(&mut heap, &text, enc, asum, esum);
@@ -268,7 +280,10 @@ fn corpus() -> Vec<(String, Vec<u8>)> {
                     file_el(1, "a.txt", "file", &format!("<data>{d1}</data>"), ""),
                     file_el(2, "b.bin", "file", &format!("<data>{d2}</data>"), "")
                 );
-                v.push((format!("enc-{enc}-{asum}-{esum}-{toc_sum}"), build(&body, &heap, toc_sum)));
+                v.push((
+                    format!("enc-{enc}-{asum}-{esum}-{toc_sum}"),
+                    build(&body, &heap, toc_sum),
+                ));
             }
         }
     }
@@ -280,7 +295,13 @@ fn corpus() -> Vec<(String, Vec<u8>)> {
         let inner = format!(
             "{}{}",
             file_el(3, "inner.txt", "file", &format!("<data>{d}</data>"), ""),
-            file_el(4, "deeper", "directory", "", &file_el(5, "x", "file", "", ""))
+            file_el(
+                4,
+                "deeper",
+                "directory",
+                "",
+                &file_el(5, "x", "file", "", "")
+            )
         );
         let body = format!(
             "{}{}{}{}{}{}{}",
@@ -331,15 +352,19 @@ fn corpus() -> Vec<(String, Vec<u8>)> {
         let d = data_body(&mut heap, &text, "gzip", "sha1", "sha1");
         let body = format!(
             "{}{}{}{}",
-            file_el(1, "orig", "file", &format!("<data>{d}</data>"), "").replace("<type>file</type>", "<type link=\"original\">file</type>"),
-            file_el(2, "hl1", "hardlink", "", "").replace("<type>hardlink</type>", "<type link=\"1\">hardlink</type>"),
-            file_el(3, "hl2", "hardlink", "", "").replace("<type>hardlink</type>", "<type link=\"1\">hardlink</type>"),
-            file_el(4, "other", "hardlink", "", "").replace("<type>hardlink</type>", "<type link=\"5\">hardlink</type>"),
+            file_el(1, "orig", "file", &format!("<data>{d}</data>"), "")
+                .replace("<type>file</type>", "<type link=\"original\">file</type>"),
+            file_el(2, "hl1", "hardlink", "", "")
+                .replace("<type>hardlink</type>", "<type link=\"1\">hardlink</type>"),
+            file_el(3, "hl2", "hardlink", "", "")
+                .replace("<type>hardlink</type>", "<type link=\"1\">hardlink</type>"),
+            file_el(4, "other", "hardlink", "", "")
+                .replace("<type>hardlink</type>", "<type link=\"5\">hardlink</type>"),
         );
         v.push(("hardlinks".into(), build(&body, &heap, "sha1")));
-        let body = format!(
-            "{}",
-            file_el(1, "dbl", "file", "", "").replace("<type>file</type>", "<type link=\"original\" link=\"2\">file</type>"),
+        let body = file_el(1, "dbl", "file", "", "").replace(
+            "<type>file</type>",
+            "<type link=\"original\" link=\"2\">file</type>",
         );
         v.push(("hardlink-double".into(), build(&body, &heap, "sha1")));
     }
@@ -357,7 +382,7 @@ fn corpus() -> Vec<(String, Vec<u8>)> {
                      <ctime>2000-02-30T00:00:00Z</ctime>";
         let body = file_el(1, "flags", "file", extra, "");
         v.push(("flags-ext2-acl".into(), build(&body, &heap, "none")));
-        let body = format!(
+        let body = String::from(
             "<file id=\"1\"><name enctype=\"base64\">aGVsbG8gd29ybGQ=</name><type>file</type></file>\
              <file id=\"2\"><name enctype=\"base64\">QQ==</name><type>file</type></file>\
              <file id=\"3\"><name enctype=\"base64\">QUJD</name><type>file</type></file>\
@@ -415,8 +440,14 @@ fn corpus() -> Vec<(String, Vec<u8>)> {
         v.push(("truncated-toc".into(), good[..40].to_vec()));
         v.push(("truncated-data".into(), good[..good.len() - 10].to_vec()));
         // not xml
-        v.push(("not-xml".into(), build_raw(b"this is not xml", &heap, "none")));
-        v.push(("wrong-root".into(), build_raw(b"<foo><toc/></foo>", &heap, "none")));
+        v.push((
+            "not-xml".into(),
+            build_raw(b"this is not xml", &heap, "none"),
+        ));
+        v.push((
+            "wrong-root".into(),
+            build_raw(b"<foo><toc/></foo>", &heap, "none"),
+        ));
         v.push((
             "latin1-decl".into(),
             build_raw(b"<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><xar><toc><file id=\"1\"><name>caf\xe9</name><type>file</type></file></toc></xar>", &heap, "none"),
@@ -490,7 +521,11 @@ fn toc_starts_with_junk(d: &[u8]) -> bool {
     let mut inf = rs_zlib::Inflater::new(15).unwrap();
     let mut out = vec![0u8; 16];
     let (_, _, n) = inf.inflate(&d[28..], &mut out, 0);
-    n > 0 && !matches!(out[0], b'<' | b' ' | b'\t' | b'\r' | b'\n' | 0xEF | 0xFE | 0xFF)
+    n > 0
+        && !matches!(
+            out[0],
+            b'<' | b' ' | b'\t' | b'\r' | b'\n' | 0xEF | 0xFE | 0xFF
+        )
 }
 
 #[test]
@@ -518,12 +553,29 @@ fn mutations() {
         }
         if std::env::var("XM_PROGRESS").is_ok() {
             let _ = std::fs::write("/tmp/xm_cur.bin", &m);
-            eprintln!("round {round} len {} chunk {:?} none {}", m.len(), o.chunk_size, round % 7 == 0);
+            eprintln!(
+                "round {round} len {} chunk {:?} none {}",
+                m.len(),
+                o.chunk_size,
+                round % 7 == 0
+            );
         }
         if let Some(d) = diff_read(&m, &o) {
             if std::env::var("XM_COLLECT").is_ok() {
-                let _ = std::fs::write(format!("/tmp/claude-1005/s/932733413757/scratchpad/mut{round}.bin"), &m);
-                eprintln!("FAIL round {round}: {}", d.lines().take(3).collect::<Vec<_>>().join(" | ").chars().take(3000).collect::<String>());
+                let _ = std::fs::write(
+                    format!("/tmp/claude-1005/s/932733413757/scratchpad/mut{round}.bin"),
+                    &m,
+                );
+                eprintln!(
+                    "FAIL round {round}: {}",
+                    d.lines()
+                        .take(3)
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                        .chars()
+                        .take(3000)
+                        .collect::<String>()
+                );
                 continue;
             }
             let _ = std::fs::write(
@@ -534,7 +586,9 @@ fn mutations() {
         }
         n += 1;
     }
-    eprintln!("{n} compared, {skipped} skipped (C TOC loop never ends, or rs-xml prolog deviation)");
+    eprintln!(
+        "{n} compared, {skipped} skipped (C TOC loop never ends, or rs-xml prolog deviation)"
+    );
     assert_eq!(n + skipped, 2500);
     assert!(n >= 2000, "only {n} comparable mutations");
 }

@@ -54,9 +54,17 @@ fn wopts(options: &[&str]) -> WriteOptions {
 /// agree on the result.
 fn write_ok(what: &str, entries: &[EntrySpec], options: &[&str]) -> Vec<u8> {
     let rep = rs_write_archive(entries, &wopts(options));
-    assert!(rep.is_ok(), "{what}: write errors {:?} close {:?}", rep.errors, rep.close);
+    assert!(
+        rep.is_ok(),
+        "{what}: write errors {:?} close {:?}",
+        rep.errors,
+        rep.close
+    );
     assert_eq!(rep.format_code, 0xA0000);
-    assert_eq!(rep.format_name.as_ref().map(|b| b.0.clone()), Some(b"xar".to_vec()));
+    assert_eq!(
+        rep.format_name.as_ref().map(|b| b.0.clone()),
+        Some(b"xar".to_vec())
+    );
     if let Some(d) = diff_read(&rep.bytes, &read_opts()) {
         panic!("{what}: C reader and port reader disagree on the written archive: {d}");
     }
@@ -207,7 +215,12 @@ const UPSTREAM_OPTIONS: &[&str] = &[
 ];
 
 fn pn(e: &archive_oracle::ReadEntry) -> Vec<u8> {
-    e.entry.pathname.utf8.clone().map(|b| b.0).unwrap_or_default()
+    e.entry
+        .pathname
+        .utf8
+        .clone()
+        .map(|b| b.0)
+        .unwrap_or_default()
 }
 
 #[test]
@@ -223,10 +236,19 @@ fn upstream_write_format_xar() {
         // Only the wrong path is refused (ARCHIVE_FAILED).
         assert_eq!(rep.errors.len(), 1, "{what}: {:?}", rep.errors);
         let (call, idx, st) = &rep.errors[0];
-        assert_eq!((call.as_str(), *idx, st.code), ("write_header", Some(5), -25), "{what}");
         assert_eq!(
-            st.message.as_ref().map(|b| String::from_utf8_lossy(&b.0).to_string()),
-            Some("`dir/dir2/file4' is not directory, we cannot insert `dir/dir2/file4/wrong' ".to_string()),
+            (call.as_str(), *idx, st.code),
+            ("write_header", Some(5), -25),
+            "{what}"
+        );
+        assert_eq!(
+            st.message
+                .as_ref()
+                .map(|b| String::from_utf8_lossy(&b.0).to_string()),
+            Some(
+                "`dir/dir2/file4' is not directory, we cannot insert `dir/dir2/file4/wrong' "
+                    .to_string()
+            ),
             "{what}"
         );
         assert_eq!(rep.close.code, 0, "{what}");
@@ -250,8 +272,12 @@ fn upstream_write_format_xar() {
         assert_eq!(e.entry.mode, AE_IFREG | 0o755);
         assert_eq!(e.entry.nlink, 2);
         assert_eq!(e.entry.size, Some(8));
-        let mut x: Vec<(Vec<u8>, Vec<u8>)> =
-            e.entry.xattrs.iter().map(|(a, b)| (a.0.clone(), b.0.clone())).collect();
+        let mut x: Vec<(Vec<u8>, Vec<u8>)> = e
+            .entry
+            .xattrs
+            .iter()
+            .map(|(a, b)| (a.0.clone(), b.0.clone()))
+            .collect();
         x.sort();
         assert_eq!(
             x,
@@ -265,7 +291,10 @@ fn upstream_write_format_xar() {
         // "file2"
         let e = &es[1];
         assert_eq!(pn(e), b"file2");
-        assert_eq!(e.entry.symlink.utf8.as_ref().map(|b| b.0.clone()), Some(b"file".to_vec()));
+        assert_eq!(
+            e.entry.symlink.utf8.as_ref().map(|b| b.0.clone()),
+            Some(b"file".to_vec())
+        );
         assert_eq!(e.entry.mode, AE_IFLNK | 0o755);
         assert_eq!(e.entry.size, Some(0));
         // "dir/file"
@@ -277,7 +306,10 @@ fn upstream_write_format_xar() {
         // "dir/dir2/file4"
         let e = &es[3];
         assert_eq!(pn(e), b"dir/dir2/file4");
-        assert_eq!(e.entry.hardlink.utf8.as_ref().map(|b| b.0.clone()), Some(b"file".to_vec()));
+        assert_eq!(
+            e.entry.hardlink.utf8.as_ref().map(|b| b.0.clone()),
+            Some(b"file".to_vec())
+        );
         assert_eq!(e.entry.mode, AE_IFREG | 0o755);
         assert_eq!(e.entry.nlink, 2);
         assert_eq!(e.entry.size, Some(0));
@@ -293,7 +325,10 @@ fn upstream_write_format_xar() {
         assert_eq!(e.data, b"ghijklmn", "{what}");
 
         let (toc, _) = toc_of(&bytes);
-        assert!(toc.contains("<name enctype=\"base64\">ZmlsZfCflbQ=</name>"), "{what}: {toc}");
+        assert!(
+            toc.contains("<name enctype=\"base64\">ZmlsZfCflbQ=</name>"),
+            "{what}: {toc}"
+        );
     }
 }
 
@@ -400,11 +435,14 @@ fn toc_golden_default() {
 </xar>\n",
         glen = gz.len()
     );
-    assert_eq!(strip_creation_time(&toc), expect.replace("@T@", "@T@"));
+    assert_eq!(strip_creation_time(&toc), expect);
     // header: toc-checksum alg = sha1 (1); the TOC checksum starts the heap.
     assert_eq!(u32::from_be_bytes(bytes[24..28].try_into().unwrap()), 1);
     let clen = heap - 28;
-    assert_eq!(&bytes[heap..heap + 20], Sha1::digest(&bytes[28..28 + clen]).as_ref());
+    assert_eq!(
+        &bytes[heap..heap + 20],
+        Sha1::digest(&bytes[28..28 + clen]).as_ref()
+    );
 }
 
 fn between<'a>(s: &'a str, a: &str, b: &str) -> &'a str {
@@ -427,13 +465,23 @@ fn toc_checksum_and_header_algorithms() {
         ("toc-checksum=none", 0, 0),
         ("!toc-checksum", 0, 0),
     ] {
-        let bytes = write_ok(opt, &[f.clone()], &[opt]);
-        assert_eq!(u32::from_be_bytes(bytes[24..28].try_into().unwrap()), alg, "{opt}");
+        let bytes = write_ok(opt, std::slice::from_ref(&f), &[opt]);
+        assert_eq!(
+            u32::from_be_bytes(bytes[24..28].try_into().unwrap()),
+            alg,
+            "{opt}"
+        );
         let (toc, heap) = toc_of(&bytes);
         let clen = heap - 28;
         match alg {
-            1 => assert_eq!(&bytes[heap..heap + size], Sha1::digest(&bytes[28..heap]).as_ref()),
-            2 => assert_eq!(&bytes[heap..heap + size], Md5::digest(&bytes[28..heap]).as_ref()),
+            1 => assert_eq!(
+                &bytes[heap..heap + size],
+                Sha1::digest(&bytes[28..heap]).as_ref()
+            ),
+            2 => assert_eq!(
+                &bytes[heap..heap + size],
+                Md5::digest(&bytes[28..heap]).as_ref()
+            ),
             _ => assert!(!toc.contains("<checksum style=\"") || toc.contains("<file")),
         }
         assert_eq!(toc.contains("<checksum style=\""), size > 0, "{opt}");
@@ -481,13 +529,18 @@ fn flags_scripts_devices_hardlinks_in_toc() {
     l2.size = Some(0);
     let bytes = write_ok(
         "misc",
-        &[script, script2, flagged, chr, blk, fifo, sock, target, l1, l2],
+        &[
+            script, script2, flagged, chr, blk, fifo, sock, target, l1, l2,
+        ],
         &["compression=none"],
     );
     let (toc, _) = toc_of(&bytes);
     assert!(toc.contains("<content>\n"), "{toc}");
     assert!(toc.contains("<interpreter>/bin/sh</interpreter>"), "{toc}");
-    assert!(toc.contains("<interpreter>/usr/bin/env</interpreter>"), "{toc}");
+    assert!(
+        toc.contains("<interpreter>/usr/bin/env</interpreter>"),
+        "{toc}"
+    );
     assert!(toc.contains("<type>script</type>"), "{toc}");
     // BSD flags and ext2 flags: the xarname elements are written empty by the C
     assert!(toc.contains("<flags/>"), "{toc}");
@@ -497,12 +550,18 @@ fn flags_scripts_devices_hardlinks_in_toc() {
     assert!(toc.contains("<major>1</major>") && toc.contains("<minor>3</minor>"));
     assert!(toc.contains("<type>block special</type>"));
     assert!(toc.contains("<type>fifo</type>") && toc.contains("<type>socket</type>"));
-    assert!(toc.contains("<type link=\"original\">hardlink</type>"), "{toc}");
+    assert!(
+        toc.contains("<type link=\"original\">hardlink</type>"),
+        "{toc}"
+    );
     assert_eq!(toc.matches("<type link=\"").count(), 3, "{toc}");
     // "t" is file id N; l1 and l2 point at its id
     let es = rs_entries(&bytes);
     let l1 = es.iter().find(|e| pn(e) == b"l1").unwrap();
-    assert_eq!(l1.entry.hardlink.utf8.as_ref().map(|b| b.0.clone()), Some(b"t".to_vec()));
+    assert_eq!(
+        l1.entry.hardlink.utf8.as_ref().map(|b| b.0.clone()),
+        Some(b"t".to_vec())
+    );
     assert_eq!(l1.entry.nlink, 3);
     let t = es.iter().find(|e| pn(e) == b"t").unwrap();
     assert_eq!(t.data, b"shared");
@@ -511,7 +570,10 @@ fn flags_scripts_devices_hardlinks_in_toc() {
 #[test]
 fn virtual_directories_and_dup_entries() {
     let _g = locked(false);
-    let mut v = vec![EntrySpec::file("a/b/c/f1", b"1"), EntrySpec::file("a/b/f2", b"2")];
+    let mut v = vec![
+        EntrySpec::file("a/b/c/f1", b"1"),
+        EntrySpec::file("a/b/f2", b"2"),
+    ];
     // a directory that was only implied becomes real when it is written
     let mut d = EntrySpec::dir("a/b");
     d.mtime = ts(123, 0);
@@ -519,10 +581,16 @@ fn virtual_directories_and_dup_entries() {
     let bytes = write_ok("virtual", &v, &["compression=none"]);
     let (toc, _) = toc_of(&bytes);
     // "a" is virtual (name and type only)
-    assert!(toc.contains("<name>a</name>\n   <type>directory</type>\n   <file id=\"2\">"), "{toc}");
+    assert!(
+        toc.contains("<name>a</name>\n   <type>directory</type>\n   <file id=\"2\">"),
+        "{toc}"
+    );
     let es = rs_entries(&bytes);
     let names: Vec<Vec<u8>> = es.iter().map(pn).collect();
-    assert!(!names.contains(&b"a".to_vec()) && names.contains(&b"a/b".to_vec()), "{names:?}");
+    assert!(
+        !names.contains(&b"a".to_vec()) && names.contains(&b"a/b".to_vec()),
+        "{names:?}"
+    );
     let b = es.iter().find(|e| pn(e) == b"a/b").unwrap();
     assert_eq!(b.entry.mtime.map(|t| t.sec), Some(123));
 
@@ -532,8 +600,11 @@ fn virtual_directories_and_dup_entries() {
     let v = vec![EntrySpec::file("f", b"2"), EntrySpec::file("f", b"2")];
     let bytes = write_ok("dup", &v, &["compression=none"]);
     let (toc, _) = toc_of(&bytes);
-    assert!(toc.contains("<length>2</length>\n    <offset>21</offset>\n    <size>1</size>"), "{toc}");
-// a type clash is refused and the entry stays out
+    assert!(
+        toc.contains("<length>2</length>\n    <offset>21</offset>\n    <size>1</size>"),
+        "{toc}"
+    );
+    // a type clash is refused and the entry stays out
     let rep = rs_write_archive(
         &[EntrySpec::file("x", b"1"), EntrySpec::dir("x")],
         &wopts(&[]),
@@ -541,7 +612,11 @@ fn virtual_directories_and_dup_entries() {
     assert_eq!(rep.errors.len(), 1);
     assert_eq!(rep.errors[0].2.code, -25);
     assert_eq!(
-        rep.errors[0].2.message.as_ref().map(|b| String::from_utf8_lossy(&b.0).to_string()),
+        rep.errors[0]
+            .2
+            .message
+            .as_ref()
+            .map(|b| String::from_utf8_lossy(&b.0).to_string()),
         Some("Found duplicate entries `x' and its file type is different".to_string())
     );
 }
@@ -559,7 +634,10 @@ fn path_normalisation() {
     ];
     let bytes = write_ok("paths", &v, &["compression=none"]);
     let es = rs_entries(&bytes);
-    let names: Vec<String> = es.iter().map(|e| String::from_utf8_lossy(&pn(e)).to_string()).collect();
+    let names: Vec<String> = es
+        .iter()
+        .map(|e| String::from_utf8_lossy(&pn(e)).to_string())
+        .collect();
     // implied directories are not reported by the reader; they are in the TOC
     assert_eq!(names, ["x/y/z", "abs/path", "w", "p/r", "trail", "trail2"]);
     let (toc, _) = toc_of(&bytes);
@@ -580,7 +658,9 @@ fn opt_err(opts: &[&str]) -> Vec<(String, i32, Option<String>)> {
             (
                 c.clone(),
                 s.code,
-                s.message.as_ref().map(|b| String::from_utf8_lossy(&b.0).to_string()),
+                s.message
+                    .as_ref()
+                    .map(|b| String::from_utf8_lossy(&b.0).to_string()),
             )
         })
         .collect()
@@ -592,7 +672,11 @@ fn option_errors() {
     // Without a module name the C masks a FAILED from the format with "not handled" (WARN, as
     // no filter takes the option either).
     let e = opt_err(&["checksum=foo"]);
-    assert_eq!(e[0].2.as_deref(), Some("Undefined option: `checksum'"), "{e:?}");
+    assert_eq!(
+        e[0].2.as_deref(),
+        Some("Undefined option: `checksum'"),
+        "{e:?}"
+    );
     let e = opt_err(&["xar:checksum=foo"]);
     assert_eq!(e[0].1, -25, "{e:?}");
     assert_eq!(e[0].2.as_deref(), Some("Unknown checksum name: `foo'"));
@@ -692,10 +776,16 @@ fn read_back_matrix() {
                     (1, _) => "6",
                     _ => "9",
                 };
-                let opts = format!("compression={comp},compression-level={level},checksum={cs},toc-checksum={toc}");
+                let opts = format!(
+                    "compression={comp},compression-level={level},checksum={cs},toc-checksum={toc}"
+                );
                 let bytes = write_ok(&opts, &entries, &[opts.as_str()]);
                 let es = rs_entries(&bytes);
-                let find = |n: &str| es.iter().find(|e| pn(e) == n.as_bytes()).unwrap_or_else(|| panic!("{opts}: {n}"));
+                let find = |n: &str| {
+                    es.iter()
+                        .find(|e| pn(e) == n.as_bytes())
+                        .unwrap_or_else(|| panic!("{opts}: {n}"))
+                };
                 for spec in &entries {
                     let name = String::from_utf8(spec.pathname.clone().unwrap().0).unwrap();
                     let e = find(&name);
@@ -731,7 +821,10 @@ fn read_back_matrix() {
                     "xz" => "application/x-xz",
                     _ => "application/octet-stream",
                 };
-                assert!(tocx.contains(&format!("<encoding style=\"{enc}\"/>")), "{opts}");
+                assert!(
+                    tocx.contains(&format!("<encoding style=\"{enc}\"/>")),
+                    "{opts}"
+                );
                 assert_eq!(tocx.contains("<archived-checksum"), cs != "none", "{opts}");
                 combos += 1;
             }
@@ -775,4 +868,81 @@ fn many_entries_and_short_writes() {
     let bytes = write_ok("nosize", &[e], &[]);
     let es = rs_entries(&bytes);
     assert_eq!(es[0].entry.size, Some(0));
+}
+
+// -------------------------------------------------------------------------------------------------
+// the reference archives (made by the xar tool), rewritten by the port
+// -------------------------------------------------------------------------------------------------
+
+fn spec_of(e: &archive_oracle::ReadEntry) -> EntrySpec {
+    let r = &e.entry;
+    let u = |f: &archive_oracle::StrField| f.utf8.clone();
+    EntrySpec {
+        pathname: u(&r.pathname),
+        filetype: r.filetype,
+        perm: r.perm,
+        uid: r.uid,
+        gid: r.gid,
+        uname: u(&r.uname),
+        gname: u(&r.gname),
+        size: r.size,
+        atime: r.atime,
+        ctime: r.ctime,
+        mtime: r.mtime,
+        hardlink: u(&r.hardlink),
+        symlink: u(&r.symlink),
+        dev: r.dev,
+        ino: r.ino,
+        nlink: Some(r.nlink),
+        rdevmajor: r.rdevmajor,
+        rdevminor: r.rdevminor,
+        fflags_text: r.fflags_text.clone(),
+        xattrs: r.xattrs.clone(),
+        data: e.data.clone(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn rewrite_reference_archives() {
+    let _g = locked(false);
+    let mut n = 0;
+    for name in list_uu("xar") {
+        let orig = uudecode_file(&name);
+        let rep = rs_read_archive(&orig, &read_opts());
+        let specs: Vec<EntrySpec> = rep
+            .entries
+            .iter()
+            .filter(|e| e.entry.pathname.utf8.is_some())
+            .map(spec_of)
+            .collect();
+        if specs.is_empty() {
+            continue;
+        }
+        for comp in ["gzip", "none", "xz"] {
+            let w = rs_write_archive(&specs, &wopts(&[&format!("compression={comp}")]));
+            let bytes = w.bytes;
+            if let Some(d) = diff_read(&bytes, &read_opts()) {
+                panic!("{name} {comp}: C reader and port reader disagree: {d}");
+            }
+            let back = rs_read_archive(&bytes, &read_opts());
+            // same non-implied entries, same content
+            let want: Vec<&archive_oracle::ReadEntry> = rep
+                .entries
+                .iter()
+                .filter(|e| e.entry.pathname.utf8.is_some())
+                .collect();
+            assert_eq!(back.entries.len(), want.len(), "{name} {comp}");
+            for (b, o) in back.entries.iter().zip(want) {
+                assert_eq!(pn(b), pn(o), "{name} {comp}");
+                assert_eq!(b.entry.filetype, o.entry.filetype, "{name} {comp}");
+                assert_eq!(b.entry.perm, o.entry.perm, "{name} {comp}");
+                assert_eq!(b.entry.uid, o.entry.uid, "{name} {comp}");
+                assert_eq!(b.entry.mtime, o.entry.mtime, "{name} {comp}");
+                assert_eq!(b.data, o.data, "{name} {comp}");
+            }
+            n += 1;
+        }
+    }
+    assert!(n >= 2, "{n}");
 }

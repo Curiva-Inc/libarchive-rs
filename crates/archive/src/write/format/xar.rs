@@ -206,7 +206,7 @@ struct HardLink {
 
 /// The universal zstream (C: `struct la_zstream`'s `real_stream`).
 enum Enc {
-    Gzip(rs_zlib::Deflater),
+    Gzip(Box<rs_zlib::Deflater>),
     Bzip2(rs_bzip2::Compressor),
     Lzma(Box<rs_lzma::common::stream::Stream>),
 }
@@ -269,7 +269,7 @@ impl Zs {
             rs_zlib::Z_DEFAULT_STRATEGY,
         ) {
             Ok(d) => {
-                self.enc = Some(Enc::Gzip(d));
+                self.enc = Some(Enc::Gzip(Box::new(d)));
                 Status::Ok
             }
             Err(_) => {
@@ -302,7 +302,12 @@ impl Zs {
         }
     }
 
-    fn lzma_init_result(&mut self, ar: &mut ArchiveWrite, r: rs_lzma::common::types::Ret, s: rs_lzma::common::stream::Stream) -> Status {
+    fn lzma_init_result(
+        &mut self,
+        ar: &mut ArchiveWrite,
+        r: rs_lzma::common::types::Ret,
+        s: rs_lzma::common::stream::Stream,
+    ) -> Status {
         use rs_lzma::common::types::Ret;
         match r {
             Ret::Ok => {
@@ -346,7 +351,9 @@ impl Zs {
     /// C: `compression_init_encoder_xz`
     fn init_xz(&mut self, ar: &mut ArchiveWrite, level: i32) -> Status {
         use rs_lzma::common::stream::Stream;
-        use rs_lzma::common::types::{Check, Filter, FilterOptions, LzmaOptions, LZMA_FILTER_LZMA2};
+        use rs_lzma::common::types::{
+            Check, Filter, FilterOptions, LzmaOptions, LZMA_FILTER_LZMA2,
+        };
         if self.valid() {
             self.end(ar);
         }
@@ -382,7 +389,11 @@ impl Zs {
                 let (r, used, prod) = d.deflate(
                     input,
                     output,
-                    if finish { rs_zlib::Z_FINISH } else { rs_zlib::Z_NO_FLUSH },
+                    if finish {
+                        rs_zlib::Z_FINISH
+                    } else {
+                        rs_zlib::Z_NO_FLUSH
+                    },
                 );
                 self.total_out += prod as u64;
                 let z = match r {
@@ -405,7 +416,11 @@ impl Zs {
                 let res = c.compress(
                     input,
                     output,
-                    if finish { rs_bzip2::BZ_FINISH } else { rs_bzip2::BZ_RUN },
+                    if finish {
+                        rs_bzip2::BZ_FINISH
+                    } else {
+                        rs_bzip2::BZ_RUN
+                    },
                 );
                 self.total_out += res.produced as u64;
                 let z = match res.status {
@@ -541,7 +556,9 @@ fn xmlwrite_time(
 ) -> Result<(), Status> {
     // DEVIATION: a time whose year does not fit an `int` (where the C's gmtime_r fails and
     // strftime formats an uninitialised struct) is written as the epoch.
-    let tm = crate::time::gmtime(t).or_else(|| crate::time::gmtime(0)).unwrap_or_default();
+    let tm = crate::time::gmtime(t)
+        .or_else(|| crate::time::gmtime(0))
+        .unwrap_or_default();
     let mut s = format!(
         "{}-{:02}-{:02}T{:02}:{:02}:{:02}",
         tm.tm_year as i64 + 1900,
@@ -1064,7 +1081,6 @@ impl XarWriter {
         let parentdir = self.files[file].parentdir.clone();
         let fnb: &[u8] = &parentdir;
         let mut fnpos = 0usize;
-        let np: Option<usize>;
 
         // If the path of the parent directory of `file' entry is the same as the path of
         // `cur_dirent', add isoent to `cur_dirent'.
@@ -1114,7 +1130,7 @@ impl XarWriter {
             }
             dent = n;
         }
-        np = found;
+        let np = found;
         if np.is_none() {
             // Create virtual parent directories.
             while fnpos < fnb.len() {
@@ -1244,7 +1260,12 @@ impl XarWriter {
 
     /// C: `write_to_temp`
     fn write_to_temp(&mut self, ar: &mut ArchiveWrite, off: usize, s: usize) -> Status {
-        write_temp(ar, &mut self.temp, &mut self.temp_offset, &self.wbuff[off..off + s])
+        write_temp(
+            ar,
+            &mut self.temp,
+            &mut self.temp_offset,
+            &self.wbuff[off..off + s],
+        )
     }
 
     /// C: `xar_compression_init_encoder`
@@ -1312,12 +1333,9 @@ impl XarWriter {
 
             let mut in_pos = 0usize;
             loop {
-                let (r, used, prod) = self.stream.code(
-                    ar,
-                    &value[in_pos..],
-                    &mut self.wbuff[self.out_used..],
-                    true,
-                );
+                let (r, used, prod) =
+                    self.stream
+                        .code(ar, &value[in_pos..], &mut self.wbuff[self.out_used..], true);
                 in_pos += used;
                 self.out_used += prod;
                 if r == ZRet::Fatal {
@@ -1410,7 +1428,11 @@ impl XarWriter {
                 if buff[off] == b' ' {
                     off += 1;
                 }
-                let end = if rsize - off > PATH_MAX { off + PATH_MAX } else { rsize };
+                let end = if rsize - off > PATH_MAX {
+                    off + PATH_MAX
+                } else {
+                    rsize
+                };
                 let mut i = off;
                 while i < end && !matches!(buff[i], 0 | b'\n' | b'\r' | b' ' | b'\t') {
                     i += 1;
@@ -1607,7 +1629,12 @@ impl XarWriter {
         }
     }
 
-    fn start_file_element(&mut self, ar: &mut ArchiveWrite, w: &mut Writer, np: usize) -> Result<(), Status> {
+    fn start_file_element(
+        &mut self,
+        ar: &mut ArchiveWrite,
+        w: &mut Writer,
+        np: usize,
+    ) -> Result<(), Status> {
         x_start(ar, w, "file")?;
         x_attrf(ar, w, "id", &self.files[np].id.to_string())
     }
@@ -1635,7 +1662,12 @@ impl XarWriter {
         let algsize = getalgsize(self.opt_toc_sumalg);
         if algsize != 0 {
             x_start(ar, &mut w, "checksum")?;
-            x_attr(ar, &mut w, "style", getalgname(self.opt_toc_sumalg).unwrap_or(""))?;
+            x_attr(
+                ar,
+                &mut w,
+                "style",
+                getalgname(self.opt_toc_sumalg).unwrap_or(""),
+            )?;
             // Record the offset of the value of checksum of TOC
             xmlwrite_string(ar, &mut w, "offset", Some("0"))?;
             // Record the size of the value of checksum of TOC
@@ -1739,7 +1771,9 @@ impl XarWriter {
     /// C: `copy_out`
     fn copy_out(&mut self, ar: &mut ArchiveWrite, offset: u64, mut length: u64) -> Status {
         let seek_ok = match self.temp.as_mut() {
-            Some(f) => f.seek(SeekFrom::Start(offset)).map_err(|e| e.raw_os_error().unwrap_or(0)),
+            Some(f) => f
+                .seek(SeekFrom::Start(offset))
+                .map_err(|e| e.raw_os_error().unwrap_or(0)),
             None => Err(0),
         };
         if let Err(errno) = seek_ok {
@@ -1808,19 +1842,17 @@ fn write_temp(ar: &mut ArchiveWrite, temp: &mut Option<File>, off: &mut u64, buf
 
 impl FormatWriter for XarWriter {
     /// C: xar_options
-    fn options(
-        &mut self,
-        ar: &mut ArchiveWrite,
-        key: &str,
-        value: Option<&str>,
-    ) -> Option<Status> {
+    fn options(&mut self, ar: &mut ArchiveWrite, key: &str, value: Option<&str>) -> Option<Status> {
         if key == "checksum" {
             match value {
                 None | Some("none") => self.opt_sumalg = SumAlg::None,
                 Some("sha1") => self.opt_sumalg = SumAlg::Sha1,
                 Some("md5") => self.opt_sumalg = SumAlg::Md5,
                 Some(v) => {
-                    ar.set_error(ARCHIVE_ERRNO_MISC, format!("Unknown checksum name: `{}'", v));
+                    ar.set_error(
+                        ARCHIVE_ERRNO_MISC,
+                        format!("Unknown checksum name: `{}'", v),
+                    );
                     return Some(Status::Failed);
                 }
             }
@@ -1864,7 +1896,10 @@ impl FormatWriter for XarWriter {
                 Some("sha1") => self.opt_toc_sumalg = SumAlg::Sha1,
                 Some("md5") => self.opt_toc_sumalg = SumAlg::Md5,
                 Some(v) => {
-                    ar.set_error(ARCHIVE_ERRNO_MISC, format!("Unknown checksum name: `{}'", v));
+                    ar.set_error(
+                        ARCHIVE_ERRNO_MISC,
+                        format!("Unknown checksum name: `{}'", v),
+                    );
                     return Some(Status::Failed);
                 }
             }
@@ -1959,7 +1994,11 @@ impl FormatWriter for XarWriter {
             }
             let algsize = getalgsize(self.opt_toc_sumalg);
             if algsize > 0 {
-                let sk = self.temp.as_mut().unwrap().seek(SeekFrom::Start(algsize as u64));
+                let sk = self
+                    .temp
+                    .as_mut()
+                    .unwrap()
+                    .seek(SeekFrom::Start(algsize as u64));
                 if let Err(e) = sk {
                     ar.set_error(e.raw_os_error().unwrap_or(0), "lseek failed");
                     return Status::Fatal;
