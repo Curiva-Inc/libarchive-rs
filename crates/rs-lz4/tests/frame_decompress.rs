@@ -24,24 +24,44 @@ const MAXC: usize = usize::MAX;
 fn run_dec(label: &str, input: &[u8], pat: Pat, dict: Option<&[u8]>) -> (Option<Vec<u8>>, usize) {
     let mut c = o::FDctx::new();
     let mut r = f::Dctx::new(f::VERSION);
-    let dopts_c = o::DecompressOptions { stable_dst: pat.contiguous as u32, skip_checksums: pat.skip_checksums as u32, reserved1: 0, reserved0: 0 };
-    let dopts_r = f::DecompressOptions { stable_dst: pat.contiguous as u32, skip_checksums: pat.skip_checksums as u32 };
+    let dopts_c = o::DecompressOptions {
+        stable_dst: pat.contiguous as u32,
+        skip_checksums: pat.skip_checksums as u32,
+        reserved1: 0,
+        reserved0: 0,
+    };
+    let dopts_r = f::DecompressOptions {
+        stable_dst: pat.contiguous as u32,
+        skip_checksums: pat.skip_checksums as u32,
+    };
     let use_opts = pat.skip_checksums || pat.contiguous;
     let mut pos = 0usize;
     let mut out: Vec<u8> = Vec::new();
     let mut stall = 0;
     let mut calls = 0usize;
     // contiguous mode: a single big output buffer, each call gets the next window
-    let big_cap = if pat.contiguous { input.len().saturating_mul(260).clamp(1 << 16, 1 << 26) + (16 << 20) } else { 0 };
+    let big_cap = if pat.contiguous {
+        input.len().saturating_mul(260).clamp(1 << 16, 1 << 26) + (16 << 20)
+    } else {
+        0
+    };
     let mut big_c = vec![0u8; if pat.contiguous { big_cap } else { 0 }];
     let mut big_r = vec![0u8; if pat.contiguous { big_cap } else { 0 }];
     let mut first = true;
     loop {
         calls += 1;
         assert!(calls < 3_000_000, "{label}: runaway");
-        let end = if pat.in_chunk == MAXC { input.len() } else { (pos + pat.in_chunk).min(input.len()) };
+        let end = if pat.in_chunk == MAXC {
+            input.len()
+        } else {
+            (pos + pat.in_chunk).min(input.len())
+        };
         let src = &input[pos..end];
-        let cap = if pat.out_cap == MAXC { 1 << 20 } else { pat.out_cap };
+        let cap = if pat.out_cap == MAXC {
+            1 << 20
+        } else {
+            pat.out_cap
+        };
         let (a, b);
         let mut cb;
         let mut rb;
@@ -58,7 +78,11 @@ fn run_dec(label: &str, input: &[u8], pat: Pat, dict: Option<&[u8]>) -> (Option<
                 panic!("{label} {pat:?}: C ok but port error");
             }
             if !f::is_error(rc_) {
-                assert_eq!(big_c[at..at + dc_], big_r[at..at + b.dst_written], "{label} {pat:?}: call {calls} output bytes (contiguous)");
+                assert_eq!(
+                    big_c[at..at + dc_],
+                    big_r[at..at + b.dst_written],
+                    "{label} {pat:?}: call {calls} output bytes (contiguous)"
+                );
                 cb = big_c[at..at + dc_].to_vec();
                 rb = big_r[at..at + b.dst_written].to_vec();
             }
@@ -81,14 +105,30 @@ fn run_dec(label: &str, input: &[u8], pat: Pat, dict: Option<&[u8]>) -> (Option<
         first = false;
         let hint_c = a.0;
         let hint_r = code(b.hint);
-        assert_eq!(hint_c, hint_r, "{label} {pat:?}: call {calls} at in-pos {pos}: hint/error ({} vs {})", o::f_error_name(hint_c), o::f_error_name(hint_r));
+        assert_eq!(
+            hint_c,
+            hint_r,
+            "{label} {pat:?}: call {calls} at in-pos {pos}: hint/error ({} vs {})",
+            o::f_error_name(hint_c),
+            o::f_error_name(hint_r)
+        );
         if f::is_error(hint_c) {
             return (None, calls);
         }
-        assert_eq!(a.1, b.src_consumed, "{label} {pat:?}: call {calls}: src consumed");
-        assert_eq!(a.2, b.dst_written, "{label} {pat:?}: call {calls}: dst written");
+        assert_eq!(
+            a.1, b.src_consumed,
+            "{label} {pat:?}: call {calls}: src consumed"
+        );
+        assert_eq!(
+            a.2, b.dst_written,
+            "{label} {pat:?}: call {calls}: dst written"
+        );
         if !pat.contiguous {
-            assert_eq!(cb[..a.2], rb[..b.dst_written], "{label} {pat:?}: call {calls}: output bytes");
+            assert_eq!(
+                cb[..a.2],
+                rb[..b.dst_written],
+                "{label} {pat:?}: call {calls}: output bytes"
+            );
         }
         out.extend_from_slice(&cb[..a.2]);
         pos += a.1;
@@ -111,23 +151,80 @@ fn run_dec(label: &str, input: &[u8], pat: Pat, dict: Option<&[u8]>) -> (Option<
 
 fn pats_small() -> Vec<Pat> {
     let mut v = vec![];
-    for (i, o_) in [(MAXC, MAXC), (MAXC, 1), (MAXC, 7), (MAXC, 4096), (1, MAXC), (1, 1), (3, 100), (4096, 4096), (100_000, 65537), (17, 3)] {
-        v.push(Pat { in_chunk: i, out_cap: o_, skip_checksums: false, contiguous: false });
+    for (i, o_) in [
+        (MAXC, MAXC),
+        (MAXC, 1),
+        (MAXC, 7),
+        (MAXC, 4096),
+        (1, MAXC),
+        (1, 1),
+        (3, 100),
+        (4096, 4096),
+        (100_000, 65537),
+        (17, 3),
+    ] {
+        v.push(Pat {
+            in_chunk: i,
+            out_cap: o_,
+            skip_checksums: false,
+            contiguous: false,
+        });
     }
-    v.push(Pat { in_chunk: MAXC, out_cap: MAXC, skip_checksums: true, contiguous: false });
-    v.push(Pat { in_chunk: 5, out_cap: 11, skip_checksums: true, contiguous: false });
-    v.push(Pat { in_chunk: MAXC, out_cap: 300, skip_checksums: false, contiguous: true });
-    v.push(Pat { in_chunk: 1000, out_cap: 70_000, skip_checksums: false, contiguous: true });
+    v.push(Pat {
+        in_chunk: MAXC,
+        out_cap: MAXC,
+        skip_checksums: true,
+        contiguous: false,
+    });
+    v.push(Pat {
+        in_chunk: 5,
+        out_cap: 11,
+        skip_checksums: true,
+        contiguous: false,
+    });
+    v.push(Pat {
+        in_chunk: MAXC,
+        out_cap: 300,
+        skip_checksums: false,
+        contiguous: true,
+    });
+    v.push(Pat {
+        in_chunk: 1000,
+        out_cap: 70_000,
+        skip_checksums: false,
+        contiguous: true,
+    });
     v
 }
 
 fn pats_big() -> Vec<Pat> {
     let mut v = vec![];
-    for (i, o_) in [(MAXC, MAXC), (MAXC, 1000), (4096, 4096), (100_000, 65537), (777, 9999)] {
-        v.push(Pat { in_chunk: i, out_cap: o_, skip_checksums: false, contiguous: false });
+    for (i, o_) in [
+        (MAXC, MAXC),
+        (MAXC, 1000),
+        (4096, 4096),
+        (100_000, 65537),
+        (777, 9999),
+    ] {
+        v.push(Pat {
+            in_chunk: i,
+            out_cap: o_,
+            skip_checksums: false,
+            contiguous: false,
+        });
     }
-    v.push(Pat { in_chunk: MAXC, out_cap: MAXC, skip_checksums: true, contiguous: false });
-    v.push(Pat { in_chunk: 50_000, out_cap: 123_457, skip_checksums: false, contiguous: true });
+    v.push(Pat {
+        in_chunk: MAXC,
+        out_cap: MAXC,
+        skip_checksums: true,
+        contiguous: false,
+    });
+    v.push(Pat {
+        in_chunk: 50_000,
+        out_cap: 123_457,
+        skip_checksums: false,
+        contiguous: true,
+    });
     v
 }
 
@@ -172,7 +269,10 @@ fn valid_streams(seed: u64, count: usize, max_len: usize) -> Vec<(Vec<u8>, Vec<u
         if i % 5 == 0 {
             let d2 = text(1 + r.below(500) as usize, r.next());
             let p2 = random_prefs(&mut r, d2.len());
-            frame.extend(skippable(r.below(16) as u32, &random(r.below(40) as usize, r.next())));
+            frame.extend(skippable(
+                r.below(16) as u32,
+                &random(r.below(40) as usize, r.next()),
+            ));
             frame.extend(make_frame(&d2, &p2));
             expect.extend(&d2);
         }
@@ -200,7 +300,11 @@ fn header_size_and_frame_info() {
             assert_eq!(cr, code(rr), "get_frame_info stream {si} n {n}: ret");
             if !f::is_error(cr) {
                 assert_eq!(cn, rn, "get_frame_info consumed");
-                assert_eq!(conv_finfo(&ci), ri.expect("info"), "get_frame_info info stream {si}");
+                assert_eq!(
+                    conv_finfo(&ci),
+                    ri.expect("info"),
+                    "get_frame_info info stream {si}"
+                );
             }
         }
     }
@@ -221,7 +325,13 @@ fn header_size_and_frame_info() {
             let mut r = f::Dctx::new(f::VERSION);
             let (cr, cn, ci) = c.get_frame_info(&m);
             let (rn, rr, ri) = r.get_frame_info(&m);
-            assert_eq!(cr, code(rr), "mut get_frame_info stream {si}: {} vs {}", o::f_error_name(cr), o::f_error_name(code(rr)));
+            assert_eq!(
+                cr,
+                code(rr),
+                "mut get_frame_info stream {si}: {} vs {}",
+                o::f_error_name(cr),
+                o::f_error_name(code(rr))
+            );
             if !f::is_error(cr) {
                 assert_eq!(cn, rn);
                 assert_eq!(conv_finfo(&ci), ri.expect("info"));
@@ -249,7 +359,12 @@ fn valid_streams_all_patterns() {
 #[test]
 fn valid_big_streams() {
     let mut r = Rng::new(4);
-    let datas = [mixed(3_000_000, 5), text(1_200_000, 6), random(300_000, 7), runs(5_000_000, 8)];
+    let datas = [
+        mixed(3_000_000, 5),
+        text(1_200_000, 6),
+        random(300_000, 7),
+        runs(5_000_000, 8),
+    ];
     for (di, data) in datas.iter().enumerate() {
         for _ in 0..3 {
             let p = random_prefs(&mut r, data.len());
@@ -279,8 +394,18 @@ fn dictionary_frames() {
                 assert!(!f::is_error(n));
                 let frame = &b[..n];
                 for pat in [
-                    Pat { in_chunk: MAXC, out_cap: MAXC, skip_checksums: false, contiguous: false },
-                    Pat { in_chunk: 1000, out_cap: 333, skip_checksums: false, contiguous: false },
+                    Pat {
+                        in_chunk: MAXC,
+                        out_cap: MAXC,
+                        skip_checksums: false,
+                        contiguous: false,
+                    },
+                    Pat {
+                        in_chunk: 1000,
+                        out_cap: 333,
+                        skip_checksums: false,
+                        contiguous: false,
+                    },
                 ] {
                     let (out, _) = run_dec("dict", frame, pat, Some(d));
                     assert_eq!(out.expect("no error"), data, "dict decode");
@@ -376,7 +501,12 @@ fn mutate_stream(frame: &[u8], r: &mut Rng) -> Vec<u8> {
 fn random_pat(r: &mut Rng) -> Pat {
     let in_chunk = [MAXC, 1, 2, 5, 13, 64, 1000][r.below(7) as usize];
     let out_cap = [MAXC, 1, 3, 17, 100, 4096, 70_000][r.below(7) as usize];
-    Pat { in_chunk, out_cap, skip_checksums: r.below(6) == 0, contiguous: r.below(10) == 0 }
+    Pat {
+        in_chunk,
+        out_cap,
+        skip_checksums: r.below(6) == 0,
+        contiguous: r.below(10) == 0,
+    }
 }
 
 #[test]
@@ -384,9 +514,24 @@ fn truncated_streams_every_prefix() {
     for (si, (_d, frame)) in valid_streams(6, 24, 600).into_iter().enumerate() {
         for n in 0..frame.len() {
             for pat in [
-                Pat { in_chunk: MAXC, out_cap: MAXC, skip_checksums: false, contiguous: false },
-                Pat { in_chunk: MAXC, out_cap: 1, skip_checksums: false, contiguous: false },
-                Pat { in_chunk: 3, out_cap: 5, skip_checksums: false, contiguous: false },
+                Pat {
+                    in_chunk: MAXC,
+                    out_cap: MAXC,
+                    skip_checksums: false,
+                    contiguous: false,
+                },
+                Pat {
+                    in_chunk: MAXC,
+                    out_cap: 1,
+                    skip_checksums: false,
+                    contiguous: false,
+                },
+                Pat {
+                    in_chunk: 3,
+                    out_cap: 5,
+                    skip_checksums: false,
+                    contiguous: false,
+                },
             ] {
                 let _ = run_dec(&format!("trunc#{si}/{n}"), &frame[..n], pat, None);
             }
@@ -436,7 +581,14 @@ fn garbage_and_tiny_buffers() {
             }
             _ => {
                 // valid-looking header with the right checksum, garbage blocks
-                let mut h = vec![0x04, 0x22, 0x4D, 0x18, 0x60 | (r.below(16) as u8 & 0x1C), (4 + r.below(4) as u8) << 4];
+                let mut h = vec![
+                    0x04,
+                    0x22,
+                    0x4D,
+                    0x18,
+                    0x60 | (r.below(16) as u8 & 0x1C),
+                    (4 + r.below(4) as u8) << 4,
+                ];
                 let hc = (rs_lz4::xxh32::xxh32(&h[4..], 0) >> 8) as u8;
                 h.push(hc);
                 h.extend(g);
@@ -450,7 +602,17 @@ fn garbage_and_tiny_buffers() {
     for magic in [0x184C_2102u32, 0x184D_2203, 0x184D_2A4F, 0x184D_2A60, 0] {
         let mut v = magic.to_le_bytes().to_vec();
         v.extend(random(20, magic as u64));
-        let _ = run_dec("magic", &v, Pat { in_chunk: MAXC, out_cap: MAXC, skip_checksums: false, contiguous: false }, None);
+        let _ = run_dec(
+            "magic",
+            &v,
+            Pat {
+                in_chunk: MAXC,
+                out_cap: MAXC,
+                skip_checksums: false,
+                contiguous: false,
+            },
+            None,
+        );
     }
     // skippable frames of assorted sizes (incl. huge declared size with little data)
     for sz in [0u32, 1, 7, 100, 70_000, 0xFFFF_FFFF] {
@@ -489,8 +651,18 @@ fn crafted_headers() {
                 h.extend(rs_lz4::xxh32::xxh32(b"hello", 0).to_le_bytes());
             }
             for pat in [
-                Pat { in_chunk: MAXC, out_cap: MAXC, skip_checksums: false, contiguous: false },
-                Pat { in_chunk: 1, out_cap: 2, skip_checksums: false, contiguous: false },
+                Pat {
+                    in_chunk: MAXC,
+                    out_cap: MAXC,
+                    skip_checksums: false,
+                    contiguous: false,
+                },
+                Pat {
+                    in_chunk: 1,
+                    out_cap: 2,
+                    skip_checksums: false,
+                    contiguous: false,
+                },
             ] {
                 let _ = run_dec(&format!("crafted flg={flg:#x} bd={bd:#x}"), &h, pat, None);
             }

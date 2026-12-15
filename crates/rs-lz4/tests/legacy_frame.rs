@@ -11,7 +11,11 @@ fn oracle_legacy(src: &[u8], level: i32) -> Vec<u8> {
     let bound_big = o::compress_bound(legacy::BLOCK_SIZE as i32) as usize;
     for chunk in src.chunks(legacy::BLOCK_SIZE) {
         let mut b = vec![0u8; bound_big];
-        let n = if level < 3 { o::compress_fast(chunk, &mut b, 1) } else { o::compress_hc(chunk, &mut b, level) };
+        let n = if level < 3 {
+            o::compress_fast(chunk, &mut b, 1)
+        } else {
+            o::compress_hc(chunk, &mut b, level)
+        };
         assert!(n > 0);
         out.extend((n as u32).to_le_bytes());
         out.extend_from_slice(&b[..n as usize]);
@@ -33,11 +37,19 @@ fn encoder_matches_lz4_tool_recipe() {
         for &l in levels {
             let a = oracle_legacy(data, l);
             let b = legacy::compress(data, l);
-            assert!(a == b, "{name} level {l}: legacy stream differs ({} vs {} bytes)", a.len(), b.len());
+            assert!(
+                a == b,
+                "{name} level {l}: legacy stream differs ({} vs {} bytes)",
+                a.len(),
+                b.len()
+            );
         }
     }
     // empty input gives the bare magic
-    assert_eq!(legacy::compress(&[], 1), 0x184C_2102u32.to_le_bytes().to_vec());
+    assert_eq!(
+        legacy::compress(&[], 1),
+        0x184C_2102u32.to_le_bytes().to_vec()
+    );
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -48,7 +60,9 @@ enum Ref {
 }
 
 fn reference(input: &[u8]) -> Option<Ref> {
-    if input.len() < 4 || u32::from_le_bytes([input[0], input[1], input[2], input[3]]) != 0x184C_2102 {
+    if input.len() < 4
+        || u32::from_le_bytes([input[0], input[1], input[2], input[3]]) != 0x184C_2102
+    {
         return None;
     }
     let bound = o::compress_bound(legacy::BLOCK_SIZE as i32) as u32;
@@ -57,7 +71,11 @@ fn reference(input: &[u8]) -> Option<Ref> {
     let mut first = true;
     loop {
         if input.len() - pos < 4 {
-            return Some(if first { Ref::Truncated } else { Ref::Ok(out, pos) });
+            return Some(if first {
+                Ref::Truncated
+            } else {
+                Ref::Ok(out, pos)
+            });
         }
         let c = u32::from_le_bytes([input[pos], input[pos + 1], input[pos + 2], input[pos + 3]]);
         if c > bound {
@@ -85,7 +103,13 @@ fn check(label: &str, input: &[u8]) {
         Err(legacy::Error::Truncated) => Ref::Truncated,
         Err(legacy::Error::DecompressionFailed) => Ref::Failed,
     });
-    assert!(want == got, "{label}: decoder differs (len {}): want {:?} got {:?}", input.len(), want.as_ref().map(summ), got.as_ref().map(summ));
+    assert!(
+        want == got,
+        "{label}: decoder differs (len {}): want {:?} got {:?}",
+        input.len(),
+        want.as_ref().map(summ),
+        got.as_ref().map(summ)
+    );
 }
 
 fn summ(r: &Ref) -> String {
@@ -103,7 +127,10 @@ fn decoder_valid_roundtrip_and_concatenation() {
             let enc = legacy::compress(&s.data, l);
             if s.data.is_empty() {
                 // libarchive reports a bare magic as "truncated lz4 input"
-                assert_eq!(legacy::decompress_stream(&enc), Some(Err(legacy::Error::Truncated)));
+                assert_eq!(
+                    legacy::decompress_stream(&enc),
+                    Some(Err(legacy::Error::Truncated))
+                );
                 check(&s.name, &enc);
                 continue;
             }
@@ -116,7 +143,12 @@ fn decoder_valid_roundtrip_and_concatenation() {
             cat.extend(0x184D_2204u32.to_le_bytes());
             cat.extend(random(30, 5));
             let (out2, used2) = legacy::decompress_stream(&cat).unwrap().unwrap();
-            assert_eq!((out2, used2), (s.data.clone(), enc.len()), "{} concatenation", s.name);
+            assert_eq!(
+                (out2, used2),
+                (s.data.clone(), enc.len()),
+                "{} concatenation",
+                s.name
+            );
             check(&s.name, &cat);
         }
     }
@@ -131,7 +163,13 @@ fn decoder_valid_roundtrip_and_concatenation() {
 
 #[test]
 fn decoder_truncated_and_mutated() {
-    let datas = [text(5000, 1), mixed(30_000, 2), random(2000, 3), runs(9000, 4), vec![7u8; 1]];
+    let datas = [
+        text(5000, 1),
+        mixed(30_000, 2),
+        random(2000, 3),
+        runs(9000, 4),
+        vec![7u8; 1],
+    ];
     for (si, data) in datas.iter().enumerate() {
         let enc = legacy::compress(data, if si % 2 == 0 { 1 } else { 9 });
         for n in 0..enc.len().min(400) {

@@ -36,13 +36,22 @@ impl Blocks {
             big.extend_from_slice(dict);
             big.extend_from_slice(data);
         }
-        Blocks { mode, big, dict_len: dict.len(), sep: vec![], pos: 0 }
+        Blocks {
+            mode,
+            big,
+            dict_len: dict.len(),
+            sep: vec![],
+            pos: 0,
+        }
     }
     /// `(pointer, len)` of the next block; the memory stays alive as long as `self`.
     fn next(&mut self, data: &[u8], n: usize) -> (*const u8, usize) {
         let n = n.min(data.len() - self.pos);
         let r = match self.mode {
-            Mode::Prefix => (unsafe { self.big.as_ptr().add(self.dict_len + self.pos) }, n),
+            Mode::Prefix => (
+                unsafe { self.big.as_ptr().add(self.dict_len + self.pos) },
+                n,
+            ),
             Mode::Ext => {
                 let mut v = vec![0xA5u8; 16 + n + 16];
                 v[16..16 + n].copy_from_slice(&data[self.pos..self.pos + n]);
@@ -117,10 +126,17 @@ fn run_fast(label: &str, dict: &[u8], data: &[u8], mode: Mode, r: &mut Rng) {
         let ccon = mode == Mode::Prefix && contiguous;
         let a = unsafe { cs.compress_fast_continue(ptr, n as i32, &mut cb, accel) };
         let b = rs.compress_fast_continue(src, &mut rb, accel, ccon);
-        assert_eq!(a, b, "{label} {mode:?}: block {bi} n={n} cap={cap} accel={accel}: ret");
+        assert_eq!(
+            a, b,
+            "{label} {mode:?}: block {bi} n={n} cap={cap} accel={accel}: ret"
+        );
         if a > 0 {
             OK_BLOCKS.fetch_add(1, Relaxed);
-            assert_eq!(cb[..a as usize], rb[..b as usize], "{label} {mode:?}: block {bi} n={n} cap={cap} accel={accel}: bytes");
+            assert_eq!(
+                cb[..a as usize],
+                rb[..b as usize],
+                "{label} {mode:?}: block {bi} n={n} cap={cap} accel={accel}: bytes"
+            );
         } else if n > 0 {
             FAILED_BLOCKS.fetch_add(1, Relaxed);
         }
@@ -134,7 +150,11 @@ fn run_fast(label: &str, dict: &[u8], data: &[u8], mode: Mode, r: &mut Rng) {
                 if a > 0 {
                     SAVED.fetch_add(1, Relaxed);
                 }
-                assert_eq!(safe_c[..a.max(0) as usize], safe_r[..b.max(0) as usize], "{label}: save_dict bytes");
+                assert_eq!(
+                    safe_c[..a.max(0) as usize],
+                    safe_r[..b.max(0) as usize],
+                    "{label}: save_dict bytes"
+                );
                 contiguous = false;
             }
             2 => {
@@ -152,8 +172,19 @@ fn run_fast(label: &str, dict: &[u8], data: &[u8], mode: Mode, r: &mut Rng) {
 
 #[test]
 fn fast_continue_prefix_and_ext() {
-    let dicts: Vec<Vec<u8>> = vec![vec![], vec![1, 2, 3], text(100, 1), text(70_000, 2), mixed(20_000, 3)];
-    let datas = [text(60_000, 4), mixed(400_000, 5), random(30_000, 6), runs(100_000, 7)];
+    let dicts: Vec<Vec<u8>> = vec![
+        vec![],
+        vec![1, 2, 3],
+        text(100, 1),
+        text(70_000, 2),
+        mixed(20_000, 3),
+    ];
+    let datas = [
+        text(60_000, 4),
+        mixed(400_000, 5),
+        random(30_000, 6),
+        runs(100_000, 7),
+    ];
     let mut r = Rng::new(31);
     for (di, d) in dicts.iter().enumerate() {
         for (si, data) in datas.iter().enumerate() {
@@ -171,7 +202,11 @@ fn fast_continue_many_small() {
     let mut r = Rng::new(32);
     for k in 0..300 {
         let data = mixed(2000 + r.below(20_000) as usize, 100 + k);
-        let dict = if r.below(2) == 0 { vec![] } else { text(r.below(5000) as usize, k) };
+        let dict = if r.below(2) == 0 {
+            vec![]
+        } else {
+            text(r.below(5000) as usize, k)
+        };
         for mode in [Mode::Prefix, Mode::Ext] {
             run_fast(&format!("small{k}"), &dict, &data, mode, &mut r);
         }
@@ -196,7 +231,16 @@ fn run_hc(label: &str, dict: &[u8], data: &[u8], mode: Mode, level: i32, r: &mut
             rd = rs.load_dict(&blocks.big[..dict.len()]);
         } else {
             dict_keep = dict.to_vec();
-            cd = unsafe { cs.load_dict(if dict_keep.is_empty() { std::ptr::NonNull::dangling().as_ptr() } else { dict_keep.as_ptr() }, dict_keep.len() as i32) };
+            cd = unsafe {
+                cs.load_dict(
+                    if dict_keep.is_empty() {
+                        std::ptr::NonNull::dangling().as_ptr()
+                    } else {
+                        dict_keep.as_ptr()
+                    },
+                    dict_keep.len() as i32,
+                )
+            };
             rd = rs.load_dict(&dict_keep);
             std::mem::forget(dict_keep);
         }
@@ -224,12 +268,20 @@ fn run_hc(label: &str, dict: &[u8], data: &[u8], mode: Mode, level: i32, r: &mut
             let mut sr = n as i32;
             let a = unsafe { cs.compress_continue_dest_size(ptr, &mut sc, &mut cb) };
             let b = rs.compress_continue_dest_size(src, &mut rb, &mut sr, ccon);
-            assert_eq!((a, sc), (b, sr), "{label} {mode:?} L{level}: block {bi} destSize n={n} target={target}");
+            assert_eq!(
+                (a, sc),
+                (b, sr),
+                "{label} {mode:?} L{level}: block {bi} destSize n={n} target={target}"
+            );
             if a > 0 {
                 if (sc as usize) < n {
                     DEST_SIZE_PARTIAL.fetch_add(1, Relaxed);
                 }
-                assert_eq!(cb[..a as usize], rb[..b as usize], "{label} {mode:?} L{level}: block {bi} destSize bytes");
+                assert_eq!(
+                    cb[..a as usize],
+                    rb[..b as usize],
+                    "{label} {mode:?} L{level}: block {bi} destSize bytes"
+                );
             }
         } else {
             let cap = match r.below(5) {
@@ -241,9 +293,16 @@ fn run_hc(label: &str, dict: &[u8], data: &[u8], mode: Mode, level: i32, r: &mut
             let mut rb = vec![0u8; cap];
             let a = unsafe { cs.compress_continue(ptr, n as i32, &mut cb) };
             let b = rs.compress_continue(src, &mut rb, ccon);
-            assert_eq!(a, b, "{label} {mode:?} L{level}: block {bi} n={n} cap={cap}: ret");
+            assert_eq!(
+                a, b,
+                "{label} {mode:?} L{level}: block {bi} n={n} cap={cap}: ret"
+            );
             if a > 0 {
-                assert_eq!(cb[..a as usize], rb[..b as usize], "{label} {mode:?} L{level}: block {bi} n={n} cap={cap}: bytes");
+                assert_eq!(
+                    cb[..a as usize],
+                    rb[..b as usize],
+                    "{label} {mode:?} L{level}: block {bi} n={n} cap={cap}: bytes"
+                );
             }
         }
         contiguous = true;
@@ -256,7 +315,11 @@ fn run_hc(label: &str, dict: &[u8], data: &[u8], mode: Mode, level: i32, r: &mut
                 if a > 0 {
                     SAVED.fetch_add(1, Relaxed);
                 }
-                assert_eq!(safe_c[..a.max(0) as usize], safe_r[..b.max(0) as usize], "{label}: save_dict bytes");
+                assert_eq!(
+                    safe_c[..a.max(0) as usize],
+                    safe_r[..b.max(0) as usize],
+                    "{label}: save_dict bytes"
+                );
                 contiguous = false;
             }
             2 => {
@@ -295,8 +358,15 @@ fn coverage_counters() {
     run_fast("cov", &text(5000, 1), &data, Mode::Ext, &mut r);
     run_hc("cov", &text(5000, 1), &data, Mode::Prefix, 9, &mut r);
     run_hc("cov", &text(5000, 1), &data, Mode::Ext, 12, &mut r);
-    assert!(OK_BLOCKS.load(Relaxed) > 20, "ok blocks {}", OK_BLOCKS.load(Relaxed));
-    assert!(FAILED_BLOCKS.load(Relaxed) > 0, "limited-output failures were never exercised");
+    assert!(
+        OK_BLOCKS.load(Relaxed) > 20,
+        "ok blocks {}",
+        OK_BLOCKS.load(Relaxed)
+    );
+    assert!(
+        FAILED_BLOCKS.load(Relaxed) > 0,
+        "limited-output failures were never exercised"
+    );
     assert!(SAVED.load(Relaxed) > 0, "save_dict never exercised");
 }
 
@@ -305,7 +375,11 @@ fn hc_continue_many_small() {
     let mut r = Rng::new(34);
     for k in 0..120 {
         let data = mixed(2000 + r.below(20_000) as usize, 500 + k);
-        let dict = if r.below(2) == 0 { vec![] } else { text(r.below(5000) as usize, k) };
+        let dict = if r.below(2) == 0 {
+            vec![]
+        } else {
+            text(r.below(5000) as usize, k)
+        };
         let level = [2, 3, 6, 9, 10, 12][r.below(6) as usize];
         for mode in [Mode::Prefix, Mode::Ext] {
             run_hc(&format!("small{k}"), &dict, &data, mode, level, &mut r);

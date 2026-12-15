@@ -346,8 +346,11 @@ fn compress_bound_internal(src_size: usize, prefs: &Preferences, already_buffere
     let last_block_size = if flush { partial_block_size } else { 0 };
     let nb_blocks = nb_full_blocks.wrapping_add((last_block_size > 0) as u32);
 
-    let block_crc_size = BLOCK_CHECKSUM_SIZE.wrapping_mul(prefs.frame_info.block_checksum_flag as usize);
-    let frame_end = BLOCK_HEADER_SIZE.wrapping_add((prefs.frame_info.content_checksum_flag as usize).wrapping_mul(BLOCK_CHECKSUM_SIZE));
+    let block_crc_size =
+        BLOCK_CHECKSUM_SIZE.wrapping_mul(prefs.frame_info.block_checksum_flag as usize);
+    let frame_end = BLOCK_HEADER_SIZE.wrapping_add(
+        (prefs.frame_info.content_checksum_flag as usize).wrapping_mul(BLOCK_CHECKSUM_SIZE),
+    );
 
     (BLOCK_HEADER_SIZE.wrapping_add(block_crc_size))
         .wrapping_mul(nb_blocks as usize)
@@ -392,13 +395,20 @@ impl CDict {
     /// `LZ4F_createCDict`: only the last 64 KiB of `dict` are used.
     // C: lib/lz4frame.c:529 LZ4F_createCDict_advanced
     pub fn new(dict: &[u8]) -> Arc<CDict> {
-        let content = if dict.len() > KB64 { &dict[dict.len() - KB64..] } else { dict };
+        let content = if dict.len() > KB64 {
+            &dict[dict.len() - KB64..]
+        } else {
+            dict
+        };
         let mut fast = Stream::new();
         fast.load_dict(content);
         let mut hc = StreamHc::new();
         hc.set_compression_level(HC_CLEVEL_DEFAULT);
         hc.load_dict(content);
-        Arc::new(CDict { fast: Arc::new(fast), hc: Arc::new(hc) })
+        Arc::new(CDict {
+            fast: Arc::new(fast),
+            hc: Arc::new(hc),
+        })
     }
 }
 
@@ -535,7 +545,12 @@ impl Cctx {
 
     /// `LZ4F_compressBegin_usingCDict`
     // C: lib/lz4frame.c:677 LZ4F_compressBegin_usingCDict
-    pub fn compress_begin_using_cdict(&mut self, dst: &mut [u8], cdict: Option<&Arc<CDict>>, prefs: Option<&Preferences>) -> Result<usize> {
+    pub fn compress_begin_using_cdict(
+        &mut self,
+        dst: &mut [u8],
+        cdict: Option<&Arc<CDict>>,
+        prefs: Option<&Preferences>,
+    ) -> Result<usize> {
         let pref_null = Preferences::init();
         if dst.len() < HEADER_SIZE_MAX {
             return Err(Error::DstMaxSizeTooSmall);
@@ -545,7 +560,11 @@ impl Cctx {
 
         // cctx management
         {
-            let ctx_type: u16 = if self.prefs.compression_level < HC_CLEVEL_MIN { 1 } else { 2 };
+            let ctx_type: u16 = if self.prefs.compression_level < HC_CLEVEL_MIN {
+                1
+            } else {
+                2
+            };
             if self.ctx_alloc < ctx_type {
                 if ctx_type == 1 {
                     self.fast = Some(Stream::new());
@@ -582,7 +601,8 @@ impl Cctx {
                     0
                 }
             } else {
-                self.max_block_size.wrapping_add(if linked { 128 << 10 } else { 0 })
+                self.max_block_size
+                    .wrapping_add(if linked { 128 << 10 } else { 0 })
             };
             if self.max_buffer_size < required {
                 // C callocs `required`; an invalid block size id makes it ~2^64 and calloc fails.
@@ -605,7 +625,10 @@ impl Cctx {
             self.init_stream(level, BLOCK_LINKED);
         }
         if preferences.compression_level >= HC_CLEVEL_MIN {
-            self.hc.as_mut().expect("hc").favor_decompression_speed(preferences.favor_dec_speed != 0);
+            self.hc
+                .as_mut()
+                .expect("hc")
+                .favor_decompression_speed(preferences.favor_dec_speed != 0);
         }
 
         // header
@@ -645,9 +668,15 @@ impl Cctx {
             self.scratch.resize(KB64, 0);
         }
         let n = if self.prefs.compression_level < HC_CLEVEL_MIN {
-            self.fast.as_mut().expect("fast").save_dict(&mut self.scratch, KB64 as i32)
+            self.fast
+                .as_mut()
+                .expect("fast")
+                .save_dict(&mut self.scratch, KB64 as i32)
         } else {
-            self.hc.as_mut().expect("hc").save_dict(&mut self.scratch, KB64 as i32)
+            self.hc
+                .as_mut()
+                .expect("hc")
+                .save_dict(&mut self.scratch, KB64 as i32)
         };
         let n = n.max(0) as usize;
         self.dict_end = Some((0, n));
@@ -681,7 +710,14 @@ impl Cctx {
         BLOCK_HEADER_SIZE + cs + (crc_flag as usize) * BLOCK_CHECKSUM_SIZE
     }
 
-    fn compress_block(&mut self, f: CompressFn, src: &[u8], dst: &mut [u8], loc: Loc, level: i32) -> i32 {
+    fn compress_block(
+        &mut self,
+        f: CompressFn,
+        src: &[u8],
+        dst: &mut [u8],
+        loc: Loc,
+        level: i32,
+    ) -> i32 {
         let accel = if level < 0 { -level + 1 } else { 1 };
         match f {
             CompressFn::DoNot => 0,
@@ -698,7 +734,11 @@ impl Cctx {
             }
             CompressFn::FastContinue => {
                 let contiguous = self.dict_end == Some(loc);
-                let r = self.fast.as_mut().expect("fast").compress_fast_continue(src, dst, accel, contiguous);
+                let r = self
+                    .fast
+                    .as_mut()
+                    .expect("fast")
+                    .compress_fast_continue(src, dst, accel, contiguous);
                 self.dict_end = Some((loc.0, loc.1 + src.len()));
                 r
             }
@@ -714,7 +754,11 @@ impl Cctx {
             }
             CompressFn::HcContinue => {
                 let contiguous = self.dict_end == Some(loc);
-                let r = self.hc.as_mut().expect("hc").compress_continue(src, dst, contiguous);
+                let r = self
+                    .hc
+                    .as_mut()
+                    .expect("hc")
+                    .compress_continue(src, dst, contiguous);
                 self.dict_end = Some((loc.0, loc.1 + src.len()));
                 r
             }
@@ -723,13 +767,23 @@ impl Cctx {
 
     /// `LZ4F_compressUpdate`
     // C: lib/lz4frame.c:1060 LZ4F_compressUpdate
-    pub fn compress_update(&mut self, dst: &mut [u8], src: &[u8], opts: Option<&CompressOptions>) -> Result<usize> {
+    pub fn compress_update(
+        &mut self,
+        dst: &mut [u8],
+        src: &[u8],
+        opts: Option<&CompressOptions>,
+    ) -> Result<usize> {
         self.compress_update_impl(dst, src, opts, BlockCompression::Compressed)
     }
 
     /// `LZ4F_uncompressedUpdate`
     // C: lib/lz4frame.c:1084 LZ4F_uncompressedUpdate
-    pub fn uncompressed_update(&mut self, dst: &mut [u8], src: &[u8], opts: Option<&CompressOptions>) -> Result<usize> {
+    pub fn uncompressed_update(
+        &mut self,
+        dst: &mut [u8],
+        src: &[u8],
+        opts: Option<&CompressOptions>,
+    ) -> Result<usize> {
         if self.prefs.frame_info.block_mode != BLOCK_INDEPENDENT {
             return Err(Error::BlockModeInvalid);
         }
@@ -737,9 +791,19 @@ impl Cctx {
     }
 
     // C: lib/lz4frame.c:930 LZ4F_compressUpdateImpl
-    fn compress_update_impl(&mut self, dst: &mut [u8], src: &[u8], opts: Option<&CompressOptions>, bc: BlockCompression) -> Result<usize> {
+    fn compress_update_impl(
+        &mut self,
+        dst: &mut [u8],
+        src: &[u8],
+        opts: Option<&CompressOptions>,
+        bc: BlockCompression,
+    ) -> Result<usize> {
         let block_size = self.max_block_size;
-        let compress = select_compression(self.prefs.frame_info.block_mode, self.prefs.compression_level, bc);
+        let compress = select_compression(
+            self.prefs.frame_info.block_mode,
+            self.prefs.compression_level,
+            bc,
+        );
         let mut dst_pos = 0usize;
         let mut last = LastBlock::NotDone;
 
@@ -799,7 +863,12 @@ impl Cctx {
         while src.len() - src_pos >= block_size {
             last = LastBlock::FromSrcBuffer;
             let loc = (space, base_off + src_pos);
-            dst_pos += self.make_block(&mut dst[dst_pos..], &src[src_pos..src_pos + block_size], loc, compress);
+            dst_pos += self.make_block(
+                &mut dst[dst_pos..],
+                &src[src_pos..src_pos + block_size],
+                loc,
+                compress,
+            );
             src_pos += block_size;
         }
 
@@ -821,7 +890,8 @@ impl Cctx {
         }
 
         // keep tmpIn within limits
-        if self.prefs.auto_flush == 0 && self.tmp_in.wrapping_add(block_size) > self.max_buffer_size {
+        if self.prefs.auto_flush == 0 && self.tmp_in.wrapping_add(block_size) > self.max_buffer_size
+        {
             let real = self.local_save_dict();
             self.tmp_in = real;
         }
@@ -854,7 +924,11 @@ impl Cctx {
         if dst.len() < self.tmp_in_size + BLOCK_HEADER_SIZE + BLOCK_CHECKSUM_SIZE {
             return Err(Error::DstMaxSizeTooSmall);
         }
-        let compress = select_compression(self.prefs.frame_info.block_mode, self.prefs.compression_level, self.block_compression);
+        let compress = select_compression(
+            self.prefs.frame_info.block_mode,
+            self.prefs.compression_level,
+            self.block_compression,
+        );
         let tmp = std::mem::take(&mut self.buffered);
         let loc = (0u64, self.tmp_in);
         let n = self.make_block(dst, &tmp[..self.tmp_in_size], loc, compress);
@@ -873,7 +947,11 @@ impl Cctx {
 
     /// `LZ4F_compressEnd`
     // C: lib/lz4frame.c:1151 LZ4F_compressEnd
-    pub fn compress_end(&mut self, dst: &mut [u8], opts: Option<&CompressOptions>) -> Result<usize> {
+    pub fn compress_end(
+        &mut self,
+        dst: &mut [u8],
+        opts: Option<&CompressOptions>,
+    ) -> Result<usize> {
         let flush_size = self.flush(dst, opts)?;
         let mut p = flush_size;
         let mut capacity = dst.len() - flush_size;
@@ -894,7 +972,9 @@ impl Cctx {
         let _ = capacity;
         self.c_stage = 0;
         self.max_buffer_size = 0;
-        if self.prefs.frame_info.content_size != 0 && self.prefs.frame_info.content_size != self.total_in_size {
+        if self.prefs.frame_info.content_size != 0
+            && self.prefs.frame_info.content_size != self.total_in_size
+        {
             return Err(Error::FrameSizeWrong);
         }
         Ok(p)
@@ -902,7 +982,13 @@ impl Cctx {
 
     /// `LZ4F_compressFrame_usingCDict`
     // C: lib/lz4frame.c:420 LZ4F_compressFrame_usingCDict
-    pub fn compress_frame_using_cdict(&mut self, dst: &mut [u8], src: &[u8], cdict: Option<&Arc<CDict>>, prefs: Option<&Preferences>) -> Result<usize> {
+    pub fn compress_frame_using_cdict(
+        &mut self,
+        dst: &mut [u8],
+        src: &[u8],
+        cdict: Option<&Arc<CDict>>,
+        prefs: Option<&Preferences>,
+    ) -> Result<usize> {
         let mut p = prefs.copied().unwrap_or_default();
         if p.frame_info.content_size != 0 {
             p.frame_info.content_size = src.len() as u64;
@@ -912,7 +998,10 @@ impl Cctx {
         if src.len() <= get_block_size_raw(p.frame_info.block_size_id) {
             p.frame_info.block_mode = BLOCK_INDEPENDENT;
         }
-        let options = CompressOptions { stable_src: 1, src_contiguous: false };
+        let options = CompressOptions {
+            stable_src: 1,
+            src_contiguous: false,
+        };
         if dst.len() < compress_frame_bound(src.len(), Some(&p)) {
             return Err(Error::DstMaxSizeTooSmall);
         }
@@ -1078,7 +1167,9 @@ impl Dctx {
             return Err(Error::HeaderVersionWrong);
         }
 
-        let frame_header_size = HEADER_SIZE_MIN + if content_size_flag != 0 { 8 } else { 0 } + if dict_id_flag != 0 { 4 } else { 0 };
+        let frame_header_size = HEADER_SIZE_MIN
+            + if content_size_flag != 0 { 8 } else { 0 }
+            + if dict_id_flag != 0 { 4 } else { 0 };
 
         if src_size < frame_header_size {
             if !from_header_buf {
@@ -1167,24 +1258,52 @@ impl Dctx {
 
     /// `LZ4F_decompress_usingDict`
     // C: lib/lz4frame.c:2065 LZ4F_decompress_usingDict
-    pub fn decompress_using_dict(&mut self, dst: &mut [u8], src: &[u8], dict: &[u8], opts: Option<&DecompressOptions>) -> Decompressed {
+    pub fn decompress_using_dict(
+        &mut self,
+        dst: &mut [u8],
+        src: &[u8],
+        dict: &[u8],
+        opts: Option<&DecompressOptions>,
+    ) -> Decompressed {
         if self.d_stage <= DStage::Init {
             self.hist.clear();
-            self.hist.extend_from_slice(if dict.len() > KB64 { &dict[dict.len() - KB64..] } else { dict });
+            self.hist.extend_from_slice(if dict.len() > KB64 {
+                &dict[dict.len() - KB64..]
+            } else {
+                dict
+            });
         }
         self.decompress(dst, src, opts)
     }
 
     /// `LZ4F_decompress`
-    pub fn decompress(&mut self, dst: &mut [u8], src: &[u8], opts: Option<&DecompressOptions>) -> Decompressed {
+    pub fn decompress(
+        &mut self,
+        dst: &mut [u8],
+        src: &[u8],
+        opts: Option<&DecompressOptions>,
+    ) -> Decompressed {
         match self.decompress_inner(dst, src, opts) {
-            Ok((hint, c, w)) => Decompressed { hint: Ok(hint), src_consumed: c, dst_written: w },
-            Err(e) => Decompressed { hint: Err(e), src_consumed: 0, dst_written: 0 },
+            Ok((hint, c, w)) => Decompressed {
+                hint: Ok(hint),
+                src_consumed: c,
+                dst_written: w,
+            },
+            Err(e) => Decompressed {
+                hint: Err(e),
+                src_consumed: 0,
+                dst_written: 0,
+            },
         }
     }
 
     // C: lib/lz4frame.c:1556 LZ4F_decompress
-    fn decompress_inner(&mut self, dst: &mut [u8], src: &[u8], opts: Option<&DecompressOptions>) -> Result<(usize, usize, usize)> {
+    fn decompress_inner(
+        &mut self,
+        dst: &mut [u8],
+        src: &[u8],
+        opts: Option<&DecompressOptions>,
+    ) -> Result<(usize, usize, usize)> {
         let src_end = src.len();
         let mut src_ptr = 0usize;
         let dst_end = dst.len();
@@ -1214,12 +1333,15 @@ impl Dctx {
                         self.tmp_in_target = HEADER_SIZE_MIN;
                         self.d_stage = DStage::StoreFrameHeader;
                     }
-                    let size_to_copy = (self.tmp_in_target - self.tmp_in_size).min(src_end - src_ptr);
-                    self.header[self.tmp_in_size..self.tmp_in_size + size_to_copy].copy_from_slice(&src[src_ptr..src_ptr + size_to_copy]);
+                    let size_to_copy =
+                        (self.tmp_in_target - self.tmp_in_size).min(src_end - src_ptr);
+                    self.header[self.tmp_in_size..self.tmp_in_size + size_to_copy]
+                        .copy_from_slice(&src[src_ptr..src_ptr + size_to_copy]);
                     self.tmp_in_size += size_to_copy;
                     src_ptr += size_to_copy;
                     if self.tmp_in_size < self.tmp_in_target {
-                        next_src_size_hint = (self.tmp_in_target - self.tmp_in_size) + BLOCK_HEADER_SIZE;
+                        next_src_size_hint =
+                            (self.tmp_in_target - self.tmp_in_size) + BLOCK_HEADER_SIZE;
                         do_another_stage = false;
                         continue;
                     }
@@ -1233,7 +1355,8 @@ impl Dctx {
                         self.xxh.reset(0);
                     }
                     self.tmp_in.clear();
-                    self.tmp_in.resize(self.max_block_size + BLOCK_CHECKSUM_SIZE, 0);
+                    self.tmp_in
+                        .resize(self.max_block_size + BLOCK_CHECKSUM_SIZE, 0);
                     self.tmp_in_size = 0;
                     self.tmp_in_target = 0;
                     self.tmp_out_start = 0;
@@ -1255,7 +1378,8 @@ impl Dctx {
                         let remaining_input = src_end - src_ptr;
                         let wanted = BLOCK_HEADER_SIZE - self.tmp_in_size;
                         let size_to_copy = wanted.min(remaining_input);
-                        self.tmp_in[self.tmp_in_size..self.tmp_in_size + size_to_copy].copy_from_slice(&src[src_ptr..src_ptr + size_to_copy]);
+                        self.tmp_in[self.tmp_in_size..self.tmp_in_size + size_to_copy]
+                            .copy_from_slice(&src[src_ptr..src_ptr + size_to_copy]);
                         src_ptr += size_to_copy;
                         self.tmp_in_size += size_to_copy;
                         if self.tmp_in_size < BLOCK_HEADER_SIZE {
@@ -1272,7 +1396,8 @@ impl Dctx {
                         _ => read_le32(&self.tmp_in),
                     };
                     let next_cblock_size = (block_header & 0x7FFF_FFFF) as usize;
-                    let crc_size = (self.frame_info.block_checksum_flag as usize).wrapping_mul(BLOCK_CHECKSUM_SIZE);
+                    let crc_size = (self.frame_info.block_checksum_flag as usize)
+                        .wrapping_mul(BLOCK_CHECKSUM_SIZE);
                     if block_header == 0 {
                         self.d_stage = DStage::GetSuffix;
                         continue;
@@ -1300,17 +1425,20 @@ impl Dctx {
                     let min_buff = (src_end - src_ptr).min(dst_end - dst_ptr);
                     let size_to_copy = self.tmp_in_target.min(min_buff);
                     if dst_end > 0 || size_to_copy > 0 {
-                        dst[dst_ptr..dst_ptr + size_to_copy].copy_from_slice(&src[src_ptr..src_ptr + size_to_copy]);
+                        dst[dst_ptr..dst_ptr + size_to_copy]
+                            .copy_from_slice(&src[src_ptr..src_ptr + size_to_copy]);
                         if !self.skip_checksum {
                             if self.frame_info.block_checksum_flag != 0 {
-                                self.block_checksum.update(&src[src_ptr..src_ptr + size_to_copy]);
+                                self.block_checksum
+                                    .update(&src[src_ptr..src_ptr + size_to_copy]);
                             }
                             if self.frame_info.content_checksum_flag != 0 {
                                 self.xxh.update(&src[src_ptr..src_ptr + size_to_copy]);
                             }
                         }
                         if self.frame_info.content_size != 0 {
-                            self.frame_remaining_size = self.frame_remaining_size.wrapping_sub(size_to_copy as u64);
+                            self.frame_remaining_size =
+                                self.frame_remaining_size.wrapping_sub(size_to_copy as u64);
                         }
                         if self.frame_info.block_mode == BLOCK_LINKED {
                             self.update_dict(&src[src_ptr..src_ptr + size_to_copy]);
@@ -1328,7 +1456,13 @@ impl Dctx {
                         continue;
                     }
                     self.tmp_in_target -= size_to_copy;
-                    next_src_size_hint = self.tmp_in_target + if self.frame_info.block_checksum_flag != 0 { BLOCK_CHECKSUM_SIZE } else { 0 } + BLOCK_HEADER_SIZE;
+                    next_src_size_hint = self.tmp_in_target
+                        + if self.frame_info.block_checksum_flag != 0 {
+                            BLOCK_CHECKSUM_SIZE
+                        } else {
+                            0
+                        }
+                        + BLOCK_HEADER_SIZE;
                     do_another_stage = false;
                 }
 
@@ -1340,7 +1474,8 @@ impl Dctx {
                     } else {
                         let still_to_copy = 4 - self.tmp_in_size;
                         let size_to_copy = still_to_copy.min(src_end - src_ptr);
-                        self.header[self.tmp_in_size..self.tmp_in_size + size_to_copy].copy_from_slice(&src[src_ptr..src_ptr + size_to_copy]);
+                        self.header[self.tmp_in_size..self.tmp_in_size + size_to_copy]
+                            .copy_from_slice(&src[src_ptr..src_ptr + size_to_copy]);
                         self.tmp_in_size += size_to_copy;
                         src_ptr += size_to_copy;
                         if self.tmp_in_size < 4 {
@@ -1371,12 +1506,17 @@ impl Dctx {
                         let wanted = self.tmp_in_target - self.tmp_in_size;
                         let input_left = src_end - src_ptr;
                         let size_to_copy = wanted.min(input_left);
-                        self.tmp_in[self.tmp_in_size..self.tmp_in_size + size_to_copy].copy_from_slice(&src[src_ptr..src_ptr + size_to_copy]);
+                        self.tmp_in[self.tmp_in_size..self.tmp_in_size + size_to_copy]
+                            .copy_from_slice(&src[src_ptr..src_ptr + size_to_copy]);
                         self.tmp_in_size += size_to_copy;
                         src_ptr += size_to_copy;
                         if self.tmp_in_size < self.tmp_in_target {
                             next_src_size_hint = (self.tmp_in_target - self.tmp_in_size)
-                                + if self.frame_info.block_checksum_flag != 0 { BLOCK_CHECKSUM_SIZE } else { 0 }
+                                + if self.frame_info.block_checksum_flag != 0 {
+                                    BLOCK_CHECKSUM_SIZE
+                                } else {
+                                    0
+                                }
                                 + BLOCK_HEADER_SIZE;
                             do_another_stage = false;
                             continue;
@@ -1410,7 +1550,12 @@ impl Dctx {
                                 _ => &self.tmp_in[..t],
                             };
                             let dict = self.dict_for_decode();
-                            decompress_safe_using_dict(cb, &mut dst[dst_ptr..dst_ptr + max_block], 0, dict)
+                            decompress_safe_using_dict(
+                                cb,
+                                &mut dst[dst_ptr..dst_ptr + max_block],
+                                0,
+                                dict,
+                            )
                         };
                         if decoded < 0 {
                             return Err(Error::DecompressionFailed);
@@ -1420,7 +1565,8 @@ impl Dctx {
                             self.xxh.update(&dst[dst_ptr..dst_ptr + decoded]);
                         }
                         if self.frame_info.content_size != 0 {
-                            self.frame_remaining_size = self.frame_remaining_size.wrapping_sub(decoded as u64);
+                            self.frame_remaining_size =
+                                self.frame_remaining_size.wrapping_sub(decoded as u64);
                         }
                         if self.frame_info.block_mode == BLOCK_LINKED {
                             let chunk = dst[dst_ptr..dst_ptr + decoded].to_vec();
@@ -1439,7 +1585,11 @@ impl Dctx {
                             Sel::Src(p) => &src[p..p + t],
                             _ => &self.tmp_in[..t],
                         };
-                        let dict = if self.hist.is_empty() { Dict::None } else { Dict::Ext(&self.hist) };
+                        let dict = if self.hist.is_empty() {
+                            Dict::None
+                        } else {
+                            Dict::Ext(&self.hist)
+                        };
                         decompress_safe_using_dict(cb, &mut self.tmp_out, 0, dict)
                     };
                     if decoded < 0 {
@@ -1450,7 +1600,8 @@ impl Dctx {
                         self.xxh.update(&self.tmp_out[..decoded]);
                     }
                     if self.frame_info.content_size != 0 {
-                        self.frame_remaining_size = self.frame_remaining_size.wrapping_sub(decoded as u64);
+                        self.frame_remaining_size =
+                            self.frame_remaining_size.wrapping_sub(decoded as u64);
                     }
                     self.tmp_out_size = decoded;
                     self.tmp_out_start = 0;
@@ -1458,10 +1609,12 @@ impl Dctx {
                 }
 
                 DStage::FlushOut => {
-                    let size_to_copy = (self.tmp_out_size - self.tmp_out_start).min(dst_end - dst_ptr);
+                    let size_to_copy =
+                        (self.tmp_out_size - self.tmp_out_start).min(dst_end - dst_ptr);
                     if size_to_copy > 0 {
                         let from = self.tmp_out_start;
-                        dst[dst_ptr..dst_ptr + size_to_copy].copy_from_slice(&self.tmp_out[from..from + size_to_copy]);
+                        dst[dst_ptr..dst_ptr + size_to_copy]
+                            .copy_from_slice(&self.tmp_out[from..from + size_to_copy]);
                         if self.frame_info.block_mode == BLOCK_LINKED {
                             let chunk = self.tmp_out[from..from + size_to_copy].to_vec();
                             self.update_dict(&chunk);
@@ -1500,7 +1653,8 @@ impl Dctx {
                         let remaining_input = src_end - src_ptr;
                         let wanted = 4 - self.tmp_in_size;
                         let size_to_copy = wanted.min(remaining_input);
-                        self.tmp_in[self.tmp_in_size..self.tmp_in_size + size_to_copy].copy_from_slice(&src[src_ptr..src_ptr + size_to_copy]);
+                        self.tmp_in[self.tmp_in_size..self.tmp_in_size + size_to_copy]
+                            .copy_from_slice(&src[src_ptr..src_ptr + size_to_copy]);
                         src_ptr += size_to_copy;
                         self.tmp_in_size += size_to_copy;
                         if self.tmp_in_size < 4 {
@@ -1537,8 +1691,10 @@ impl Dctx {
                         }
                     }
                     if self.d_stage == DStage::StoreSFrameSize {
-                        let size_to_copy = (self.tmp_in_target - self.tmp_in_size).min(src_end - src_ptr);
-                        self.header[self.tmp_in_size..self.tmp_in_size + size_to_copy].copy_from_slice(&src[src_ptr..src_ptr + size_to_copy]);
+                        let size_to_copy =
+                            (self.tmp_in_target - self.tmp_in_size).min(src_end - src_ptr);
+                        self.header[self.tmp_in_size..self.tmp_in_size + size_to_copy]
+                            .copy_from_slice(&src[src_ptr..src_ptr + size_to_copy]);
                         src_ptr += size_to_copy;
                         self.tmp_in_size += size_to_copy;
                         if self.tmp_in_size < self.tmp_in_target {
@@ -1591,7 +1747,9 @@ pub fn header_size(src: &[u8]) -> Result<usize> {
     let flg = src[4];
     let content_size_flag = (flg >> 3) & 1;
     let dict_id_flag = flg & 1;
-    Ok(HEADER_SIZE_MIN + if content_size_flag != 0 { 8 } else { 0 } + if dict_id_flag != 0 { 4 } else { 0 })
+    Ok(HEADER_SIZE_MIN
+        + if content_size_flag != 0 { 8 } else { 0 }
+        + if dict_id_flag != 0 { 4 } else { 0 })
 }
 
 /// Decode a whole frame (or concatenation of frames) in one call; convenience for callers
@@ -1610,7 +1768,9 @@ pub fn decompress_all(src: &[u8], max_out: usize) -> Result<Vec<u8>> {
         }
         match r.hint? {
             0 => return Ok(out),
-            _ if r.src_consumed == 0 && r.dst_written == 0 => return Err(Error::FrameHeaderIncomplete),
+            _ if r.src_consumed == 0 && r.dst_written == 0 => {
+                return Err(Error::FrameHeaderIncomplete)
+            }
             _ => {}
         }
     }

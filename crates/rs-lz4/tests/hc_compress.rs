@@ -10,14 +10,22 @@ fn check_hc(name: &str, data: &[u8], level: i32, cap: Option<usize>) {
     let rr = rs_lz4::hc::compress_hc(data, &mut r, level);
     assert_eq!(rc, rr, "{name} level={level} cap={cap}: ret");
     if rc > 0 {
-        assert_eq!(&c[..rc as usize], &r[..rr as usize], "{name} level={level} cap={cap}: bytes");
+        assert_eq!(
+            &c[..rc as usize],
+            &r[..rr as usize],
+            "{name} level={level} cap={cap}: bytes"
+        );
     }
 }
 
 #[test]
 fn hc_levels_on_corpus() {
     for s in corpus() {
-        let levels: Vec<i32> = if s.data.len() > 500_000 { vec![2, 3, 5, 9, 10, 12] } else { (-1..=14).collect() };
+        let levels: Vec<i32> = if s.data.len() > 500_000 {
+            vec![2, 3, 5, 9, 10, 12]
+        } else {
+            (-1..=14).collect()
+        };
         for l in levels {
             check_hc(&s.name, &s.data, l, None);
         }
@@ -64,7 +72,23 @@ fn hc_dest_size() {
     for s in corpus() {
         let n = s.data.len();
         let bound = rs_lz4::compress_bound(n as i32) as usize;
-        let targets = [1usize, 2, 5, 13, 16, 22, 40, 100, 256, 1000, 4096, 65536, bound, bound + 10, n / 2 + 1];
+        let targets = [
+            1usize,
+            2,
+            5,
+            13,
+            16,
+            22,
+            40,
+            100,
+            256,
+            1000,
+            4096,
+            65536,
+            bound,
+            bound + 10,
+            n / 2 + 1,
+        ];
         for level in [2, 3, 9, 10, 12] {
             if n > 300_000 && level > 3 {
                 continue;
@@ -79,10 +103,16 @@ fn hc_dest_size() {
                 let mut sr = n as i32;
                 let rc = lz4_oracle::compress_hc_dest_size(&s.data, &mut c, &mut sc, level);
                 let mut st = rs_lz4::hc::StreamHc::new();
-                let rr = rs_lz4::hc::compress_hc_dest_size(&mut st, &s.data, &mut r, &mut sr, level);
+                let rr =
+                    rs_lz4::hc::compress_hc_dest_size(&mut st, &s.data, &mut r, &mut sr, level);
                 assert_eq!((rc, sc), (rr, sr), "{} level={level} target={t}", s.name);
                 if rc > 0 {
-                    assert_eq!(&c[..rc as usize], &r[..rr as usize], "{} level={level} target={t}", s.name);
+                    assert_eq!(
+                        &c[..rc as usize],
+                        &r[..rr as usize],
+                        "{} level={level} target={t}",
+                        s.name
+                    );
                 }
             }
         }

@@ -54,7 +54,11 @@ pub enum Step {
 // C: libarchive/archive_read_support_filter_lz4.c:727 lz4_filter_read_legacy_stream
 pub fn read_block(input: &[u8], first: bool, out: &mut [u8]) -> Result<Step, Error> {
     if input.len() < 4 {
-        return if first { Err(Error::Truncated) } else { Ok(Step::End) };
+        return if first {
+            Err(Error::Truncated)
+        } else {
+            Ok(Step::End)
+        };
     }
     let compressed = u32::from_le_bytes([input[0], input[1], input[2], input[3]]);
     if compressed > MAX_COMPRESSED_BLOCK {
@@ -69,7 +73,10 @@ pub fn read_block(input: &[u8], first: bool, out: &mut [u8]) -> Result<Step, Err
     if ret < 0 {
         return Err(Error::DecompressionFailed);
     }
-    Ok(Step::Block { consumed: 4 + compressed, produced: ret as usize })
+    Ok(Step::Block {
+        consumed: 4 + compressed,
+        produced: ret as usize,
+    })
 }
 
 /// Decode one legacy stream: `input` starts at the magic number. Returns the decoded bytes and
@@ -104,7 +111,11 @@ pub fn compress_block(src: &[u8], level: i32, dst: &mut Vec<u8>) {
     let cap = crate::compress_bound(src.len() as i32) as usize;
     let start = dst.len();
     dst.resize(start + 4 + cap, 0);
-    let n = if level < 3 { compress_fast(src, &mut dst[start + 4..], 1) } else { compress_hc(src, &mut dst[start + 4..], level) };
+    let n = if level < 3 {
+        compress_fast(src, &mut dst[start + 4..], 1)
+    } else {
+        compress_hc(src, &mut dst[start + 4..], level)
+    };
     // a compressBound-sized destination cannot fail
     let n = n.max(0) as usize;
     dst[start..start + 4].copy_from_slice(&(n as u32).to_le_bytes());
@@ -120,4 +131,3 @@ pub fn compress(src: &[u8], level: i32) -> Vec<u8> {
     }
     out
 }
-

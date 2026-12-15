@@ -31,10 +31,54 @@ impl Rng {
 }
 
 const WORDS: &[&str] = &[
-    "the", "quick", "brown", "fox", "jumps", "over", "lazy", "dog", "archive", "entry", "stream", "block", "frame",
-    "compress", "decompress", "dictionary", "checksum", "literal", "match", "offset", "token", "window", "length",
-    "history", "linked", "independent", "content", "header", "footer", "reader", "writer", "format", "tar", "cpio",
-    "zip", "lz4", "legacy", "skippable", "magic", "number", "and", "or", "not", "is", "of", "in", "to", "a",
+    "the",
+    "quick",
+    "brown",
+    "fox",
+    "jumps",
+    "over",
+    "lazy",
+    "dog",
+    "archive",
+    "entry",
+    "stream",
+    "block",
+    "frame",
+    "compress",
+    "decompress",
+    "dictionary",
+    "checksum",
+    "literal",
+    "match",
+    "offset",
+    "token",
+    "window",
+    "length",
+    "history",
+    "linked",
+    "independent",
+    "content",
+    "header",
+    "footer",
+    "reader",
+    "writer",
+    "format",
+    "tar",
+    "cpio",
+    "zip",
+    "lz4",
+    "legacy",
+    "skippable",
+    "magic",
+    "number",
+    "and",
+    "or",
+    "not",
+    "is",
+    "of",
+    "in",
+    "to",
+    "a",
 ];
 
 pub fn text(n: usize, seed: u64) -> Vec<u8> {
@@ -121,19 +165,37 @@ pub struct Sample {
 }
 
 fn s(name: &str, data: Vec<u8>) -> Sample {
-    Sample { name: name.to_string(), data }
+    Sample {
+        name: name.to_string(),
+        data,
+    }
 }
 
 /// The standard corpus (small and medium; the 8 MB entry is separate).
 pub fn corpus() -> Vec<Sample> {
     let mut out = vec![s("empty", vec![]), s("one", vec![0x41])];
-    for n in [2usize, 3, 4, 5, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 24, 31, 32, 33, 63, 64, 255, 256, 270, 271, 4095, 4096, 4097] {
+    for n in [
+        2usize, 3, 4, 5, 8, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 24, 31, 32, 33, 63, 64, 255,
+        256, 270, 271, 4095, 4096, 4097,
+    ] {
         out.push(s(&format!("text{n}"), text(n, n as u64)));
         out.push(s(&format!("rand{n}"), random(n, n as u64 + 1000)));
         out.push(s(&format!("run{n}"), runs(n, n as u64 + 2000)));
         out.push(s(&format!("rep{n}"), repeated(n, 3, n as u64)));
     }
-    for n in [65535usize, 65536, 65537, 65546, 65547, 65548, 65549, 70000, 131072, 200000, 1 << 20] {
+    for n in [
+        65535usize,
+        65536,
+        65537,
+        65546,
+        65547,
+        65548,
+        65549,
+        70000,
+        131072,
+        200000,
+        1 << 20,
+    ] {
         out.push(s(&format!("text{n}"), text(n, n as u64)));
         out.push(s(&format!("rand{n}"), random(n, n as u64 + 1000)));
         out.push(s(&format!("run{n}"), runs(n, n as u64 + 2000)));
@@ -149,7 +211,15 @@ pub fn corpus() -> Vec<Sample> {
 /// sizes around block boundaries of the 4 MB frame block / 64 KB window
 pub fn boundary_samples() -> Vec<Sample> {
     let mut out = vec![];
-    for n in [65536usize - 1, 65536, 65536 + 1, (4 << 20) - 1, 4 << 20, (4 << 20) + 1, (4 << 20) + 13] {
+    for n in [
+        65536usize - 1,
+        65536,
+        65536 + 1,
+        (4 << 20) - 1,
+        4 << 20,
+        (4 << 20) + 1,
+        (4 << 20) + 13,
+    ] {
         out.push(s(&format!("bmixed{n}"), mixed(n, n as u64 ^ 0xABCD)));
     }
     out
