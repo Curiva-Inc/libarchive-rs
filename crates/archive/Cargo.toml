@@ -10,3 +10,4 @@ publish = false
 # leaf codec crates, e.g. `rs-zlib = { path = "../rs-zlib" }`). `libc` is the only
 # permitted third-party crate (PORTING.md rule 4/13).
 [dependencies]
+rs-charset = { path = "../rs-charset" }
