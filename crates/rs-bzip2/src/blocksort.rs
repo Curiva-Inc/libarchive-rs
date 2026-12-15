@@ -196,7 +196,13 @@ fn unaligned_bh(zz: i32) -> bool {
 
 /// C: blocksort.c:181 `fallbackSort`.  `block` holds the input bytes
 /// (the C keeps them in the low bytes of `eclass`; they are restored on exit).
-fn fallback_sort(fmap: &mut [u32], eclass: &mut [u32], block: &mut [u8], bhtab: &mut [u32], nblock: i32) {
+fn fallback_sort(
+    fmap: &mut [u32],
+    eclass: &mut [u32],
+    block: &mut [u8],
+    bhtab: &mut [u32],
+    nblock: i32,
+) {
     let mut ftab = [0i32; 257];
     let mut ftab_copy = [0i32; 256];
 
@@ -317,7 +323,14 @@ fn fallback_sort(fmap: &mut [u32], eclass: &mut [u32], block: &mut [u8], bhtab: 
 
 /// C: blocksort.c:353 `mainGtU`.
 #[inline]
-fn main_gtu(mut i1: u32, mut i2: u32, block: &[u8], quadrant: &[u16], nblock: u32, budget: &mut i32) -> bool {
+fn main_gtu(
+    mut i1: u32,
+    mut i2: u32,
+    block: &[u8],
+    quadrant: &[u16],
+    nblock: u32,
+    budget: &mut i32,
+) -> bool {
     for _ in 0..12 {
         let c1 = block[i1 as usize];
         let c2 = block[i2 as usize];
