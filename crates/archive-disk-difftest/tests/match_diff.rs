@@ -35,14 +35,78 @@ struct E {
 }
 
 const ENTRIES: &[E] = &[
-    E { path: "a/b/c.txt", mtime: 1_000, ctime: 1_000, uid: 1, gid: 1, uname: Some("alice"), gname: Some("staff") },
-    E { path: "a/b", mtime: 2_000, ctime: 2_000, uid: 2, gid: 1, uname: Some("bob"), gname: Some("staff") },
-    E { path: "a/x.tmp", mtime: 3_000, ctime: 500, uid: 1, gid: 2, uname: None, gname: Some("wheel") },
-    E { path: "a", mtime: 4_000, ctime: 4_000, uid: 0, gid: 0, uname: Some("root"), gname: Some("root") },
-    E { path: "/abs/top", mtime: 1_500, ctime: 6_000, uid: 3, gid: 3, uname: None, gname: None },
-    E { path: "dir/", mtime: 100, ctime: 100, uid: 1, gid: 1, uname: Some("alice"), gname: Some("staff") },
-    E { path: "dir/file", mtime: 2_500, ctime: 2_500, uid: 1, gid: 1, uname: Some("alice"), gname: Some("staff") },
-    E { path: "doc.TXT", mtime: 2_500, ctime: 2_500, uid: 9, gid: 9, uname: Some("zed"), gname: Some("zeds") },
+    E {
+        path: "a/b/c.txt",
+        mtime: 1_000,
+        ctime: 1_000,
+        uid: 1,
+        gid: 1,
+        uname: Some("alice"),
+        gname: Some("staff"),
+    },
+    E {
+        path: "a/b",
+        mtime: 2_000,
+        ctime: 2_000,
+        uid: 2,
+        gid: 1,
+        uname: Some("bob"),
+        gname: Some("staff"),
+    },
+    E {
+        path: "a/x.tmp",
+        mtime: 3_000,
+        ctime: 500,
+        uid: 1,
+        gid: 2,
+        uname: None,
+        gname: Some("wheel"),
+    },
+    E {
+        path: "a",
+        mtime: 4_000,
+        ctime: 4_000,
+        uid: 0,
+        gid: 0,
+        uname: Some("root"),
+        gname: Some("root"),
+    },
+    E {
+        path: "/abs/top",
+        mtime: 1_500,
+        ctime: 6_000,
+        uid: 3,
+        gid: 3,
+        uname: None,
+        gname: None,
+    },
+    E {
+        path: "dir/",
+        mtime: 100,
+        ctime: 100,
+        uid: 1,
+        gid: 1,
+        uname: Some("alice"),
+        gname: Some("staff"),
+    },
+    E {
+        path: "dir/file",
+        mtime: 2_500,
+        ctime: 2_500,
+        uid: 1,
+        gid: 1,
+        uname: Some("alice"),
+        gname: Some("staff"),
+    },
+    E {
+        path: "doc.TXT",
+        mtime: 2_500,
+        ctime: 2_500,
+        uid: 9,
+        gid: 9,
+        uname: Some("zed"),
+        gname: Some("zeds"),
+    },
 ];
 
 type Res = Vec<String>;
@@ -58,7 +122,11 @@ fn run_c(ops: &[Op]) -> Res {
                 "{} errno={} {}",
                 r,
                 ffi::archive_errno(m),
-                if es.is_null() { String::new() } else { CStr::from_ptr(es).to_string_lossy().into_owned() }
+                if es.is_null() {
+                    String::new()
+                } else {
+                    CStr::from_ptr(es).to_string_lossy().into_owned()
+                }
             )
         };
         let mut ents = vec![];
@@ -79,23 +147,41 @@ fn run_c(ops: &[Op]) -> Res {
         }
         for op in ops {
             let r = match op {
-                Op::Exclude(p) => ffi::archive_match_exclude_pattern(m, CString::new(*p).unwrap().as_ptr()),
-                Op::Include(p) => ffi::archive_match_include_pattern(m, CString::new(*p).unwrap().as_ptr()),
+                Op::Exclude(p) => {
+                    ffi::archive_match_exclude_pattern(m, CString::new(*p).unwrap().as_ptr())
+                }
+                Op::Include(p) => {
+                    ffi::archive_match_include_pattern(m, CString::new(*p).unwrap().as_ptr())
+                }
                 Op::Recursion(b) => ffi::archive_match_set_inclusion_recursion(m, *b as i32),
-                Op::ExcludeFile(p, z) => {
-                    ffi::archive_match_exclude_pattern_from_file(m, CString::new(p.as_str()).unwrap().as_ptr(), *z as i32)
-                }
-                Op::IncludeFile(p, z) => {
-                    ffi::archive_match_include_pattern_from_file(m, CString::new(p.as_str()).unwrap().as_ptr(), *z as i32)
-                }
+                Op::ExcludeFile(p, z) => ffi::archive_match_exclude_pattern_from_file(
+                    m,
+                    CString::new(p.as_str()).unwrap().as_ptr(),
+                    *z as i32,
+                ),
+                Op::IncludeFile(p, z) => ffi::archive_match_include_pattern_from_file(
+                    m,
+                    CString::new(p.as_str()).unwrap().as_ptr(),
+                    *z as i32,
+                ),
                 Op::Time(f, s, n) => ffi::archive_match_include_time(m as *mut _, *f, *s, *n),
-                Op::Date(f, d) => ffi::archive_match_include_date(m, *f, CString::new(*d).unwrap().as_ptr()),
-                Op::FileTime(f, p) => ffi::archive_match_include_file_time(m, *f, CString::new(p.as_str()).unwrap().as_ptr()),
+                Op::Date(f, d) => {
+                    ffi::archive_match_include_date(m, *f, CString::new(*d).unwrap().as_ptr())
+                }
+                Op::FileTime(f, p) => ffi::archive_match_include_file_time(
+                    m,
+                    *f,
+                    CString::new(p.as_str()).unwrap().as_ptr(),
+                ),
                 Op::ExcludeEntry(f, i) => ffi::archive_match_exclude_entry(m, *f, ents[*i]),
                 Op::Uid(u) => ffi::archive_match_include_uid(m, *u),
                 Op::Gid(g) => ffi::archive_match_include_gid(m, *g),
-                Op::Uname(u) => ffi::archive_match_include_uname(m, CString::new(*u).unwrap().as_ptr()),
-                Op::Gname(g) => ffi::archive_match_include_gname(m, CString::new(*g).unwrap().as_ptr()),
+                Op::Uname(u) => {
+                    ffi::archive_match_include_uname(m, CString::new(*u).unwrap().as_ptr())
+                }
+                Op::Gname(g) => {
+                    ffi::archive_match_include_gname(m, CString::new(*g).unwrap().as_ptr())
+                }
                 Op::NullPattern => ffi::archive_match_exclude_pattern(m, std::ptr::null()),
                 Op::BadFlag => ffi::archive_match_include_time(m as *mut _, 0, 1, 1),
             };
@@ -108,7 +194,10 @@ fn run_c(ops: &[Op]) -> Res {
             let x = ffi::archive_match_excluded(m, *en);
             out.push(format!("entry {i}: path={p} time={t} owner={o} all={x}"));
         }
-        out.push(format!("unmatched={}", ffi::archive_match_path_unmatched_inclusions(m)));
+        out.push(format!(
+            "unmatched={}",
+            ffi::archive_match_path_unmatched_inclusions(m)
+        ));
         loop {
             let mut p: *const libc::c_char = std::ptr::null();
             let r = ffi::archive_match_path_unmatched_inclusions_next(m, &mut p);
@@ -132,7 +221,12 @@ fn run_rs(ops: &[Op]) -> Res {
     let mut out = vec![];
     let mut m = ArchiveMatch::new();
     let err = |m: &ArchiveMatch, r: i32| -> String {
-        format!("{} errno={} {}", r, m.archive.errno(), m.archive.error_string().unwrap_or(""))
+        format!(
+            "{} errno={} {}",
+            r,
+            m.archive.errno(),
+            m.archive.error_string().unwrap_or("")
+        )
     };
     let mut ents = vec![];
     for e in ENTRIES {
@@ -213,11 +307,31 @@ fn patterns() {
     check("excl", vec![Op::Exclude("*.tmp")]);
     check("excl2", vec![Op::Exclude("a/b*"), Op::Exclude("*.TXT")]);
     check("incl", vec![Op::Include("a/b"), Op::Include("dir")]);
-    check("incl-norec", vec![Op::Recursion(false), Op::Include("a/b"), Op::Include("dir/")]);
-    check("incl-and-excl", vec![Op::Include("a"), Op::Exclude("*.tmp")]);
+    check(
+        "incl-norec",
+        vec![
+            Op::Recursion(false),
+            Op::Include("a/b"),
+            Op::Include("dir/"),
+        ],
+    );
+    check(
+        "incl-and-excl",
+        vec![Op::Include("a"), Op::Exclude("*.tmp")],
+    );
     check("abs", vec![Op::Include("/abs/top"), Op::Include("nothere")]);
-    check("brackets", vec![Op::Exclude("[a-c]"), Op::Exclude("doc.[Tt]XT"), Op::Include("a/?")]);
-    check("null", vec![Op::NullPattern, Op::Exclude(""), Op::Include("")]);
+    check(
+        "brackets",
+        vec![
+            Op::Exclude("[a-c]"),
+            Op::Exclude("doc.[Tt]XT"),
+            Op::Include("a/?"),
+        ],
+    );
+    check(
+        "null",
+        vec![Op::NullPattern, Op::Exclude(""), Op::Include("")],
+    );
 }
 
 #[test]
@@ -225,13 +339,45 @@ fn times() {
     check("newer", vec![Op::Time(MTIME | NEWER, 2_000, 0)]);
     check("older", vec![Op::Time(MTIME | OLDER, 2_000, 0)]);
     check("equal", vec![Op::Time(MTIME | EQUAL, 2_500, 0)]);
-    check("newer-equal", vec![Op::Time(MTIME | NEWER | EQUAL, 2_500, 0)]);
-    check("ctime", vec![Op::Time(CTIME | NEWER, 1_000, 0), Op::Time(MTIME | OLDER, 3_500, 0)]);
+    check(
+        "newer-equal",
+        vec![Op::Time(MTIME | NEWER | EQUAL, 2_500, 0)],
+    );
+    check(
+        "ctime",
+        vec![
+            Op::Time(CTIME | NEWER, 1_000, 0),
+            Op::Time(MTIME | OLDER, 3_500, 0),
+        ],
+    );
     check("both", vec![Op::Time(MTIME | NEWER | CTIME, 1_600, 0)]);
-    check("badflag", vec![Op::BadFlag, Op::Time(NEWER, 1, 0), Op::Time(MTIME, 1, 0), Op::Time(MTIME | NEWER | OLDER, 1, 0)]);
-    check("date", vec![Op::Date(MTIME | NEWER, "1970-01-01 00:30:00 UTC"), Op::Date(MTIME | OLDER, "garbage date ###")]);
-    check("date2", vec![Op::Date(MTIME | OLDER | EQUAL, "Thu, 01 Jan 1970 00:41:40 +0000")]);
-    check("date-null", vec![Op::Date(MTIME | NEWER, ""), Op::Date(0, "now")]);
+    check(
+        "badflag",
+        vec![
+            Op::BadFlag,
+            Op::Time(NEWER, 1, 0),
+            Op::Time(MTIME, 1, 0),
+            Op::Time(MTIME | NEWER | OLDER, 1, 0),
+        ],
+    );
+    check(
+        "date",
+        vec![
+            Op::Date(MTIME | NEWER, "1970-01-01 00:30:00 UTC"),
+            Op::Date(MTIME | OLDER, "garbage date ###"),
+        ],
+    );
+    check(
+        "date2",
+        vec![Op::Date(
+            MTIME | OLDER | EQUAL,
+            "Thu, 01 Jan 1970 00:41:40 +0000",
+        )],
+    );
+    check(
+        "date-null",
+        vec![Op::Date(MTIME | NEWER, ""), Op::Date(0, "now")],
+    );
 }
 
 #[test]
@@ -240,13 +386,29 @@ fn owners() {
     check("gid", vec![Op::Gid(2), Op::Gid(0)]);
     check("uname", vec![Op::Uname("alice"), Op::Uname("zed")]);
     check("gname", vec![Op::Gname("wheel"), Op::Gname("staff")]);
-    check("mixed", vec![Op::Uid(9), Op::Uname("bob"), Op::Gid(2), Op::Gname("root")]);
+    check(
+        "mixed",
+        vec![Op::Uid(9), Op::Uname("bob"), Op::Gid(2), Op::Gname("root")],
+    );
 }
 
 #[test]
 fn entries_and_files() {
-    check("excl-entry", vec![Op::ExcludeEntry(MTIME | NEWER, 0), Op::ExcludeEntry(CTIME | OLDER, 1), Op::ExcludeEntry(0, 2)]);
-    check("excl-entry2", vec![Op::ExcludeEntry(MTIME | CTIME | NEWER | EQUAL, 3), Op::ExcludeEntry(MTIME | OLDER, 4)]);
+    check(
+        "excl-entry",
+        vec![
+            Op::ExcludeEntry(MTIME | NEWER, 0),
+            Op::ExcludeEntry(CTIME | OLDER, 1),
+            Op::ExcludeEntry(0, 2),
+        ],
+    );
+    check(
+        "excl-entry2",
+        vec![
+            Op::ExcludeEntry(MTIME | CTIME | NEWER | EQUAL, 3),
+            Op::ExcludeEntry(MTIME | OLDER, 4),
+        ],
+    );
     let dir = tmpdir("match-files");
     let pats = dir.join("pats");
     std::fs::write(&pats, "a/b*\n*.tmp\n\n  spaced \n\nlast").unwrap();
@@ -254,7 +416,10 @@ fn entries_and_files() {
     std::fs::write(&pz, b"doc*\0dir\0\0trail\0").unwrap();
     let ft = dir.join("reftime");
     std::fs::write(&ft, "x").unwrap();
-    let t = libc::timespec { tv_sec: 2_200, tv_nsec: 0 };
+    let t = libc::timespec {
+        tv_sec: 2_200,
+        tv_nsec: 0,
+    };
     let c = CString::new(ft.to_str().unwrap()).unwrap();
     // SAFETY: valid path and timespec array.
     unsafe {
@@ -266,7 +431,16 @@ fn entries_and_files() {
     check("incl-file", vec![Op::IncludeFile(p(&pats), false)]);
     check("excl-file-z", vec![Op::ExcludeFile(p(&pz), true)]);
     check("incl-file-z", vec![Op::IncludeFile(p(&pz), true)]);
-    check("missing-file", vec![Op::ExcludeFile(p(&dir.join("nope")), false)]);
-    check("file-time", vec![Op::FileTime(MTIME | NEWER, p(&ft)), Op::FileTime(MTIME | NEWER, p(&dir.join("nope")))]);
+    check(
+        "missing-file",
+        vec![Op::ExcludeFile(p(&dir.join("nope")), false)],
+    );
+    check(
+        "file-time",
+        vec![
+            Op::FileTime(MTIME | NEWER, p(&ft)),
+            Op::FileTime(MTIME | NEWER, p(&dir.join("nope"))),
+        ],
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

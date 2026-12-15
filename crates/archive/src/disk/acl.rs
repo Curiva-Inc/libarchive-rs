@@ -12,6 +12,7 @@
 //! librichacl) are not supported; NFSv4 entries are ignored on write and never produced on read.
 //! libarchive built without ARCHIVE_ACL_LIBACL (the oracle build in this repository) does no ACL
 //! work at all, so ACLs are not differentially testable against it.
+#![allow(clippy::unnecessary_cast)] // DEVIATION: casts keep the code portable across libc targets.
 
 use crate::disk::read_disk::ArchiveReadDisk;
 use crate::disk::sys;
@@ -19,7 +20,6 @@ use crate::disk::write_disk::ArchiveWriteDisk;
 use crate::entry::acl::*;
 use crate::entry::{Entry, AE_IFLNK};
 use crate::error::*;
-use crate::util::*;
 
 const ACL_EA_ACCESS: &[u8] = b"system.posix_acl_access";
 const ACL_EA_DEFAULT: &[u8] = b"system.posix_acl_default";
@@ -81,14 +81,14 @@ fn to_xattr(entries: &mut [EaEntry]) -> Vec<u8> {
 
 /// `acl_from_xattr`: `None` when the attribute is malformed.
 fn from_xattr(v: &[u8]) -> Option<Vec<EaEntry>> {
-    if v.len() < 4 || (v.len() - 4) % 8 != 0 {
+    if v.len() < 4 || !(v.len() - 4).is_multiple_of(8) {
         return None;
     }
     if u32::from_le_bytes([v[0], v[1], v[2], v[3]]) != ACL_EA_VERSION {
         return None;
     }
     let mut out = Vec::new();
-    for c in v[4..].chunks_exact(8) {
+    for c in v[4..].as_chunks::<8>().0.iter() {
         let tag = u16::from_le_bytes([c[0], c[1]]);
         let perm = u16::from_le_bytes([c[2], c[3]]);
         let id = u32::from_le_bytes([c[4], c[5], c[6], c[7]]);
@@ -104,9 +104,21 @@ fn from_xattr(v: &[u8]) -> Option<Vec<EaEntry>> {
 /// `acl_from_mode`.
 fn from_mode(mode: u32) -> Vec<EaEntry> {
     vec![
-        EaEntry { tag: ACL_USER_OBJ, perm: ((mode >> 6) & 7) as u16, id: ACL_UNDEFINED_ID },
-        EaEntry { tag: ACL_GROUP_OBJ, perm: ((mode >> 3) & 7) as u16, id: ACL_UNDEFINED_ID },
-        EaEntry { tag: ACL_OTHER, perm: (mode & 7) as u16, id: ACL_UNDEFINED_ID },
+        EaEntry {
+            tag: ACL_USER_OBJ,
+            perm: ((mode >> 6) & 7) as u16,
+            id: ACL_UNDEFINED_ID,
+        },
+        EaEntry {
+            tag: ACL_GROUP_OBJ,
+            perm: ((mode >> 3) & 7) as u16,
+            id: ACL_UNDEFINED_ID,
+        },
+        EaEntry {
+            tag: ACL_OTHER,
+            perm: (mode & 7) as u16,
+            id: ACL_UNDEFINED_ID,
+        },
     ]
 }
 
@@ -116,7 +128,11 @@ fn is_dir(mode: u32) -> bool {
 
 /// `acl_get_file` / `acl_get_fd`: `None` (with errno set) on failure.
 fn get_acl(path: Option<&[u8]>, fd: i32, access: bool) -> Option<Vec<EaEntry>> {
-    let name = if access { ACL_EA_ACCESS } else { ACL_EA_DEFAULT };
+    let name = if access {
+        ACL_EA_ACCESS
+    } else {
+        ACL_EA_DEFAULT
+    };
     let mut size = sys::getxattr_call(path, fd, name, true, None);
     let mut value: Vec<u8> = Vec::new();
     while size > 0 {
@@ -165,7 +181,12 @@ fn get_acl(path: Option<&[u8]>, fd: i32, access: bool) -> Option<Vec<EaEntry>> {
 
 /// `translate_acl`.
 // C: libarchive/archive_disk_acl_linux.c:104
-fn translate_acl(a: &mut ArchiveReadDisk, entry: &mut Entry, acl: &[EaEntry], default_entry_acl_type: i32) -> Status {
+fn translate_acl(
+    a: &mut ArchiveReadDisk,
+    entry: &mut Entry,
+    acl: &[EaEntry],
+    default_entry_acl_type: i32,
+) -> Status {
     for e in acl {
         let mut ae_id: i32 = -1;
         let mut ae_name: Option<Vec<u8>> = None;
@@ -192,7 +213,13 @@ fn translate_acl(a: &mut ArchiveReadDisk, entry: &mut Entry, acl: &[EaEntry], de
                 ae_perm |= a_perm;
             }
         }
-        entry.acl_add_entry(default_entry_acl_type, ae_perm, ae_tag, ae_id, ae_name.as_deref());
+        entry.acl_add_entry(
+            default_entry_acl_type,
+            ae_perm,
+            ae_tag,
+            ae_id,
+            ae_name.as_deref(),
+        );
     }
     Status::Ok
 }
@@ -267,7 +294,8 @@ fn set_acl(
     }
     if ae_requested_type == ARCHIVE_ENTRY_ACL_TYPE_DEFAULT && !is_dir(mode) {
         sys::set_errno(libc::EINVAL);
-        a.archive.set_error(libc::EINVAL, "Cannot set default ACL on non-directory");
+        a.archive
+            .set_error(libc::EINVAL, "Cannot set default ACL on non-directory");
         return Status::Warn;
     }
     // Collect the entries first: the lookups below need `a`.
@@ -277,7 +305,12 @@ fn set_acl(
         if r != crate::error::ARCHIVE_OK {
             break;
         }
-        items.push((item.permset, item.tag, item.id, item.name.map(|n| n.to_vec())));
+        items.push((
+            item.permset,
+            item.tag,
+            item.id,
+            item.name.map(|n| n.to_vec()),
+        ));
     }
     let mut ea: Vec<EaEntry> = Vec::with_capacity(items.len());
     for (permset, tag, id, name_) in items {
@@ -289,7 +322,8 @@ fn set_acl(
             ARCHIVE_ENTRY_ACL_MASK => (ACL_MASK, ACL_UNDEFINED_ID),
             ARCHIVE_ENTRY_ACL_OTHER => (ACL_OTHER, ACL_UNDEFINED_ID),
             _ => {
-                a.archive.set_error(ARCHIVE_ERRNO_MISC, "Unsupported ACL tag");
+                a.archive
+                    .set_error(ARCHIVE_ERRNO_MISC, "Unsupported ACL tag");
                 return Status::Failed;
             }
         };
@@ -299,7 +333,11 @@ fn set_acl(
                 perm |= p_perm;
             }
         }
-        ea.push(EaEntry { tag: etag, perm, id: eid });
+        ea.push(EaEntry {
+            tag: etag,
+            perm,
+            id: eid,
+        });
     }
     let value = to_xattr(&mut ea);
     if fd >= 0 && ae_requested_type == ARCHIVE_ENTRY_ACL_TYPE_ACCESS {
@@ -329,19 +367,121 @@ fn set_acl(
 
 /// `archive_write_disk_set_acls`.
 // C: libarchive/archive_disk_acl_linux.c:578
-pub fn set_acls(a: &mut ArchiveWriteDisk, fd: i32, name: &[u8], abstract_acl: &ArchiveAcl, mode: u32) -> Status {
+pub fn set_acls(
+    a: &mut ArchiveWriteDisk,
+    fd: i32,
+    name: &[u8],
+    abstract_acl: &ArchiveAcl,
+    mode: u32,
+) -> Status {
     let mut acl = abstract_acl.clone();
     let mut ret = Status::Ok;
     if acl.types() & ARCHIVE_ENTRY_ACL_TYPE_POSIX1E != 0 {
         if acl.types() & ARCHIVE_ENTRY_ACL_TYPE_ACCESS != 0 {
-            ret = set_acl(a, fd, name, &mut acl, mode, ARCHIVE_ENTRY_ACL_TYPE_ACCESS, "access");
+            ret = set_acl(
+                a,
+                fd,
+                name,
+                &mut acl,
+                mode,
+                ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+                "access",
+            );
             if ret != Status::Ok {
                 return ret;
             }
         }
         if acl.types() & ARCHIVE_ENTRY_ACL_TYPE_DEFAULT != 0 {
-            ret = set_acl(a, fd, name, &mut acl, mode, ARCHIVE_ENTRY_ACL_TYPE_DEFAULT, "default");
+            ret = set_acl(
+                a,
+                fd,
+                name,
+                &mut acl,
+                mode,
+                ARCHIVE_ENTRY_ACL_TYPE_DEFAULT,
+                "default",
+            );
         }
     }
     ret
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn xattr_round_trip_is_canonical() {
+        let mut v = vec![
+            EaEntry {
+                tag: ACL_OTHER,
+                perm: 4,
+                id: ACL_UNDEFINED_ID,
+            },
+            EaEntry {
+                tag: ACL_GROUP,
+                perm: 7,
+                id: 50,
+            },
+            EaEntry {
+                tag: ACL_GROUP,
+                perm: 7,
+                id: 20,
+            },
+            EaEntry {
+                tag: ACL_GROUP_OBJ,
+                perm: 4,
+                id: ACL_UNDEFINED_ID,
+            },
+            EaEntry {
+                tag: ACL_USER,
+                perm: 7,
+                id: 300,
+            },
+            EaEntry {
+                tag: ACL_USER,
+                perm: 7,
+                id: 200,
+            },
+            EaEntry {
+                tag: ACL_USER_OBJ,
+                perm: 6,
+                id: ACL_UNDEFINED_ID,
+            },
+            EaEntry {
+                tag: ACL_MASK,
+                perm: 7,
+                id: ACL_UNDEFINED_ID,
+            },
+        ];
+        let x = to_xattr(&mut v);
+        // Same bytes libacl hands the kernel for this ACL.
+        assert_eq!(
+            hex(&x),
+            "0200000001000600ffffffff02000700c8000000020007002c01000004000400ffffffff0800070014000000080007003200000010000700ffffffff20000400ffffffff"
+        );
+        let back = from_xattr(&x).unwrap();
+        assert_eq!(back.len(), 8);
+        assert_eq!(back[0].tag, ACL_USER_OBJ);
+        assert_eq!(back[7].tag, ACL_OTHER);
+    }
+
+    #[test]
+    fn malformed_xattr_is_rejected() {
+        assert!(from_xattr(&[2, 0, 0]).is_none());
+        assert!(from_xattr(&[3, 0, 0, 0]).is_none());
+        assert!(from_xattr(&[2, 0, 0, 0, 1, 0, 6, 0]).is_none());
+        assert!(from_xattr(&[2, 0, 0, 0, 99, 0, 6, 0, 0, 0, 0, 0]).is_none());
+        assert_eq!(from_xattr(&[2, 0, 0, 0]).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn mode_equivalent_acl() {
+        let m = from_mode(0o640);
+        assert_eq!(m.iter().map(|e| e.perm).collect::<Vec<_>>(), vec![6, 4, 0]);
+    }
+
+    fn hex(b: &[u8]) -> String {
+        b.iter().map(|x| format!("{x:02x}")).collect()
+    }
 }

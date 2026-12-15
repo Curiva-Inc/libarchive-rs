@@ -61,11 +61,14 @@ struct Cfg {
     read_data: bool,
 }
 
+type ErrInfo = Option<(i32, String)>;
+type Run = (Vec<Rec>, usize, (i32, ErrInfo));
+
 fn norm_err(s: Option<(i32, String)>) -> Option<(i32, String)> {
     s
 }
 
-fn run_c(root: &Path, cfg: &Cfg) -> (Vec<Rec>, usize, (i32, Option<(i32, String)>)) {
+fn run_c(root: &Path, cfg: &Cfg) -> Run {
     // SAFETY: plain FFI use of the C library with valid strings; entries and buffers are valid for
     // the duration of each call.
     unsafe {
@@ -81,11 +84,19 @@ fn run_c(root: &Path, cfg: &Cfg) -> (Vec<Rec>, usize, (i32, Option<(i32, String)
         ffi::archive_read_disk_set_behavior(a, cfg.behavior);
         static mut EXCLUDED: usize = 0;
         EXCLUDED = 0;
-        unsafe extern "C" fn cb(_a: *mut ffi::archive, _d: *mut libc::c_void, _e: *mut ffi::archive_entry) {
+        unsafe extern "C" fn cb(
+            _a: *mut ffi::archive,
+            _d: *mut libc::c_void,
+            _e: *mut ffi::archive_entry,
+        ) {
             EXCLUDED += 1;
         }
         let mut m = std::ptr::null_mut();
-        if cfg.exclude.is_some() || cfg.include_uname.is_some() || cfg.newer.is_some() || cfg.older.is_some() {
+        if cfg.exclude.is_some()
+            || cfg.include_uname.is_some()
+            || cfg.newer.is_some()
+            || cfg.older.is_some()
+        {
             m = ffi::archive_match_new();
             if let Some(p) = cfg.exclude {
                 ffi::archive_match_exclude_pattern(m, CString::new(p).unwrap().as_ptr());
@@ -131,9 +142,18 @@ fn run_c(root: &Path, cfg: &Cfg) -> (Vec<Rec>, usize, (i32, Option<(i32, String)
                 gid: ffi::archive_entry_gid(e),
                 uname: cstr(ffi::archive_entry_uname(e)),
                 gname: cstr(ffi::archive_entry_gname(e)),
-                mtime: (ffi::archive_entry_mtime(e), ffi::archive_entry_mtime_nsec(e)),
-                ctime: (ffi::archive_entry_ctime(e), ffi::archive_entry_ctime_nsec(e)),
-                atime: (ffi::archive_entry_atime(e), ffi::archive_entry_atime_nsec(e)),
+                mtime: (
+                    ffi::archive_entry_mtime(e),
+                    ffi::archive_entry_mtime_nsec(e),
+                ),
+                ctime: (
+                    ffi::archive_entry_ctime(e),
+                    ffi::archive_entry_ctime_nsec(e),
+                ),
+                atime: (
+                    ffi::archive_entry_atime(e),
+                    ffi::archive_entry_atime_nsec(e),
+                ),
                 nlink: ffi::archive_entry_nlink(e),
                 ino: ffi::archive_entry_ino(e),
                 dev: ffi::archive_entry_dev(e) as u64,
@@ -161,7 +181,10 @@ fn run_c(root: &Path, cfg: &Cfg) -> (Vec<Rec>, usize, (i32, Option<(i32, String)
                 if ffi::archive_entry_xattr_next(e, &mut n, &mut v, &mut sz) != 0 {
                     break;
                 }
-                rec.xattrs.push((cstr(n), std::slice::from_raw_parts(v as *const u8, sz).to_vec()));
+                rec.xattrs.push((
+                    cstr(n),
+                    std::slice::from_raw_parts(v as *const u8, sz).to_vec(),
+                ));
             }
             ffi::archive_entry_sparse_reset(e);
             loop {
@@ -184,7 +207,8 @@ fn run_c(root: &Path, cfg: &Cfg) -> (Vec<Rec>, usize, (i32, Option<(i32, String)
                 if cfg.read_data {
                     ffi::archive_clear_error(a);
                     loop {
-                        let (mut buf, mut sz, mut off): (*const libc::c_void, usize, i64) = (std::ptr::null(), 0, 0);
+                        let (mut buf, mut sz, mut off): (*const libc::c_void, usize, i64) =
+                            (std::ptr::null(), 0, 0);
                         let rr = ffi::archive_read_data_block(a, &mut buf, &mut sz, &mut off);
                         if rr != 0 {
                             rec.data_status = rr;
@@ -192,7 +216,8 @@ fn run_c(root: &Path, cfg: &Cfg) -> (Vec<Rec>, usize, (i32, Option<(i32, String)
                             break;
                         }
                         rec.blocks.push((off, sz));
-                        rec.data.extend_from_slice(std::slice::from_raw_parts(buf as *const u8, sz));
+                        rec.data
+                            .extend_from_slice(std::slice::from_raw_parts(buf as *const u8, sz));
                     }
                 }
             }
@@ -213,7 +238,7 @@ fn run_c(root: &Path, cfg: &Cfg) -> (Vec<Rec>, usize, (i32, Option<(i32, String)
     }
 }
 
-fn run_rs(root: &Path, cfg: &Cfg) -> (Vec<Rec>, usize, (i32, Option<(i32, String)>)) {
+fn run_rs(root: &Path, cfg: &Cfg) -> Run {
     use archive::disk::read_disk::ArchiveReadDisk;
     use archive::entry::Entry;
     use archive::match_::ArchiveMatch;
@@ -230,7 +255,11 @@ fn run_rs(root: &Path, cfg: &Cfg) -> (Vec<Rec>, usize, (i32, Option<(i32, String
     }
     a.set_behavior(cfg.behavior);
     let excluded = Rc::new(Cell::new(0usize));
-    if cfg.exclude.is_some() || cfg.include_uname.is_some() || cfg.newer.is_some() || cfg.older.is_some() {
+    if cfg.exclude.is_some()
+        || cfg.include_uname.is_some()
+        || cfg.newer.is_some()
+        || cfg.older.is_some()
+    {
         let mut m = ArchiveMatch::new();
         if let Some(p) = cfg.exclude {
             m.exclude_pattern(p);
@@ -245,7 +274,10 @@ fn run_rs(root: &Path, cfg: &Cfg) -> (Vec<Rec>, usize, (i32, Option<(i32, String
             m.include_time(0x0100 | 0x0002, t, 0);
         }
         let ex = excluded.clone();
-        a.set_matching(Some(Rc::new(RefCell::new(m))), Some(Box::new(move |_a, _e| ex.set(ex.get() + 1))));
+        a.set_matching(
+            Some(Rc::new(RefCell::new(m))),
+            Some(Box::new(move |_a, _e| ex.set(ex.get() + 1))),
+        );
     }
     a.open(root.to_str().unwrap().as_bytes());
     let mut recs = vec![];
@@ -260,7 +292,11 @@ fn run_rs(root: &Path, cfg: &Cfg) -> (Vec<Rec>, usize, (i32, Option<(i32, String
         if r == 1 || r == -30 {
             break;
         }
-        let err = |a: &ArchiveReadDisk| a.archive.error_string().map(|m| (a.archive.errno(), m.to_string()));
+        let err = |a: &ArchiveReadDisk| {
+            a.archive
+                .error_string()
+                .map(|m| (a.archive.errno(), m.to_string()))
+        };
         let mut rec = Rec {
             status: r,
             err: err(&a),
@@ -294,7 +330,8 @@ fn run_rs(root: &Path, cfg: &Cfg) -> (Vec<Rec>, usize, (i32, Option<(i32, String
         };
         e.xattr_reset();
         while let Some((n, v)) = e.xattr_next() {
-            rec.xattrs.push((String::from_utf8_lossy(n).into_owned(), v.to_vec()));
+            rec.xattrs
+                .push((String::from_utf8_lossy(n).into_owned(), v.to_vec()));
         }
         e.sparse_reset();
         while let Some((o, l)) = e.sparse_next() {
@@ -302,7 +339,11 @@ fn run_rs(root: &Path, cfg: &Cfg) -> (Vec<Rec>, usize, (i32, Option<(i32, String
         }
         if r >= -20 {
             rec.can_descend = a.can_descend();
-            rec.fs = (a.current_filesystem(), a.current_filesystem_is_synthetic(), a.current_filesystem_is_remote());
+            rec.fs = (
+                a.current_filesystem(),
+                a.current_filesystem_is_synthetic(),
+                a.current_filesystem_is_remote(),
+            );
             if cfg.descend && rec.can_descend != 0 {
                 rec.descend = a.descend().code();
             }
@@ -311,7 +352,12 @@ fn run_rs(root: &Path, cfg: &Cfg) -> (Vec<Rec>, usize, (i32, Option<(i32, String
                 loop {
                     let (rr, data, off) = a.read_data_block();
                     if rr.code() != 0 {
-                        let (c, es) = (rr.code(), a.archive.error_string().map(|m| (a.archive.errno(), m.to_string())));
+                        let (c, es) = (
+                            rr.code(),
+                            a.archive
+                                .error_string()
+                                .map(|m| (a.archive.errno(), m.to_string())),
+                        );
                         rec.data_status = c;
                         rec.data_err = es;
                         break;
@@ -327,7 +373,12 @@ fn run_rs(root: &Path, cfg: &Cfg) -> (Vec<Rec>, usize, (i32, Option<(i32, String
         }
     }
     let c = a.close().code();
-    let close_err = (c, a.archive.error_string().map(|m| (a.archive.errno(), m.to_string())));
+    let close_err = (
+        c,
+        a.archive
+            .error_string()
+            .map(|m| (a.archive.errno(), m.to_string())),
+    );
     a.free();
     (recs, excluded.get(), close_err)
 }
@@ -352,7 +403,10 @@ fn build_tree(root: &Path) {
     w("a/b/c/three.tmp", b"three");
     w("a/b/c/deep.txt", b"deep");
     w("zero", b"");
-    w("big", &(0..300_000u32).map(|i| (i % 251) as u8).collect::<Vec<_>>());
+    w(
+        "big",
+        &(0..300_000u32).map(|i| (i % 251) as u8).collect::<Vec<_>>(),
+    );
     w("caf\u{e9} \u{65e5}\u{672c}", b"unicode");
     w("trailing ", b"sp");
     // sparse files
@@ -386,8 +440,15 @@ fn build_tree(root: &Path) {
     std::fs::write(root.join("noread"), b"secret").unwrap();
     std::fs::set_permissions(root.join("noread"), std::fs::Permissions::from_mode(0o000)).unwrap();
     std::fs::set_permissions(root.join("a/one"), std::fs::Permissions::from_mode(0o4755)).unwrap();
-    std::fs::set_permissions(root.join("empty_dir"), std::fs::Permissions::from_mode(0o1777)).unwrap();
-    let t = libc::timespec { tv_sec: 1_400_000_000, tv_nsec: 5 };
+    std::fs::set_permissions(
+        root.join("empty_dir"),
+        std::fs::Permissions::from_mode(0o1777),
+    )
+    .unwrap();
+    let t = libc::timespec {
+        tv_sec: 1_400_000_000,
+        tv_nsec: 5,
+    };
     let c = CString::new(root.join("top.txt").to_str().unwrap()).unwrap();
     // SAFETY: valid path and timespec array.
     unsafe {
@@ -431,14 +492,25 @@ fn compare_read(name: &str, cfg: Cfg, tweak: impl Fn(&Path)) {
     let (c, r) = (mask(c), mask(r));
     assert_eq!(c.len(), r.len(), "{name}: entry counts differ");
     for (i, (x, y)) in c.iter().zip(r.iter()).enumerate() {
-        assert_eq!(x, y, "{name}: entry #{i} ({}) differs (left = C, right = Rust)", x.path);
+        assert_eq!(
+            x, y,
+            "{name}: entry #{i} ({}) differs (left = C, right = Rust)",
+            x.path
+        );
     }
     assert_eq!(cex, rex, "{name}: excluded callback counts differ");
     assert_eq!(cclose, rclose, "{name}: close status differs");
 }
 
 fn cfg(symlink: char, behavior: i32) -> Cfg {
-    Cfg { symlink, behavior, std_lookup: true, descend: true, read_data: true, ..Cfg::default() }
+    Cfg {
+        symlink,
+        behavior,
+        std_lookup: true,
+        descend: true,
+        read_data: true,
+        ..Cfg::default()
+    }
 }
 
 #[test]
@@ -479,7 +551,10 @@ fn behaviors() {
         ARCHIVE_READDISK_NO_SPARSE,
         ARCHIVE_READDISK_NO_TRAVERSE_MOUNTS,
         ARCHIVE_READDISK_HONOR_NODUMP,
-        ARCHIVE_READDISK_NO_XATTR | ARCHIVE_READDISK_NO_ACL | ARCHIVE_READDISK_NO_FFLAGS | ARCHIVE_READDISK_NO_SPARSE,
+        ARCHIVE_READDISK_NO_XATTR
+            | ARCHIVE_READDISK_NO_ACL
+            | ARCHIVE_READDISK_NO_FFLAGS
+            | ARCHIVE_READDISK_NO_SPARSE,
     ]
     .iter()
     .enumerate()
@@ -527,7 +602,10 @@ fn matching_time_and_owner() {
     compare_read("older", c.clone(), |_| {});
     // With an old root directory the walk starts, and only the old top.txt is picked up.
     compare_read("older-root", c, |root| {
-        let t = libc::timespec { tv_sec: 1_400_000_000, tv_nsec: 5 };
+        let t = libc::timespec {
+            tv_sec: 1_400_000_000,
+            tv_nsec: 5,
+        };
         let p = CString::new(root.to_str().unwrap()).unwrap();
         // SAFETY: valid path and timespec array.
         unsafe {
@@ -544,7 +622,8 @@ fn unreadable_directory_and_missing_root() {
     compare_read("locked", cfg('P', 0), |root| {
         std::fs::create_dir(root.join("locked")).unwrap();
         std::fs::write(root.join("locked/x"), b"x").unwrap();
-        std::fs::set_permissions(root.join("locked"), std::fs::Permissions::from_mode(0o000)).unwrap();
+        std::fs::set_permissions(root.join("locked"), std::fs::Permissions::from_mode(0o000))
+            .unwrap();
     });
     let _g = serial();
     let root = tmpdir("rd-missing");
@@ -608,15 +687,39 @@ fn tree_content_sanity() {
     build_tree(&root);
     let (recs, _, _) = run_rs(&root, &cfg('P', 0));
     cleanup(&root);
-    let find = |n: &str| recs.iter().find(|r| r.path.ends_with(n)).unwrap_or_else(|| panic!("no {n}"));
-    assert_eq!(find("/top.txt").xattrs, vec![("user.k".to_string(), b"value".to_vec())]);
-    assert_eq!(find("/sparse").sparse.len(), 2, "{:?}", find("/sparse").sparse);
+    let find = |n: &str| {
+        recs.iter()
+            .find(|r| r.path.ends_with(n))
+            .unwrap_or_else(|| panic!("no {n}"))
+    };
+    assert_eq!(
+        find("/top.txt").xattrs,
+        vec![("user.k".to_string(), b"value".to_vec())]
+    );
+    assert_eq!(
+        find("/sparse").sparse.len(),
+        2,
+        "{:?}",
+        find("/sparse").sparse
+    );
     assert_eq!(find("/allhole").sparse, vec![(0, 0)]);
     assert_eq!(find("/link_file").symlink, "top.txt");
     assert!(recs.iter().any(|r| r.path.ends_with("/a/b/c/deep.txt")));
-    assert!(recs.iter().any(|r| r.path.ends_with("/a/b/up")), "symlink to parent listed");
-    assert!(recs.iter().all(|r| !r.path.ends_with("/a/b/up/a")), "physical walk must not follow it");
-    assert_eq!(find("/noread").status, -25, "unreadable file: {:?} {:?}", find("/noread").err, find("/noread").data_err);
+    assert!(
+        recs.iter().any(|r| r.path.ends_with("/a/b/up")),
+        "symlink to parent listed"
+    );
+    assert!(
+        recs.iter().all(|r| !r.path.ends_with("/a/b/up/a")),
+        "physical walk must not follow it"
+    );
+    assert_eq!(
+        find("/noread").status,
+        -25,
+        "unreadable file: {:?} {:?}",
+        find("/noread").err,
+        find("/noread").data_err
+    );
     assert_eq!(find("/top.txt").mtime, (1_400_000_000, 5));
     assert_eq!(find("/a/one").nlink, 2);
 }
@@ -637,11 +740,41 @@ fn posix_acl_roundtrip_write_then_read() {
     e.set_pathname(root.join("f").to_str().unwrap());
     e.set_mode(0o100640);
     e.set_size(0);
-    e.acl_add_entry(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, 6, ARCHIVE_ENTRY_ACL_USER_OBJ, -1, None::<&[u8]>);
-    e.acl_add_entry(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, 6, ARCHIVE_ENTRY_ACL_USER, uid.max(1) + 1, None::<&[u8]>);
-    e.acl_add_entry(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, 4, ARCHIVE_ENTRY_ACL_GROUP_OBJ, -1, None::<&[u8]>);
-    e.acl_add_entry(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, 6, ARCHIVE_ENTRY_ACL_MASK, -1, None::<&[u8]>);
-    e.acl_add_entry(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, 0, ARCHIVE_ENTRY_ACL_OTHER, -1, None::<&[u8]>);
+    e.acl_add_entry(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        6,
+        ARCHIVE_ENTRY_ACL_USER_OBJ,
+        -1,
+        None::<&[u8]>,
+    );
+    e.acl_add_entry(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        6,
+        ARCHIVE_ENTRY_ACL_USER,
+        uid.max(1) + 1,
+        None::<&[u8]>,
+    );
+    e.acl_add_entry(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        4,
+        ARCHIVE_ENTRY_ACL_GROUP_OBJ,
+        -1,
+        None::<&[u8]>,
+    );
+    e.acl_add_entry(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        6,
+        ARCHIVE_ENTRY_ACL_MASK,
+        -1,
+        None::<&[u8]>,
+    );
+    e.acl_add_entry(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        0,
+        ARCHIVE_ENTRY_ACL_OTHER,
+        -1,
+        None::<&[u8]>,
+    );
     let h = a.write_header(&mut e);
     let f = a.finish_entry();
     a.close();
@@ -660,11 +793,15 @@ fn posix_acl_roundtrip_write_then_read() {
             r.descend();
         }
         if ent.pathname().map(|p| p.ends_with(b"/f")).unwrap_or(false) {
-            got = ent.acl_to_text(ARCHIVE_ENTRY_ACL_STYLE_SEPARATOR_COMMA | ARCHIVE_ENTRY_ACL_STYLE_EXTRA_ID).map(|t| String::from_utf8_lossy(&t).into_owned());
+            got = ent
+                .acl_to_text(
+                    ARCHIVE_ENTRY_ACL_STYLE_SEPARATOR_COMMA | ARCHIVE_ENTRY_ACL_STYLE_EXTRA_ID,
+                )
+                .map(|t| String::from_utf8_lossy(&t).into_owned());
         }
     }
     let _ = std::fs::remove_dir_all(&root);
     assert!(supported, "write {:?} {:?}", h, f);
     let t = got.expect("file seen");
-    assert!(t.contains("mask::rw-") && t.contains(&format!("user:")), "{t}");
+    assert!(t.contains("mask::rw-") && t.contains("user:"), "{t}");
 }

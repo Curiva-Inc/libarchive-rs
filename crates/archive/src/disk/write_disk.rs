@@ -14,13 +14,16 @@
 //!   (`set_mac_metadata`/`fixup_appledouble` are the no-op stubs).
 //! * ACLs are restored through `crate::disk::acl` (POSIX.1e via the `system.posix_acl_*`
 //!   extended attributes, what libacl does underneath).
+#![allow(clippy::unnecessary_cast)] // DEVIATION: casts keep the code portable across libc targets.
 
 use crate::archive_set_error;
 use crate::disk::acl;
 use crate::disk::sys;
 use crate::disk::write_disk_lookup::{StandardLookup, WriteDiskLookup};
 use crate::entry::acl::ArchiveAcl;
-use crate::entry::{Entry, AE_IFBLK, AE_IFCHR, AE_IFDIR, AE_IFIFO, AE_IFLNK, AE_IFMT, AE_IFREG, AE_IFSOCK};
+use crate::entry::{
+    Entry, AE_IFBLK, AE_IFCHR, AE_IFDIR, AE_IFIFO, AE_IFLNK, AE_IFMT, AE_IFREG, AE_IFSOCK,
+};
 use crate::error::*;
 use crate::read::extract::DiskWriter;
 use crate::string::ArchiveString;
@@ -330,7 +333,12 @@ impl ArchiveWriteDisk {
         self.uid = self.user_uid;
         let (emode, esize_set, esize, epath) = {
             let e = self.entry.as_ref().unwrap();
-            (e.mode(), e.size_is_set(), e.size(), e.pathname().map(|p| cstr(p).to_vec()))
+            (
+                e.mode(),
+                e.size_is_set(),
+                e.size(),
+                e.pathname().map(|p| cstr(p).to_vec()),
+            )
         };
         self.mode = emode;
         self.filesize = if esize_set { esize } else { -1 };
@@ -346,7 +354,12 @@ impl ArchiveWriteDisk {
         }
 
         // Skip a hardlink to the file itself.
-        let linkname = self.entry.as_ref().unwrap().hardlink().map(|l| cstr(l).to_vec());
+        let linkname = self
+            .entry
+            .as_ref()
+            .unwrap()
+            .hardlink()
+            .map(|l| cstr(l).to_vec());
         if let Some(l) = linkname {
             if self.name() == l.as_slice() {
                 let n = lossy(self.name());
@@ -367,7 +380,7 @@ impl ArchiveWriteDisk {
         self.todo = TODO_MODE_BASE;
         if self.flags & ARCHIVE_EXTRACT_PERM != 0 {
             self.todo |= TODO_MODE_FORCE; // Be pushy about permissions.
-            // If someone asks for ownership/permissions, make sure SUID/SGID bits are checked.
+                                          // If someone asks for ownership/permissions, make sure SUID/SGID bits are checked.
             if self.mode & S_ISGID != 0 {
                 self.todo |= TODO_SGID | TODO_SGID_CHECK;
             }
@@ -480,7 +493,12 @@ impl ArchiveWriteDisk {
             fe.acl.copy_from(entry.acl());
         }
         if self.deferred & TODO_MAC_METADATA != 0 {
-            let md = self.entry.as_ref().unwrap().mac_metadata().map(|m| m.to_vec());
+            let md = self
+                .entry
+                .as_ref()
+                .unwrap()
+                .mac_metadata()
+                .map(|m| m.to_vec());
             if let Some(md) = md {
                 if !md.is_empty() {
                     let idx = self.current_fixup_for(&epathname);
@@ -524,7 +542,8 @@ impl ArchiveWriteDisk {
             return ARCHIVE_OK as isize;
         }
         if self.filesize == 0 || self.fd < 0 {
-            self.archive.set_error(0, "Attempt to write to an empty file");
+            self.archive
+                .set_error(0, "Attempt to write to an empty file");
             return ARCHIVE_WARN as isize;
         }
         if self.flags & ARCHIVE_EXTRACT_SPARSE != 0 {
@@ -545,9 +564,8 @@ impl ArchiveWriteDisk {
         }
 
         while size > 0 {
-            let bytes_to_write: usize;
-            if block_size == 0 {
-                bytes_to_write = size as usize;
+            let bytes_to_write: usize = if block_size == 0 {
+                size as usize
             } else {
                 // We're sparsifying the file: skip a run of zeros.
                 let n = buff.iter().take_while(|&&b| b == 0).count();
@@ -564,8 +582,8 @@ impl ArchiveWriteDisk {
                 if self.offset + btw > block_end {
                     btw = block_end - self.offset;
                 }
-                bytes_to_write = btw as usize;
-            }
+                btw as usize
+            };
             // Seek if necessary to the specified offset.
             if self.offset != self.fd_offset {
                 if sys::lseek(self.fd, self.offset, libc::SEEK_SET) < 0 {
@@ -612,7 +630,12 @@ impl ArchiveWriteDisk {
         }
         if (r as usize) < buff.len() {
             let fs = self.filesize;
-            archive_set_error!(self.archive, 0, "Too much data: Truncating file at {} bytes", fs as u64);
+            archive_set_error!(
+                self.archive,
+                0,
+                "Too much data: Truncating file at {} bytes",
+                fs as u64
+            );
             return ARCHIVE_WARN as isize;
         }
         // ARCHIVE_VERSION_NUMBER < 3999000: the C returns ARCHIVE_OK, not the size.
@@ -772,7 +795,11 @@ impl ArchiveWriteDisk {
             if self.todo & TODO_ACLS != 0 {
                 let (name, acl, mode) = {
                     let e = self.entry.as_ref().unwrap();
-                    (e.pathname().map(|p| p.to_vec()).unwrap_or_default(), e.acl().clone(), e.mode())
+                    (
+                        e.pathname().map(|p| p.to_vec()).unwrap_or_default(),
+                        e.acl().clone(),
+                        e.mode(),
+                    )
                 };
                 let fd = self.fd;
                 let r2 = acl::set_acls(self, fd, &name, &acl, mode);
@@ -810,11 +837,7 @@ impl ArchiveWriteDisk {
             return;
         }
         // Try to record our starting dir.
-        self.restore_pwd = sys::open(
-            b".",
-            libc::O_CLOEXEC | libc::O_DIRECTORY | libc::O_PATH,
-            0,
-        );
+        self.restore_pwd = sys::open(b".", libc::O_CLOEXEC | libc::O_DIRECTORY | libc::O_PATH, 0);
         if self.restore_pwd < 0 {
             return;
         }
@@ -871,7 +894,9 @@ impl ArchiveWriteDisk {
         // Try creating it first; if this fails, we'll try to recover.
         en = self.create_filesystem_object();
 
-        if (en == libc::ENOTDIR || en == libc::ENOENT) && self.flags & ARCHIVE_EXTRACT_NO_AUTODIR == 0 {
+        if (en == libc::ENOTDIR || en == libc::ENOENT)
+            && self.flags & ARCHIVE_EXTRACT_NO_AUTODIR == 0
+        {
             // If the parent dir doesn't exist, try creating it.
             let n = self.name().to_vec();
             self.create_parent_dir(&n);
@@ -880,13 +905,15 @@ impl ArchiveWriteDisk {
         }
 
         let hl = self.entry.as_ref().unwrap().hardlink().map(|h| h.to_vec());
-        if en == libc::ENOENT && hl.is_some() {
-            let h = lossy(hl.as_ref().unwrap());
+        if let (libc::ENOENT, Some(hl)) = (en, hl.as_ref()) {
+            let h = lossy(hl);
             archive_set_error!(self.archive, en, "Hard-link target '{}' does not exist.", h);
             return Status::Failed;
         }
 
-        if (en == libc::EISDIR || en == libc::EEXIST) && self.flags & ARCHIVE_EXTRACT_NO_OVERWRITE != 0 {
+        if (en == libc::EISDIR || en == libc::EEXIST)
+            && self.flags & ARCHIVE_EXTRACT_NO_OVERWRITE != 0
+        {
             // If we're not allowed to overwrite, we're done.
             if sys::s_isdir(self.mode) {
                 // If the new object is a dir, the old one is: don't change its metadata.
@@ -901,7 +928,8 @@ impl ArchiveWriteDisk {
             // A dir is in the way of a non-dir, rmdir it.
             if sys::rmdir(self.name()) != 0 {
                 let e = sys::errno();
-                self.archive.set_error(e, "Can't remove already-existing dir");
+                self.archive
+                    .set_error(e, "Can't remove already-existing dir");
                 return Status::Failed;
             }
             self.pst = false;
@@ -936,11 +964,12 @@ impl ArchiveWriteDisk {
 
             // If we're not overwriting older objects, and the existing one is a non-directory
             // that is not older, we're done.
-            if self.flags & ARCHIVE_EXTRACT_NO_OVERWRITE_NEWER != 0 && !sys::s_isdir(self.st.st_mode as u32) {
-                if !older(&self.st, self.entry.as_ref().unwrap()) {
-                    self.entry.as_mut().unwrap().unset_size();
-                    return Status::Ok;
-                }
+            if self.flags & ARCHIVE_EXTRACT_NO_OVERWRITE_NEWER != 0
+                && !sys::s_isdir(self.st.st_mode as u32)
+                && !older(&self.st, self.entry.as_ref().unwrap())
+            {
+                self.entry.as_mut().unwrap().unset_size();
+                return Status::Ok;
             }
 
             // If the file is the archive we're reading, do not overwrite it.
@@ -968,7 +997,8 @@ impl ArchiveWriteDisk {
                 } else {
                     if sys::unlink(self.name()) != 0 {
                         let e = sys::errno();
-                        self.archive.set_error(e, "Can't unlink already-existing object");
+                        self.archive
+                            .set_error(e, "Can't unlink already-existing object");
                         return Status::Failed;
                     }
                     self.pst = false;
@@ -1312,7 +1342,12 @@ impl ArchiveWriteDisk {
                 }
                 if self.flags & ARCHIVE_EXTRACT_NO_OVERWRITE != 0 {
                     let p = lossy(path);
-                    archive_set_error!(self.archive, libc::EEXIST, "Can't create directory '{}'", p);
+                    archive_set_error!(
+                        self.archive,
+                        libc::EEXIST,
+                        "Can't create directory '{}'",
+                        p
+                    );
                     return Status::Failed;
                 }
                 if sys::unlink(path) != 0 {
@@ -1421,12 +1456,26 @@ impl ArchiveWriteDisk {
         }
         let e = sys::errno();
         let (u, g, n) = (self.uid, self.gid, lossy(self.name()));
-        archive_set_error!(self.archive, e, "Can't set user={}/group={} for {}", u, g, n);
+        archive_set_error!(
+            self.archive,
+            e,
+            "Can't set user={}/group={} for {}",
+            u,
+            g,
+            n
+        );
         Status::Warn
     }
 
     // C: libarchive/archive_write_disk_posix.c:2435 (set_time)
-    fn set_time(fd: i32, name: &[u8], atime: i64, atime_nsec: i64, mtime: i64, mtime_nsec: i64) -> i32 {
+    fn set_time(
+        fd: i32,
+        name: &[u8],
+        atime: i64,
+        atime_nsec: i64,
+        mtime: i64,
+        mtime_nsec: i64,
+    ) -> i32 {
         sys::set_file_times(fd, name, atime, atime_nsec, mtime, mtime_nsec)
     }
 
@@ -1462,7 +1511,8 @@ impl ArchiveWriteDisk {
         // Suitable defaults.
         let start = self.start_time;
         let (mut atime, mut birthtime, mut mtime, mut cctime) = (start, start, start, start);
-        let (mut atime_nsec, mut birthtime_nsec, mut mtime_nsec, mut ctime_nsec) = (0i64, 0i64, 0i64, 0i64);
+        let (mut atime_nsec, mut birthtime_nsec, mut mtime_nsec, mut ctime_nsec) =
+            (0i64, 0i64, 0i64, 0i64);
         let e = self.entry.as_ref().unwrap();
         // If no time was provided, we don't have to set any time.
         if !e.atime_is_set() && !e.mtime_is_set() {
@@ -1545,7 +1595,12 @@ impl ArchiveWriteDisk {
                 let e = sys::errno();
                 // ENOTSUP == EOPNOTSUPP on Linux.
                 if e != libc::ENOTSUP && e != libc::ENOSYS && e != libc::EOPNOTSUPP {
-                    archive_set_error!(self.archive, e, "Can't set permissions to 0{:o}", mode as u32);
+                    archive_set_error!(
+                        self.archive,
+                        e,
+                        "Can't set permissions to 0{:o}",
+                        mode as u32
+                    );
                     r = Status::Warn;
                 }
             }
@@ -1558,7 +1613,12 @@ impl ArchiveWriteDisk {
             };
             if r2 != 0 {
                 let e = sys::errno();
-                archive_set_error!(self.archive, e, "Can't set permissions to 0{:o}", mode as u32);
+                archive_set_error!(
+                    self.archive,
+                    e,
+                    "Can't set permissions to 0{:o}",
+                    mode as u32
+                );
                 r = Status::Warn;
             }
         }
@@ -1609,7 +1669,14 @@ impl ArchiveWriteDisk {
     }
 
     // C: libarchive/archive_write_disk_posix.c:2800 (set_fflags_platform, FS_IOC_GETFLAGS variant)
-    fn set_fflags_platform(&mut self, fd: i32, name: &[u8], mode: u32, set: u64, clear: u64) -> Status {
+    fn set_fflags_platform(
+        &mut self,
+        fd: i32,
+        name: &[u8],
+        mode: u32,
+        set: u64,
+        clear: u64,
+    ) -> Status {
         let sf_mask: i32 = FS_IMMUTABLE_FL | FS_APPEND_FL | FS_JOURNAL_DATA_FL;
         if set == 0 && clear == 0 {
             return Status::Ok;
@@ -1683,7 +1750,10 @@ impl ArchiveWriteDisk {
                     items.push((n.to_vec(), v.to_vec()));
                 }
             }
-            (items, entry.pathname().map(|p| p.to_vec()).unwrap_or_default())
+            (
+                items,
+                entry.pathname().map(|p| p.to_vec()).unwrap_or_default(),
+            )
         };
         let mut errlist: Vec<u8> = Vec::new();
         let mut ret = Status::Ok;
@@ -1738,12 +1808,8 @@ impl ArchiveWriteDisk {
 /// `archive_check_magic` used by the lookup accessors (which return a value, not a status):
 /// returns true when the check failed.
 fn archive_check_magic_i(a: &mut Archive, func: &str) -> bool {
-    crate::check_magic::archive_check_magic(
-        a,
-        ARCHIVE_WRITE_DISK_MAGIC,
-        ARCHIVE_STATE_ANY,
-        func,
-    ) == Status::Fatal
+    crate::check_magic::archive_check_magic(a, ARCHIVE_WRITE_DISK_MAGIC, ARCHIVE_STATE_ANY, func)
+        == Status::Fatal
 }
 
 // C: libarchive/archive_write_disk_posix.c:182 (la_verify_filetype)
@@ -2001,7 +2067,11 @@ fn cleanup_pathname_fsobj(path: &mut Vec<u8>, flags: i32) -> Result<(), (i32, St
     let mut si = 0usize;
 
     if at(si) == 0 {
-        return Err(fsobj_error(ARCHIVE_ERRNO_MISC, "Invalid empty ", b"pathname"));
+        return Err(fsobj_error(
+            ARCHIVE_ERRNO_MISC,
+            "Invalid empty ",
+            b"pathname",
+        ));
     }
     // Skip leading '/'.
     if at(si) == b'/' {
@@ -2031,7 +2101,9 @@ fn cleanup_pathname_fsobj(path: &mut Vec<u8>, flags: i32) -> Result<(), (i32, St
                 continue;
             } else if at(si + 1) == b'.' {
                 // Disallow '../' or trailing '..' if requested.
-                if (at(si + 2) == b'/' || at(si + 2) == 0) && flags & ARCHIVE_EXTRACT_SECURE_NODOTDOT != 0 {
+                if (at(si + 2) == b'/' || at(si + 2) == 0)
+                    && flags & ARCHIVE_EXTRACT_SECURE_NODOTDOT != 0
+                {
                     return Err(fsobj_error(ARCHIVE_ERRNO_MISC, "Path contains ", b"'..'"));
                 }
             }

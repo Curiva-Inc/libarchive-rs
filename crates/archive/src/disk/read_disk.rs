@@ -14,6 +14,7 @@
 //! DEVIATIONS (see docs/deviations.md): messages are `String`s, so a path that is not UTF-8 is
 //! shown lossily inside an error message (the file system calls use the exact bytes); the macOS
 //! `copyfile`/AppleDouble handling is not ported (Linux build).
+#![allow(clippy::unnecessary_cast)] // DEVIATION: casts keep the code portable across libc targets.
 
 use crate::archive_set_error;
 use crate::disk::read_disk_lookup::{ReadDiskLookup, StandardLookup};
@@ -218,7 +219,14 @@ impl Tree {
     }
 
     // C: tree_push
-    fn push(&mut self, path: &[u8], filesystem_id: i32, dev: i64, ino: i64, rt: Option<&RestoreTime>) {
+    fn push(
+        &mut self,
+        path: &[u8],
+        filesystem_id: i32,
+        dev: i64,
+        ino: i64,
+        rt: Option<&RestoreTime>,
+    ) {
         let mut te = TreeEntry {
             parent: self.current,
             name: path.to_vec(),
@@ -477,10 +485,7 @@ impl Tree {
     // C: tree_current_stat; `Err(errno)` is C's NULL.
     fn current_stat(&mut self) -> Result<(), i32> {
         if self.flags & HAS_STAT == 0 {
-            match sys::fstatat(self.working_dir_fd, self.access_path(), 0) {
-                Ok(st) => self.st = st,
-                Err(e) => return Err(e),
-            }
+            self.st = sys::fstatat(self.working_dir_fd, self.access_path(), 0)?;
             self.flags |= HAS_STAT;
         }
         Ok(())
@@ -489,10 +494,11 @@ impl Tree {
     // C: tree_current_lstat
     fn current_lstat(&mut self) -> Result<(), i32> {
         if self.flags & HAS_LSTAT == 0 {
-            match sys::fstatat(self.working_dir_fd, self.access_path(), libc::AT_SYMLINK_NOFOLLOW) {
-                Ok(st) => self.lst = st,
-                Err(e) => return Err(e),
-            }
+            self.lst = sys::fstatat(
+                self.working_dir_fd,
+                self.access_path(),
+                libc::AT_SYMLINK_NOFOLLOW,
+            )?;
             self.flags |= HAS_LSTAT;
         }
         Ok(())
@@ -551,7 +557,10 @@ impl Tree {
     fn is_symlink_target(&mut self) -> bool {
         let l = self.current_lstat().is_ok();
         let s = self.current_stat().is_ok();
-        let cf_dev = self.current_filesystem.map(|i| self.filesystem_table[i].dev).unwrap_or(0);
+        let cf_dev = self
+            .current_filesystem
+            .map(|i| self.filesystem_table[i].dev)
+            .unwrap_or(0);
         s && l && self.st.st_dev as i64 == cf_dev && self.st.st_dev != self.lst.st_dev
     }
 
@@ -568,10 +577,28 @@ impl Tree {
             return sys::close(fd);
         }
         sys::close(fd);
-        if sys::utimes_at(self.working_dir_fd, &rt.name, true, rt.atime, rt.atime_nsec, rt.mtime, rt.mtime_nsec) == 0 {
+        if sys::utimes_at(
+            self.working_dir_fd,
+            &rt.name,
+            true,
+            rt.atime,
+            rt.atime_nsec,
+            rt.mtime,
+            rt.mtime_nsec,
+        ) == 0
+        {
             return 0;
         }
-        if sys::utimes_at(libc::AT_FDCWD, &rt.name, false, rt.atime, rt.atime_nsec, rt.mtime, rt.mtime_nsec) != 0 {
+        if sys::utimes_at(
+            libc::AT_FDCWD,
+            &rt.name,
+            false,
+            rt.atime,
+            rt.atime_nsec,
+            rt.mtime,
+            rt.mtime_nsec,
+        ) != 0
+        {
             return -1;
         }
         0
@@ -690,14 +717,24 @@ impl ArchiveReadDisk {
 
     /// `archive_read_disk_set_gname_lookup`.
     pub fn set_gname_lookup(&mut self, lookup: Option<Box<dyn ReadDiskLookup>>) -> Status {
-        crate::check_magic!(self, ARCHIVE_READ_DISK_MAGIC, ARCHIVE_STATE_ANY, "archive_read_disk_set_gname_lookup");
+        crate::check_magic!(
+            self,
+            ARCHIVE_READ_DISK_MAGIC,
+            ARCHIVE_STATE_ANY,
+            "archive_read_disk_set_gname_lookup"
+        );
         self.lookup_gname = lookup;
         Status::Ok
     }
 
     /// `archive_read_disk_set_uname_lookup`.
     pub fn set_uname_lookup(&mut self, lookup: Option<Box<dyn ReadDiskLookup>>) -> Status {
-        crate::check_magic!(self, ARCHIVE_READ_DISK_MAGIC, ARCHIVE_STATE_ANY, "archive_read_disk_set_uname_lookup");
+        crate::check_magic!(
+            self,
+            ARCHIVE_READ_DISK_MAGIC,
+            ARCHIVE_STATE_ANY,
+            "archive_read_disk_set_uname_lookup"
+        );
         self.lookup_uname = lookup;
         Status::Ok
     }
@@ -754,28 +791,48 @@ impl ArchiveReadDisk {
 
     /// `archive_read_disk_set_symlink_logical`.
     pub fn set_symlink_logical(&mut self) -> Status {
-        crate::check_magic!(self, ARCHIVE_READ_DISK_MAGIC, ARCHIVE_STATE_ANY, "archive_read_disk_set_symlink_logical");
+        crate::check_magic!(
+            self,
+            ARCHIVE_READ_DISK_MAGIC,
+            ARCHIVE_STATE_ANY,
+            "archive_read_disk_set_symlink_logical"
+        );
         self.setup_symlink_mode(b'L', true);
         Status::Ok
     }
 
     /// `archive_read_disk_set_symlink_physical`.
     pub fn set_symlink_physical(&mut self) -> Status {
-        crate::check_magic!(self, ARCHIVE_READ_DISK_MAGIC, ARCHIVE_STATE_ANY, "archive_read_disk_set_symlink_physical");
+        crate::check_magic!(
+            self,
+            ARCHIVE_READ_DISK_MAGIC,
+            ARCHIVE_STATE_ANY,
+            "archive_read_disk_set_symlink_physical"
+        );
         self.setup_symlink_mode(b'P', false);
         Status::Ok
     }
 
     /// `archive_read_disk_set_symlink_hybrid`.
     pub fn set_symlink_hybrid(&mut self) -> Status {
-        crate::check_magic!(self, ARCHIVE_READ_DISK_MAGIC, ARCHIVE_STATE_ANY, "archive_read_disk_set_symlink_hybrid");
+        crate::check_magic!(
+            self,
+            ARCHIVE_READ_DISK_MAGIC,
+            ARCHIVE_STATE_ANY,
+            "archive_read_disk_set_symlink_hybrid"
+        );
         self.setup_symlink_mode(b'H', true);
         Status::Ok
     }
 
     /// `archive_read_disk_set_atime_restored`.
     pub fn set_atime_restored(&mut self) -> Status {
-        crate::check_magic!(self, ARCHIVE_READ_DISK_MAGIC, ARCHIVE_STATE_ANY, "archive_read_disk_restore_atime");
+        crate::check_magic!(
+            self,
+            ARCHIVE_READ_DISK_MAGIC,
+            ARCHIVE_STATE_ANY,
+            "archive_read_disk_restore_atime"
+        );
         self.flags |= ARCHIVE_READDISK_RESTORE_ATIME;
         if let Some(t) = self.tree.as_mut() {
             t.flags |= NEEDS_RESTORE_TIMES;
@@ -785,7 +842,12 @@ impl ArchiveReadDisk {
 
     /// `archive_read_disk_set_behavior`.
     pub fn set_behavior(&mut self, flags: i32) -> Status {
-        crate::check_magic!(self, ARCHIVE_READ_DISK_MAGIC, ARCHIVE_STATE_ANY, "archive_read_disk_honor_nodump");
+        crate::check_magic!(
+            self,
+            ARCHIVE_READ_DISK_MAGIC,
+            ARCHIVE_STATE_ANY,
+            "archive_read_disk_honor_nodump"
+        );
         let mut r = Status::Ok;
         self.flags = flags;
         if flags & ARCHIVE_READDISK_RESTORE_ATIME != 0 {
@@ -797,8 +859,17 @@ impl ArchiveReadDisk {
     }
 
     /// `archive_read_disk_set_matching`.
-    pub fn set_matching(&mut self, matching: Option<Rc<RefCell<ArchiveMatch>>>, excluded: Option<ExcludedCallback>) -> Status {
-        crate::check_magic!(self, ARCHIVE_READ_DISK_MAGIC, ARCHIVE_STATE_ANY, "archive_read_disk_set_matching");
+    pub fn set_matching(
+        &mut self,
+        matching: Option<Rc<RefCell<ArchiveMatch>>>,
+        excluded: Option<ExcludedCallback>,
+    ) -> Status {
+        crate::check_magic!(
+            self,
+            ARCHIVE_READ_DISK_MAGIC,
+            ARCHIVE_STATE_ANY,
+            "archive_read_disk_set_matching"
+        );
         self.matching = matching;
         self.excluded_cb = excluded;
         Status::Ok
@@ -843,13 +914,23 @@ impl ArchiveReadDisk {
         let t = self.t();
         let basename = t.access_path().to_vec();
         if t.is_physical_dir() {
-            let (fsid, dev, ino, rt) = (t.current_filesystem_id, t.lst.st_dev as i64, t.lst.st_ino as i64, t.restore_time.clone());
+            let (fsid, dev, ino, rt) = (
+                t.current_filesystem_id,
+                t.lst.st_dev as i64,
+                t.lst.st_ino as i64,
+                t.restore_time.clone(),
+            );
             t.push(&basename, fsid, dev, ino, Some(&rt));
             let top = t.stack.len() - 1;
             let grand = t.stack[top].parent.and_then(|p| t.stack[p].parent);
             t.stack[top].flags |= if grand.is_some() { IS_DIR } else { IS_DIR_LINK };
         } else if t.is_dir() {
-            let (fsid, dev, ino, rt) = (t.current_filesystem_id, t.st.st_dev as i64, t.st.st_ino as i64, t.restore_time.clone());
+            let (fsid, dev, ino, rt) = (
+                t.current_filesystem_id,
+                t.st.st_dev as i64,
+                t.st.st_ino as i64,
+                t.restore_time.clone(),
+            );
             t.push(&basename, fsid, dev, ino, Some(&rt));
             let top = t.stack.len() - 1;
             t.stack[top].flags |= IS_DIR_LINK;
@@ -881,7 +962,8 @@ impl ArchiveReadDisk {
         self.archive.clear_error();
         let mut path = crate::string::ArchiveString::new();
         if path.append_from_wcs(pathname) != 0 {
-            self.archive.set_error(ARCHIVE_ERRNO_MISC, "Can't convert a path to a char string");
+            self.archive
+                .set_error(ARCHIVE_ERRNO_MISC, "Can't convert a path to a char string");
             self.archive.state = ARCHIVE_STATE_FATAL;
             Status::Fatal
         } else {
@@ -923,7 +1005,9 @@ impl ArchiveReadDisk {
             ARCHIVE_FATAL
         );
         let t = self.t();
-        t.current_filesystem.map(|i| t.filesystem_table[i].synthetic).unwrap_or(0)
+        t.current_filesystem
+            .map(|i| t.filesystem_table[i].synthetic)
+            .unwrap_or(0)
     }
 
     /// `archive_read_disk_current_filesystem_is_remote`.
@@ -936,7 +1020,9 @@ impl ArchiveReadDisk {
             ARCHIVE_FATAL
         );
         let t = self.t();
-        t.current_filesystem.map(|i| t.filesystem_table[i].remote).unwrap_or(0)
+        t.current_filesystem
+            .map(|i| t.filesystem_table[i].remote)
+            .unwrap_or(0)
     }
 
     // C: update_current_filesystem
@@ -959,7 +1045,10 @@ impl ArchiveReadDisk {
             self.archive.set_error(libc::ENOMEM, "Too many filesystems");
             return Status::Fatal;
         }
-        t.filesystem_table.push(Filesystem { dev, ..Filesystem::default() });
+        t.filesystem_table.push(Filesystem {
+            dev,
+            ..Filesystem::default()
+        });
         t.current_filesystem_id = fid;
         t.current_filesystem = Some(fid as usize);
         self.setup_current_filesystem()
@@ -1014,10 +1103,6 @@ impl ArchiveReadDisk {
         if opened {
             sys::close(fd);
         }
-        match (&r, &vr) {
-            (Ok(_), Ok(_)) => {}
-            _ => {}
-        }
         if vr.is_err() {
             vr_failed = true;
         }
@@ -1039,13 +1124,22 @@ impl ArchiveReadDisk {
         let fs = &mut t.filesystem_table[cf];
         if xr == 1 {
             // set_statvfs_transfer_size
-            fs.xfer_align = if svfs.f_frsize > 0 { svfs.f_frsize as i64 } else { -1 };
+            fs.xfer_align = if svfs.f_frsize > 0 {
+                svfs.f_frsize as i64
+            } else {
+                -1
+            };
             fs.max_xfer_size = -1;
-            fs.min_xfer_size = if svfs.f_bsize > 0 { svfs.f_bsize as i64 } else { -1 };
+            fs.min_xfer_size = if svfs.f_bsize > 0 {
+                svfs.f_bsize as i64
+            } else {
+                -1
+            };
             fs.incr_xfer_size = fs.min_xfer_size;
         }
         match sfs.f_type as i64 {
-            AFS_SUPER_MAGIC | CIFS_SUPER_MAGIC | CODA_SUPER_MAGIC | NCP_SUPER_MAGIC | NFS_SUPER_MAGIC | SMB_SUPER_MAGIC => {
+            AFS_SUPER_MAGIC | CIFS_SUPER_MAGIC | CODA_SUPER_MAGIC | NCP_SUPER_MAGIC
+            | NFS_SUPER_MAGIC | SMB_SUPER_MAGIC => {
                 fs.remote = 1;
                 fs.synthetic = 0;
             }
@@ -1067,7 +1161,11 @@ impl ArchiveReadDisk {
         let t = self.tree.as_mut().unwrap();
         let cf = &mut t.filesystem_table[t.current_filesystem.unwrap()];
         if cf.buff.is_none() {
-            let xfer_align: i64 = if cf.xfer_align == -1 { 4096 } else { cf.xfer_align };
+            let xfer_align: i64 = if cf.xfer_align == -1 {
+                4096
+            } else {
+                cf.xfer_align
+            };
             let mut asize: i64;
             if cf.max_xfer_size != -1 {
                 asize = cf.max_xfer_size + xfer_align;
@@ -1144,7 +1242,9 @@ impl ArchiveReadDisk {
         }
         let need_buf = {
             let t = self.t();
-            t.filesystem_table[t.current_filesystem.unwrap()].buff.is_none()
+            t.filesystem_table[t.current_filesystem.unwrap()]
+                .buff
+                .is_none()
         };
         if need_buf {
             let r = self.setup_suitable_read_buffer();
@@ -1175,7 +1275,10 @@ impl ArchiveReadDisk {
         }
         let bytes: isize = if buffbytes > 0 {
             let fd = t.entry_fd;
-            let b = sys::read(fd, &mut t.filesystem_table[cfi].buff.as_mut().unwrap()[..buffbytes]);
+            let b = sys::read(
+                fd,
+                &mut t.filesystem_table[cfi].buff.as_mut().unwrap()[..buffbytes],
+            );
             if b < 0 {
                 let e = sys::errno();
                 self.archive.set_error(e, "Read error");
@@ -1223,7 +1326,10 @@ impl ArchiveReadDisk {
         match self.read_data_block_impl() {
             Ok((n, off)) => {
                 let t = self.tree.as_ref().unwrap();
-                let buf = t.filesystem_table[t.current_filesystem.unwrap()].buff.as_ref().unwrap();
+                let buf = t.filesystem_table[t.current_filesystem.unwrap()]
+                    .buff
+                    .as_ref()
+                    .unwrap();
                 (Status::Ok, &buf[..n], off)
             }
             Err((r, off)) => (r, &[], off),
@@ -1241,7 +1347,10 @@ impl ArchiveReadDisk {
     fn match_failed(&mut self, m: &Rc<RefCell<ArchiveMatch>>) {
         let (e, s) = {
             let mb = m.borrow();
-            (mb.archive.errno(), mb.archive.error_string().unwrap_or("(null)").to_string())
+            (
+                mb.archive.errno(),
+                mb.archive.error_string().unwrap_or("(null)").to_string(),
+            )
         };
         archive_set_error!(self.archive, e, "Failed : {}", s);
     }
@@ -1258,15 +1367,18 @@ impl ArchiveReadDisk {
             match t.next() {
                 TREE_ERROR_FATAL => {
                     let (e, p) = (t.tree_errno, lossy(t.current_path()));
-                    self.archive
-                        .set_error(e, format!("{}: Unable to continue traversing directory tree", p));
+                    self.archive.set_error(
+                        e,
+                        format!("{}: Unable to continue traversing directory tree", p),
+                    );
                     self.archive.state = ARCHIVE_STATE_FATAL;
                     t.enter_initial_dir();
                     return Status::Fatal;
                 }
                 TREE_ERROR_DIR => {
                     let (e, p) = (t.tree_errno, lossy(t.current_path()));
-                    self.archive.set_error(e, format!("{}: Couldn't visit directory", p));
+                    self.archive
+                        .set_error(e, format!("{}: Couldn't visit directory", p));
                     t.enter_initial_dir();
                     return Status::Failed;
                 }
@@ -1350,7 +1462,9 @@ impl ArchiveReadDisk {
         if t.initial_filesystem_id == -1 {
             t.initial_filesystem_id = t.current_filesystem_id;
         }
-        if flags & ARCHIVE_READDISK_NO_TRAVERSE_MOUNTS != 0 && t.initial_filesystem_id != t.current_filesystem_id {
+        if flags & ARCHIVE_READDISK_NO_TRAVERSE_MOUNTS != 0
+            && t.initial_filesystem_id != t.current_filesystem_id
+        {
             descend = false;
         }
         t.descend = descend;
@@ -1358,7 +1472,8 @@ impl ArchiveReadDisk {
             let m = sys::st_mode(&st);
             if sys::s_isreg(m) || sys::s_isdir(m) {
                 let ap = t.access_path().to_vec();
-                t.entry_fd = t.open_on_current_dir(&ap, libc::O_RDONLY | libc::O_NONBLOCK | libc::O_CLOEXEC);
+                t.entry_fd =
+                    t.open_on_current_dir(&ap, libc::O_RDONLY | libc::O_NONBLOCK | libc::O_CLOEXEC);
                 sys::ensure_cloexec(t.entry_fd);
                 if t.entry_fd >= 0 {
                     if let Ok(f) = sys::fs_get_flags(t.entry_fd) {

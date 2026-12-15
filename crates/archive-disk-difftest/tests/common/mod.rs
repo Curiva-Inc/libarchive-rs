@@ -123,7 +123,11 @@ pub fn apply_c(root: &Path, specs: &[Spec], flags: i32) -> Outcome {
         let mut steps = vec![];
         let st = |a: *mut ffi::archive, r: i32| -> (i32, i32, String) {
             let es = ffi::archive_error_string(a);
-            let e = if es.is_null() { String::new() } else { CStr::from_ptr(es).to_string_lossy().into_owned() };
+            let e = if es.is_null() {
+                String::new()
+            } else {
+                CStr::from_ptr(es).to_string_lossy().into_owned()
+            };
             (r, ffi::archive_errno(a), norm(&e, root))
         };
         for sp in specs {
@@ -156,7 +160,12 @@ pub fn apply_c(root: &Path, specs: &[Spec], flags: i32) -> Outcome {
                 ffi::archive_entry_sparse_add_entry(e, *o, *l);
             }
             for (n, v) in &sp.xattrs {
-                ffi::archive_entry_xattr_add_entry(e, cs(n).as_ptr(), v.as_ptr() as *const _, v.len());
+                ffi::archive_entry_xattr_add_entry(
+                    e,
+                    cs(n).as_ptr(),
+                    v.as_ptr() as *const _,
+                    v.len(),
+                );
             }
             let h = ffi::archive_write_header(a, e);
             let header = st(a, h);
@@ -170,7 +179,11 @@ pub fn apply_c(root: &Path, specs: &[Spec], flags: i32) -> Outcome {
             }
             let f = ffi::archive_write_finish_entry(a);
             let finish = st(a, f);
-            steps.push(Step { header, data, finish });
+            steps.push(Step {
+                header,
+                data,
+                finish,
+            });
             ffi::archive_entry_free(e);
         }
         let c = ffi::archive_write_close(a);
@@ -236,7 +249,11 @@ pub fn apply_rs(root: &Path, specs: &[Spec], flags: i32) -> Outcome {
         }
         let f = a.finish_entry().code();
         let finish = st(&a, f);
-        steps.push(Step { header, data, finish });
+        steps.push(Step {
+            header,
+            data,
+            finish,
+        });
     }
     let c = a.close().code();
     let close = st(&a, c);
@@ -289,14 +306,23 @@ fn xattrs_of(p: &Path) -> Vec<(String, Vec<u8>)> {
 pub fn snapshot(root: &Path) -> Vec<Node> {
     let mut out = vec![];
     let mut inodes: std::collections::HashMap<(u64, u64), String> = Default::default();
-    fn walk(root: &Path, dir: &Path, out: &mut Vec<Node>, inodes: &mut std::collections::HashMap<(u64, u64), String>) {
+    fn walk(
+        root: &Path,
+        dir: &Path,
+        out: &mut Vec<Node>,
+        inodes: &mut std::collections::HashMap<(u64, u64), String>,
+    ) {
         // A directory without owner rwx cannot be listed: open it up for the walk and put the mode
         // back afterwards (the recorded node keeps the real mode).
         let dir_mode = std::fs::metadata(dir).unwrap().mode() & 0o7777;
         if dir_mode & 0o700 != 0o700 {
-            std::fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+            std::fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))
+                .unwrap();
         }
-        let mut ents: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+        let mut ents: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
         ents.sort();
         for p in ents {
             let md = std::fs::symlink_metadata(&p).unwrap();
@@ -315,14 +341,32 @@ pub fn snapshot(root: &Path) -> Vec<Node> {
             };
             let key = (md.dev(), md.ino());
             let group = inodes.entry(key).or_insert_with(|| rel.clone()).clone();
-            let link = if ft.is_symlink() { Some(std::fs::read_link(&p).unwrap().to_str().unwrap().to_string()) } else { None };
+            let link = if ft.is_symlink() {
+                Some(
+                    std::fs::read_link(&p)
+                        .unwrap()
+                        .to_str()
+                        .unwrap()
+                        .to_string(),
+                )
+            } else {
+                None
+            };
             let content = if ft.is_file() {
                 match std::fs::read(&p) {
                     Ok(c) => c,
                     Err(_) => {
-                        std::fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
+                        std::fs::set_permissions(
+                            &p,
+                            std::os::unix::fs::PermissionsExt::from_mode(0o600),
+                        )
+                        .unwrap();
                         let c = std::fs::read(&p).unwrap();
-                        std::fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(md.mode() & 0o7777)).unwrap();
+                        std::fs::set_permissions(
+                            &p,
+                            std::os::unix::fs::PermissionsExt::from_mode(md.mode() & 0o7777),
+                        )
+                        .unwrap();
                         c
                     }
                 }
@@ -335,7 +379,11 @@ pub fn snapshot(root: &Path) -> Vec<Node> {
                 mode: md.mode() & 0o7777,
                 size: if ft.is_dir() { 0 } else { md.size() },
                 // Times set by the test are far in the past; "now" is not comparable.
-                mtime: if md.mtime() > 1_600_000_000 { (0, 0) } else { (md.mtime(), md.mtime_nsec()) },
+                mtime: if md.mtime() > 1_600_000_000 {
+                    (0, 0)
+                } else {
+                    (md.mtime(), md.mtime_nsec())
+                },
                 uid: md.uid(),
                 gid: md.gid(),
                 nlink_group: if md.nlink() > 1 { group } else { String::new() },
@@ -349,7 +397,8 @@ pub fn snapshot(root: &Path) -> Vec<Node> {
             }
         }
         if dir_mode & 0o700 != 0o700 {
-            std::fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(dir_mode)).unwrap();
+            std::fs::set_permissions(dir, std::os::unix::fs::PermissionsExt::from_mode(dir_mode))
+                .unwrap();
         }
     }
     walk(root, root, &mut out, &mut inodes);
@@ -368,8 +417,14 @@ pub fn compare_write(name: &str, specs: &[Spec], flags: i32, setup: impl Fn(&Pat
     let or = apply_rs(&rr, specs, flags);
     let sc = snapshot(&rc);
     let sr = snapshot(&rr);
-    assert_eq!(oc, or, "{name}: write outcome differs (left = C, right = Rust)");
-    assert_eq!(sc, sr, "{name}: resulting trees differ (left = C, right = Rust)");
+    assert_eq!(
+        oc, or,
+        "{name}: write outcome differs (left = C, right = Rust)"
+    );
+    assert_eq!(
+        sc, sr,
+        "{name}: resulting trees differ (left = C, right = Rust)"
+    );
     let _ = std::fs::remove_dir_all(&rc);
     let _ = std::fs::remove_dir_all(&rr);
 }

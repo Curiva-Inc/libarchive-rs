@@ -70,7 +70,13 @@ fn getpwnam_uid(name: &[u8]) -> Option<u32> {
         // SAFETY: c is NUL-terminated; buf is a valid buffer of the length passed; pw/result are
         // valid out-pointers.
         let r = unsafe {
-            libc::getpwnam_r(c.as_ptr(), &mut pw, buf.as_mut_ptr() as *mut libc::c_char, buf.len(), &mut result)
+            libc::getpwnam_r(
+                c.as_ptr(),
+                &mut pw,
+                buf.as_mut_ptr() as *mut libc::c_char,
+                buf.len(),
+                &mut result,
+            )
         };
         if r == libc::ERANGE {
             let n = buf.len() * 2;
@@ -93,7 +99,13 @@ fn getgrnam_gid(name: &[u8]) -> Option<u32> {
         let mut result: *mut libc::group = std::ptr::null_mut();
         // SAFETY: as in getpwnam_uid.
         let r = unsafe {
-            libc::getgrnam_r(c.as_ptr(), &mut gr, buf.as_mut_ptr() as *mut libc::c_char, buf.len(), &mut result)
+            libc::getgrnam_r(
+                c.as_ptr(),
+                &mut gr,
+                buf.as_mut_ptr() as *mut libc::c_char,
+                buf.len(),
+                &mut result,
+            )
         };
         if r == libc::ERANGE {
             let n = buf.len() * 2;
@@ -132,7 +144,11 @@ impl WriteDiskLookup for StandardLookup {
         // Free the cache slot for a new entry.
         b.name = Some(name.to_vec());
         b.hash = hh;
-        let r = if self.group { getgrnam_gid(name) } else { getpwnam_uid(name) };
+        let r = if self.group {
+            getgrnam_gid(name)
+        } else {
+            getpwnam_uid(name)
+        };
         if let Some(v) = r {
             id = v as i64;
         }

@@ -58,15 +58,28 @@ fn foreign_owner_fails_alike() {
 fn sparse_files() {
     let mut s = Spec::file("sp", 0o644, b"");
     s.size = Some(1 << 20);
-    s.blocks = vec![(0, vec![1u8; 4096]), (500_000, vec![2u8; 8192]), ((1 << 20) - 100, vec![3u8; 100])];
+    s.blocks = vec![
+        (0, vec![1u8; 4096]),
+        (500_000, vec![2u8; 8192]),
+        ((1 << 20) - 100, vec![3u8; 100]),
+    ];
     let mut z = Spec::file("zeros", 0o644, b"");
     z.size = Some(300_000);
-    z.blocks = vec![(0, vec![0u8; 65536]), (65536, vec![0u8; 65536]), (131072, vec![9u8; 10])];
+    z.blocks = vec![
+        (0, vec![0u8; 65536]),
+        (65536, vec![0u8; 65536]),
+        (131072, vec![9u8; 10]),
+    ];
     let mut tail = Spec::file("holetail", 0o644, b"");
     tail.size = Some(100_000);
     tail.blocks = vec![(0, vec![5u8; 10])];
     for f in [0, ARCHIVE_EXTRACT_SPARSE] {
-        compare_write("sparse", &[s.clone(), z.clone(), tail.clone()], STD | f, |_| {});
+        compare_write(
+            "sparse",
+            &[s.clone(), z.clone(), tail.clone()],
+            STD | f,
+            |_| {},
+        );
     }
 }
 
@@ -118,7 +131,9 @@ fn secure_flags() {
         STD | ARCHIVE_EXTRACT_SECURE_SYMLINKS,
         STD | ARCHIVE_EXTRACT_SECURE_NODOTDOT,
         STD | ARCHIVE_EXTRACT_SECURE_NOABSOLUTEPATHS,
-        STD | ARCHIVE_EXTRACT_SECURE_SYMLINKS | ARCHIVE_EXTRACT_SECURE_NODOTDOT | ARCHIVE_EXTRACT_NO_AUTODIR,
+        STD | ARCHIVE_EXTRACT_SECURE_SYMLINKS
+            | ARCHIVE_EXTRACT_SECURE_NODOTDOT
+            | ARCHIVE_EXTRACT_NO_AUTODIR,
     ] {
         compare_write(&format!("sec{flags}"), &specs, flags, setup);
     }
@@ -148,13 +163,21 @@ fn hardlink_edge_cases() {
         Spec::hardlink("f", "h1"),
     ];
     compare_write("hardlinks", &specs, STD, |_| {});
-    compare_write("hardlinks-unlink", &specs, STD | ARCHIVE_EXTRACT_UNLINK, |_| {});
+    compare_write(
+        "hardlinks-unlink",
+        &specs,
+        STD | ARCHIVE_EXTRACT_UNLINK,
+        |_| {},
+    );
 }
 
 #[test]
 fn long_and_odd_names() {
     let long = "n".repeat(200);
-    let deep = (0..40).map(|_| "dd".to_string()).collect::<Vec<_>>().join("/");
+    let deep = (0..40)
+        .map(|_| "dd".to_string())
+        .collect::<Vec<_>>()
+        .join("/");
     let specs = vec![
         Spec::file(&long, 0o644, b"long"),
         Spec::file(&format!("{deep}/f"), 0o644, b"deep"),
