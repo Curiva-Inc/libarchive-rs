@@ -64,7 +64,12 @@ impl Bsdtar {
             let arg = arg.to_vec();
             let r = self.matching.borrow_mut().include_pattern(arg.as_slice());
             if r != Status::Ok {
-                lafe_errc!(1, 0, "Error inclusion pattern: {}", match_err(&self.matching));
+                lafe_errc!(
+                    1,
+                    0,
+                    "Error inclusion pattern: {}",
+                    match_err(&self.matching)
+                );
             }
             self.go.argv_pos += 1;
         }
@@ -77,7 +82,12 @@ impl Bsdtar {
                 .include_pattern_from_file(nf, null)
                 != Status::Ok
             {
-                lafe_errc!(1, 0, "Error inclusion pattern: {}", match_err(&self.matching));
+                lafe_errc!(
+                    1,
+                    0,
+                    "Error inclusion pattern: {}",
+                    match_err(&self.matching)
+                );
             }
         }
 
@@ -339,7 +349,12 @@ impl Bsdtar {
                 }
                 break;
             }
-            lafe_warnc!(0, "{}: {}", String::from_utf8_lossy(&p.unwrap_or_default()), msg);
+            lafe_warnc!(
+                0,
+                "{}: {}",
+                String::from_utf8_lossy(&p.unwrap_or_default()),
+                msg
+            );
         }
         m.path_unmatched_inclusions()
     }

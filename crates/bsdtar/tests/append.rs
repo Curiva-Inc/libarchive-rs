@@ -1,4 +1,5 @@
 //! Append (-r) and update (-u) differential tests.
+#![allow(non_snake_case)]
 mod common;
 use common::*;
 

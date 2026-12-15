@@ -1,4 +1,5 @@
 //! Create-mode differential tests (archive bytes, stderr, exit code, resulting tree).
+#![allow(non_snake_case)]
 mod common;
 use common::*;
 
@@ -6,7 +7,9 @@ fn case(args: &[&str]) -> tools_difftest::Case {
     common::case(args).compare_mtime(false)
 }
 
-const FILES: &[&str] = &["a.txt", "dir", "empty", "x.sh", "bin.dat", "big.txt", "zero.txt", "sl", "dirlink", "hl"];
+const FILES: &[&str] = &[
+    "a.txt", "dir", "empty", "x.sh", "bin.dat", "big.txt", "zero.txt", "sl", "dirlink", "hl",
+];
 
 fn with(prefix: &[&str]) -> Vec<String> {
     let mut v: Vec<String> = prefix.iter().map(|s| s.to_string()).collect();
@@ -135,10 +138,29 @@ fn auto_compress_suffixes() {
     // `-a` picks the format/filter from the *archive name*, so the name is the output.
     // Archive bytes are compared except for formats embedding inode numbers / other host data.
     for (name, bytes) in [
-        ("o.tar", true), ("o.tar.gz", true), ("o.tgz", true), ("o.tar.bz2", true), ("o.tbz2", true), ("o.tar.xz", true),
-        ("o.txz", true), ("o.tar.lzma", true), ("o.tlz", true), ("o.tar.Z", true), ("o.taZ", true), ("o.tar.zst", true),
-        ("o.tzst", true), ("o.tar.lz4", true), ("o.tar.lz", true), ("o.tar.uu", true), ("o.7z", false), ("o.cpio", false),
-        ("o.shar", true), ("o.mtree", true), ("o.ar", true), ("o.gz", true), ("o.unknown", true),
+        ("o.tar", true),
+        ("o.tar.gz", true),
+        ("o.tgz", true),
+        ("o.tar.bz2", true),
+        ("o.tbz2", true),
+        ("o.tar.xz", true),
+        ("o.txz", true),
+        ("o.tar.lzma", true),
+        ("o.tlz", true),
+        ("o.tar.Z", true),
+        ("o.taZ", true),
+        ("o.tar.zst", true),
+        ("o.tzst", true),
+        ("o.tar.lz4", true),
+        ("o.tar.lz", true),
+        ("o.tar.uu", true),
+        ("o.7z", false),
+        ("o.cpio", false),
+        ("o.shar", true),
+        ("o.mtree", true),
+        ("o.ar", true),
+        ("o.gz", true),
+        ("o.unknown", true),
     ] {
         let mut a = vec!["-caf", name];
         a.extend_from_slice(FILES);
@@ -201,7 +223,7 @@ diff_tests! {
     hardlinks_ustar => case(&["-cf", "out.tar", "--format=ustar", "hl", "a.txt"]).assert_same();
     interactive_yes => case(&["-cwf", "out.tar", "a.txt", "dir"]).stdin(b"y\ny\ny\ny\ny\ny\n").assert_same();
     interactive_no => case(&["-cwf", "out.tar", "a.txt", "dir"]).assert_same();
-    unreadable_file => case(&["-cf", "out.tar", "locked", "a.txt"]).setup(|d| { use std::os::unix::fs::PermissionsExt; std::fs::write(d.join("locked"), b"x").unwrap(); set_times(&d.join("locked"), 1_600_000_000); std::fs::set_permissions(d.join("locked"), std::fs::Permissions::from_mode(0)).unwrap(); }).assert_same();
+    unreadable_file => case(&["-cf", "out.tar", "locked", "a.txt"]).setup(|d| { use std::os::unix::fs::PermissionsExt; std::fs::write(d.join("locked"), b"x").unwrap(); set_times(&d.join("locked"), 1_600_000_000); std::fs::set_permissions(d.join("locked"), std::fs::Permissions::from_mode(0o000)).unwrap(); }).assert_same();
     fifo_and_big_name => case(&["-cf", "out.tar", "longnames"]).setup(|d| { let n = "n".repeat(120); std::fs::create_dir_all(d.join("longnames").join(&n)).unwrap(); std::fs::write(d.join("longnames").join(&n).join("f".repeat(100)), b"x").unwrap(); for p in [d.join("longnames").join(&n).join("f".repeat(100)), d.join("longnames").join(&n), d.join("longnames")] { set_times(&p, 1_600_000_000); } }).assert_same();
     long_names_ustar => case(&["-cf", "out.tar", "--format=ustar", "longnames"]).setup(|d| { let n = "n".repeat(120); std::fs::create_dir_all(d.join("longnames").join(&n)).unwrap(); set_times(&d.join("longnames").join(&n), 1_600_000_000); set_times(&d.join("longnames"), 1_600_000_000); }).assert_same();
     sparse_file => case(&["-cf", "out.tar", "sparse"]).setup(|d| { use std::io::{Seek, Write}; let mut f = std::fs::File::create(d.join("sparse")).unwrap(); f.seek(std::io::SeekFrom::Start(1 << 20)).unwrap(); f.write_all(b"tail").unwrap(); drop(f); set_times(&d.join("sparse"), 1_600_000_000); }).assert_same();

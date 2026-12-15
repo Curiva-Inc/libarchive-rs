@@ -1,4 +1,5 @@
 //! List-mode differential tests.
+#![allow(non_snake_case)]
 mod common;
 use common::*;
 
@@ -100,7 +101,13 @@ fn make_with_setup(args: &[&str], out: &str) -> Vec<u8> {
     std::fs::create_dir(dir.join("d\u{fc}r")).unwrap();
     std::fs::write(dir.join("ctl\u{1}x\u{7}y"), b"x").unwrap();
     std::fs::write(dir.join("back\\slash"), b"x").unwrap();
-    for n in ["sparse", "caf\u{e9}.txt", "d\u{fc}r", "ctl\u{1}x\u{7}y", "back\\slash"] {
+    for n in [
+        "sparse",
+        "caf\u{e9}.txt",
+        "d\u{fc}r",
+        "ctl\u{1}x\u{7}y",
+        "back\\slash",
+    ] {
         set_times(&dir.join(n), 1_600_000_000);
     }
     let st = std::process::Command::new(tools_difftest::c_tool("bsdtar"))

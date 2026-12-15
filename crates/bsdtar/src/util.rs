@@ -465,9 +465,7 @@ impl Bsdtar {
             self.u_width = w;
         }
         o.extend_from_slice(&p);
-        for _ in w..self.u_width {
-            o.push(b' ');
-        }
+        o.resize(o.len() + self.u_width.saturating_sub(w), b' ');
         o.push(b' ');
 
         // Use gname if it's present, else gid.

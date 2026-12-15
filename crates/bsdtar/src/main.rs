@@ -687,12 +687,7 @@ fn include_date(bsdtar: &Bsdtar, flag: i32, arg: &[u8]) {
 }
 
 fn include_file_time(bsdtar: &Bsdtar, flag: i32, arg: &[u8]) {
-    if bsdtar
-        .matching
-        .borrow_mut()
-        .include_file_time(flag, arg)
-        != archive::Status::Ok
-    {
+    if bsdtar.matching.borrow_mut().include_file_time(flag, arg) != archive::Status::Ok {
         lafe_errc!(1, 0, "Error : {}", match_err(&bsdtar.matching));
     }
 }

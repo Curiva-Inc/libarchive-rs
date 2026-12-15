@@ -341,7 +341,9 @@ impl Bsdtar {
     fn filter_disk_entry(&mut self, entry: &Entry) -> bool {
         let excluded = {
             let mut m = self.matching.borrow_mut();
-            m.path_excluded(Some(entry)) != 0 || m.time_excluded(Some(entry)) != 0 || m.owner_excluded(Some(entry)) != 0
+            m.path_excluded(Some(entry)) != 0
+                || m.time_excluded(Some(entry)) != 0
+                || m.owner_excluded(Some(entry)) != 0
         };
         let flags = self.flags;
         let name = entry.pathname().unwrap_or(b"").to_vec();

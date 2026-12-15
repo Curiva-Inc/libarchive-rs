@@ -3,15 +3,17 @@
 //! C: tar/bsdtar.h
 //!
 //! Shared-state design: the C passes `struct bsdtar *` everywhere and hands it to libarchive as
-//! callback client data.  Here `Bsdtar` is owned by `main` and passed as `&mut self`.  The only
-//! pieces the archive callbacks (read-disk "excluded" and "metadata filter" callbacks, the
-//! extract progress callback) need are
-//!   * the match object: `Rc<RefCell<ArchiveMatch>>` (`matching`), the same handle that is
-//!     passed to `ArchiveReadDisk::set_matching`;
-//!   * immutable copies of `flags` (the callbacks capture a `u32` by value: the flags never
-//!     change after option parsing);
-//!   * a small `Rc<RefCell<ProgressData>>` (see read.rs) updated by the extract loop.
-//! so no `Rc<RefCell<Bsdtar>>` is required.
+//! callback client data.  Here `Bsdtar` is owned by `main` and passed as `&mut self`, so no
+//! `Rc<RefCell<Bsdtar>>` is required.  The pieces that must be shared with libarchive objects
+//! are:
+//!   * the match object: `Rc<RefCell<ArchiveMatch>>` (`matching`);
+//!   * a small `Rc<RefCell<ProgressData>>` (see read.rs) updated by the extract loop, read by the
+//!     extract progress callback.
+//!
+//! DEVIATION: the real `ArchiveReadDisk` callbacks only receive `&Archive`, so they cannot call
+//! `descend`; the C `excluded_callback` / `metadata_filter` are therefore applied by
+//! `Bsdtar::filter_disk_entry` (write.rs) to each entry returned by the walker, and
+//! `set_matching` / `set_metadata_filter_callback` are not used.
 
 use crate::creation_set::CreationSet;
 use crate::subst::Substitution;

@@ -400,8 +400,10 @@ mod tests {
         Getopt::new(v)
     }
 
+    type Parsed = (Vec<(i32, Option<String>)>, Vec<String>, Vec<String>);
+
     /// Parse everything; each item is `(opt, argument)`, errors are `(63, "<message>")`.
-    fn parse(args: &[&str]) -> (Vec<(i32, Option<String>)>, Vec<String>, Vec<String>) {
+    fn parse(args: &[&str]) -> Parsed {
         let mut b = bt(args);
         let mut out = vec![];
         let mut warns = vec![];

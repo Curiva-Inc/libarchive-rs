@@ -1,4 +1,5 @@
 //! Command line, usage, help and error-message differential tests.
+#![allow(non_snake_case)]
 mod common;
 use common::*;
 
@@ -91,7 +92,10 @@ fn version_via_help_tail() {
     let (c, r) = case(&["--help"]).run();
     let strip = |o: &tools_difftest::Outcome| {
         let s = String::from_utf8_lossy(&o.stdout).into_owned();
-        s.lines().take_while(|l| !l.starts_with("bsdtar 3.8.4 - ")).collect::<Vec<_>>().join("\n")
+        s.lines()
+            .take_while(|l| !l.starts_with("bsdtar 3.8.4 - "))
+            .collect::<Vec<_>>()
+            .join("\n")
     };
     assert_eq!(strip(&c), strip(&r));
 }

@@ -17,10 +17,20 @@ fn t(i: i64) -> i64 {
 /// `utimensat(AT_SYMLINK_NOFOLLOW)`: set atime and mtime of any file type.
 pub fn set_times(p: &Path, sec: i64) {
     let c = std::ffi::CString::new(p.as_os_str().as_bytes()).unwrap();
-    let ts = libc::timespec { tv_sec: sec as libc::time_t, tv_nsec: 0 };
+    let ts = libc::timespec {
+        tv_sec: sec as libc::time_t,
+        tv_nsec: 0,
+    };
     let times = [ts, ts];
     // SAFETY: `c` is a valid NUL-terminated path, `times` points to two valid timespecs.
-    let r = unsafe { libc::utimensat(libc::AT_FDCWD, c.as_ptr(), times.as_ptr(), libc::AT_SYMLINK_NOFOLLOW) };
+    let r = unsafe {
+        libc::utimensat(
+            libc::AT_FDCWD,
+            c.as_ptr(),
+            times.as_ptr(),
+            libc::AT_SYMLINK_NOFOLLOW,
+        )
+    };
     assert_eq!(r, 0, "utimensat {}", p.display());
 }
 
@@ -34,7 +44,11 @@ pub fn fixture(d: &Path) {
     fs::create_dir(d.join("empty")).unwrap();
     fs::write(d.join("x.sh"), b"#!/bin/sh\necho x\n").unwrap();
     fs::set_permissions(d.join("x.sh"), fs::Permissions::from_mode(0o755)).unwrap();
-    fs::write(d.join("bin.dat"), (0..=255u8).cycle().take(5000).collect::<Vec<u8>>()).unwrap();
+    fs::write(
+        d.join("bin.dat"),
+        (0..=255u8).cycle().take(5000).collect::<Vec<u8>>(),
+    )
+    .unwrap();
     fs::write(d.join("big.txt"), "0123456789abcdef\n".repeat(2000)).unwrap();
     fs::write(d.join("zero.txt"), b"").unwrap();
     symlink("a.txt", d.join("sl")).unwrap();
@@ -46,7 +60,10 @@ pub fn fixture(d: &Path) {
     let mut i = 0;
     let mut all = vec![];
     fn walk(p: &Path, out: &mut Vec<std::path::PathBuf>) {
-        let mut es: Vec<_> = fs::read_dir(p).unwrap().map(|e| e.unwrap().path()).collect();
+        let mut es: Vec<_> = fs::read_dir(p)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
         es.sort();
         for e in es {
             out.push(e.clone());
@@ -65,7 +82,10 @@ pub fn fixture(d: &Path) {
 
 /// A case that runs in a fresh fixture directory.
 pub fn case(args: &[&str]) -> Case {
-    Case::new("bsdtar", RUST).args(args.iter().copied()).setup(fixture).compare_mtime(true)
+    Case::new("bsdtar", RUST)
+        .args(args.iter().copied())
+        .setup(fixture)
+        .compare_mtime(true)
 }
 
 /// Run `bsdtar` (the C tool) in a fresh fixture directory and return the file `out`.
@@ -95,7 +115,13 @@ pub fn case_in(mk_args: &[&str], args: &[&str]) -> Case {
 
 /// Standard archive input: pax-restricted of the fixture (hardlink, symlinks, dirs, files).
 pub fn std_archive() -> Vec<u8> {
-    c_make(&["-cf", "in.tar", "a.txt", "dir", "empty", "x.sh", "bin.dat", "zero.txt", "sl", "dirlink", "hl"], "in.tar")
+    c_make(
+        &[
+            "-cf", "in.tar", "a.txt", "dir", "empty", "x.sh", "bin.dat", "zero.txt", "sl",
+            "dirlink", "hl",
+        ],
+        "in.tar",
+    )
 }
 
 pub fn case_std(args: &[&str]) -> Case {
@@ -104,7 +130,9 @@ pub fn case_std(args: &[&str]) -> Case {
 
 /// Create with `tool` in a fixture directory (`create_args` must write `out.arc`), then list the
 /// result with the C bsdtar (`-tvf`); returns (create outcome without tree, listing stdout).
-fn create_list_one(tool: &Path, create_args: &[&str], out_name: &str) -> (Option<i32>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>) {
+type Created = (Option<i32>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>);
+
+fn create_list_one(tool: &Path, create_args: &[&str], out_name: &str) -> Created {
     use std::os::unix::process::CommandExt;
     let dir = tools_difftest::tempdir();
     fixture(&dir);
@@ -132,7 +160,13 @@ fn create_list_one(tool: &Path, create_args: &[&str], out_name: &str) -> (Option
         (vec![], vec![])
     };
     let _ = fs::remove_dir_all(&dir);
-    (out.status.code(), out.stdout, out.stderr, lst, normalize(bytes))
+    (
+        out.status.code(),
+        out.stdout,
+        out.stderr,
+        lst,
+        normalize(bytes),
+    )
 }
 
 /// The gzip header carries the current time (bytes 4..8): zero it.
@@ -149,9 +183,24 @@ pub fn assert_same_listing(create_args: &[&str]) {
     let c = create_list_one(&c_tool("bsdtar"), create_args, "out.arc");
     let r = create_list_one(Path::new(RUST), create_args, "out.arc");
     assert_eq!(c.0, r.0, "exit code for {:?}", create_args);
-    assert_eq!(String::from_utf8_lossy(&c.1), String::from_utf8_lossy(&r.1), "stdout for {:?}", create_args);
-    assert_eq!(String::from_utf8_lossy(&c.2), String::from_utf8_lossy(&r.2), "stderr for {:?}", create_args);
-    assert_eq!(String::from_utf8_lossy(&c.3), String::from_utf8_lossy(&r.3), "listing for {:?}", create_args);
+    assert_eq!(
+        String::from_utf8_lossy(&c.1),
+        String::from_utf8_lossy(&r.1),
+        "stdout for {:?}",
+        create_args
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&c.2),
+        String::from_utf8_lossy(&r.2),
+        "stderr for {:?}",
+        create_args
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&c.3),
+        String::from_utf8_lossy(&r.3),
+        "listing for {:?}",
+        create_args
+    );
 }
 
 /// Like `assert_same_listing` but the archive bytes must be identical as well.
@@ -159,9 +208,25 @@ pub fn assert_same_bytes(create_args: &[&str]) {
     let c = create_list_one(&c_tool("bsdtar"), create_args, "out.arc");
     let r = create_list_one(Path::new(RUST), create_args, "out.arc");
     assert_eq!(c.0, r.0, "exit code for {:?}", create_args);
-    assert_eq!(String::from_utf8_lossy(&c.2), String::from_utf8_lossy(&r.2), "stderr for {:?}", create_args);
-    assert_eq!(String::from_utf8_lossy(&c.3), String::from_utf8_lossy(&r.3), "listing for {:?}", create_args);
-    assert!(c.4 == r.4, "archive bytes differ for {:?} (C {} bytes, Rust {} bytes)", create_args, c.4.len(), r.4.len());
+    assert_eq!(
+        String::from_utf8_lossy(&c.2),
+        String::from_utf8_lossy(&r.2),
+        "stderr for {:?}",
+        create_args
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&c.3),
+        String::from_utf8_lossy(&r.3),
+        "listing for {:?}",
+        create_args
+    );
+    assert!(
+        c.4 == r.4,
+        "archive bytes differ for {:?} (C {} bytes, Rust {} bytes)",
+        create_args,
+        c.4.len(),
+        r.4.len()
+    );
 }
 
 pub fn same(args: &[&str]) -> Outcome {
@@ -171,8 +236,8 @@ pub fn same(args: &[&str]) -> Outcome {
 /// Define one `#[test]` per case.
 #[macro_export]
 macro_rules! diff_tests {
-    ($($name:ident => $body:expr;)*) => {
-        $( #[test] fn $name() { let _ = $body; } )*
+    ($($(#[$m:meta])* $name:ident => $body:expr;)*) => {
+        $( $(#[$m])* #[test] fn $name() { let _ = $body; } )*
     };
 }
 
@@ -184,7 +249,13 @@ pub fn same_nv(args: &[&str]) {
         let s = String::from_utf8_lossy(&o.stdout).into_owned();
         let s: String = s
             .split_inclusive('\n')
-            .map(|l| if l.starts_with("bsdtar 3.8.4 - ") { "bsdtar 3.8.4 - <details> \n".to_string() } else { l.to_string() })
+            .map(|l| {
+                if l.starts_with("bsdtar 3.8.4 - ") {
+                    "bsdtar 3.8.4 - <details> \n".to_string()
+                } else {
+                    l.to_string()
+                }
+            })
             .collect();
         o.stdout = s.into_bytes();
     }
@@ -202,7 +273,8 @@ pub trait CaseExt {
 impl CaseExt for Case {
     fn ffile(self, rel: &str, data: &[u8]) -> Case {
         let rel = rel.to_string();
-        self.file(&rel, data).setup(move |d| set_times(&d.join(&rel), 1_650_000_000))
+        self.file(&rel, data)
+            .setup(move |d| set_times(&d.join(&rel), 1_650_000_000))
     }
 }
 
@@ -212,9 +284,25 @@ pub fn assert_same_named(args: &[&str], out: &str, bytes: bool) {
     let c = create_list_one(&c_tool("bsdtar"), args, out);
     let r = create_list_one(Path::new(RUST), args, out);
     assert_eq!(c.0, r.0, "exit code for {:?}", args);
-    assert_eq!(String::from_utf8_lossy(&c.2), String::from_utf8_lossy(&r.2), "stderr for {:?}", args);
-    assert_eq!(String::from_utf8_lossy(&c.3), String::from_utf8_lossy(&r.3), "listing for {:?}", args);
+    assert_eq!(
+        String::from_utf8_lossy(&c.2),
+        String::from_utf8_lossy(&r.2),
+        "stderr for {:?}",
+        args
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&c.3),
+        String::from_utf8_lossy(&r.3),
+        "listing for {:?}",
+        args
+    );
     if bytes {
-        assert!(c.4 == r.4, "archive bytes differ for {:?} (C {} bytes, Rust {} bytes)", args, c.4.len(), r.4.len());
+        assert!(
+            c.4 == r.4,
+            "archive bytes differ for {:?} (C {} bytes, Rust {} bytes)",
+            args,
+            c.4.len(),
+            r.4.len()
+        );
     }
 }
