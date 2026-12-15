@@ -1,0 +1,11 @@
+[package]
+name = "rar-difftest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Differential tests of the RAR / RAR5 readers: Rust port against the C oracle"
+
+[dependencies]
+archive = { path = "../archive" }
+archive-oracle = { path = "../archive-oracle" }

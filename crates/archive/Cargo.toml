@@ -12,3 +12,4 @@ publish = false
 [dependencies]
 rs-zlib = { path = "../rs-zlib" }
 rs-charset = { path = "../rs-charset" }
+rs-digest = { path = "../rs-digest" }
