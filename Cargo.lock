@@ -6,8 +6,25 @@ version = 4
 name = "archive"
 version = "0.1.0"
 dependencies = [
+ "archive-oracle",
+ "libc",
+ "rs-bzip2",
  "rs-charset",
+ "rs-digest",
+ "rs-lz4",
+ "rs-lzma",
+ "rs-xml",
  "rs-zlib",
+ "rs-zstd",
+]
+
+[[package]]
+name = "archive-cpio-difftest"
+version = "0.1.0"
+dependencies = [
+ "archive",
+ "archive-difftest",
+ "archive-oracle",
 ]
 
 [[package]]
@@ -15,6 +32,15 @@ name = "archive-difftest"
 version = "0.1.0"
 dependencies = [
  "archive-oracle",
+]
+
+[[package]]
+name = "archive-disk-difftest"
+version = "0.1.0"
+dependencies = [
+ "archive",
+ "archive-oracle",
+ "libc",
 ]
 
 [[package]]
@@ -40,6 +66,59 @@ version = "0.1.0"
 dependencies = [
  "archive",
  "rs-zlib",
+]
+
+[[package]]
+name = "archive-zip-difftest"
+version = "0.1.0"
+dependencies = [
+ "archive",
+ "archive-difftest",
+ "archive-oracle",
+]
+
+[[package]]
+name = "bsdcat"
+version = "0.1.0"
+dependencies = [
+ "archive",
+ "libarchive-fe",
+ "libc",
+]
+
+[[package]]
+name = "bsdcpio"
+version = "0.1.0"
+dependencies = [
+ "archive",
+ "libarchive-fe",
+ "libc",
+]
+
+[[package]]
+name = "bsdtar"
+version = "0.1.0"
+dependencies = [
+ "archive",
+ "libarchive-fe",
+ "libc",
+ "tools-difftest",
+]
+
+[[package]]
+name = "bsdunzip"
+version = "0.1.0"
+dependencies = [
+ "archive",
+ "libarchive-fe",
+ "libc",
+]
+
+[[package]]
+name = "bzip2-oracle"
+version = "0.1.0"
+dependencies = [
+ "rs-bzip2",
 ]
 
 [[package]]
@@ -73,6 +152,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
+name = "libarchive-fe"
+version = "0.1.0"
+dependencies = [
+ "archive",
+ "libc",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -84,6 +171,18 @@ version = "0.1.0"
 
 [[package]]
 name = "lzma-oracle"
+version = "0.1.0"
+
+[[package]]
+name = "rfilters-difftest"
+version = "0.1.0"
+dependencies = [
+ "archive",
+ "archive-oracle",
+]
+
+[[package]]
+name = "rs-bzip2"
 version = "0.1.0"
 
 [[package]]
@@ -132,6 +231,13 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "tools-difftest"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "xml-oracle"
