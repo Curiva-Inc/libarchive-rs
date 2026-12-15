@@ -4,6 +4,7 @@
 #[macro_use]
 pub mod check_magic;
 pub mod error;
+pub mod match_;
 pub mod options;
 pub mod read;
 pub mod util;

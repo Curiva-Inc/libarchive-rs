@@ -6,17 +6,9 @@ version = 4
 name = "archive"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "rs-charset",
  "rs-zlib",
-]
-
-[[package]]
-name = "archive-cpio-difftest"
-version = "0.1.0"
-dependencies = [
- "archive",
- "archive-difftest",
- "archive-oracle",
 ]
 
 [[package]]
