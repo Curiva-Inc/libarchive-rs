@@ -22,6 +22,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "archive-disk-difftest"
+version = "0.1.0"
+dependencies = [
+ "archive",
+ "archive-oracle",
+ "libc",
+]
+
+[[package]]
 name = "archive-oracle"
 version = "0.1.0"
 dependencies = [
