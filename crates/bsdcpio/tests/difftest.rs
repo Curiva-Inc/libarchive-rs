@@ -16,12 +16,23 @@ const RUST: &str = env!("CARGO_BIN_EXE_bsdcpio");
 const LIST: &[u8] = b"a.txt\nd\nd/b.txt\nd/hl\nsl\nempty\nfifo\n";
 
 fn set_nofollow_times(p: &Path, secs: i64) {
+    // atime is set in the future (and after mtime) so that relatime never rewrites it when the
+    // first tool reads the file; the second tool then archives the identical atime.
+    let now = std::time::SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
     let c = std::ffi::CString::new(p.as_os_str().as_bytes()).unwrap();
-    let ts = libc::timespec {
-        tv_sec: secs as libc::time_t,
-        tv_nsec: 0,
-    };
-    let times = [ts, ts];
+    let times = [
+        libc::timespec {
+            tv_sec: (now + 100 * 86400) as libc::time_t,
+            tv_nsec: 0,
+        },
+        libc::timespec {
+            tv_sec: secs as libc::time_t,
+            tv_nsec: 0,
+        },
+    ];
     // SAFETY: `c` is a valid C string and `times` holds two valid timespecs.
     let r = unsafe {
         libc::utimensat(
