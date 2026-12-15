@@ -1,0 +1,9 @@
+[package]
+name = "zstd-oracle"
+description = "Dev-only FFI to the system libzstd.so.1 (1.5.5) used as a differential oracle."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
