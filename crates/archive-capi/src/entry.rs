@@ -95,11 +95,14 @@ fn wnul_copy(e: *const Entry, s: &[u32]) -> *const wchar_t {
 
 capi! { fn archive_entry_new() -> *mut Entry, null_mut() => { Box::into_raw(Box::new(Entry::new())) } }
 capi! { fn archive_entry_new2(_a: *mut crate::Handle) -> *mut Entry, null_mut() => { Box::into_raw(Box::new(Entry::new())) } }
-capi! { fn archive_entry_free(e: *mut Entry) {
+pub(crate) unsafe fn free_entry(e: *mut Entry) {
     if !e.is_null() {
         drop_aux(e);
         drop(Box::from_raw(e));
     }
+}
+capi! { fn archive_entry_free(e: *mut Entry) {
+    free_entry(e);
 } }
 capi! { fn archive_entry_clear(e: *mut Entry) -> *mut Entry, null_mut() => {
     if let Some(x) = e.as_mut() { x.clear(); }
@@ -124,43 +127,53 @@ macro_rules! get_int {
         } }
     )*};
 }
+/// `AE_SET_*` flag getters: C returns `ae_set & MASK`, i.e. the flag's own bit value.
+macro_rules! get_bit {
+    ($($name:ident => $m:ident : $mask:expr),* $(,)?) => {$(
+        capi! { fn $name(e: *mut Entry) -> c_int, 0 => {
+            if e.as_mut().is_some_and(|e| e.$m()) { $mask } else { 0 }
+        } }
+    )*};
+}
+get_bit! {
+    archive_entry_atime_is_set => atime_is_set: 4,
+    archive_entry_ctime_is_set => ctime_is_set: 8,
+    archive_entry_mtime_is_set => mtime_is_set: 16,
+    archive_entry_birthtime_is_set => birthtime_is_set: 32,
+    archive_entry_size_is_set => size_is_set: 64,
+    archive_entry_ino_is_set => ino_is_set: 128,
+    archive_entry_dev_is_set => dev_is_set: 256,
+    archive_entry_perm_is_set => perm_is_set: 512,
+    archive_entry_filetype_is_set => filetype_is_set: 1024,
+    archive_entry_uid_is_set => uid_is_set: 2048,
+    archive_entry_gid_is_set => gid_is_set: 4096,
+    archive_entry_rdev_is_set => rdev_is_set: 8192,
+}
 get_int! {
     archive_entry_atime => atime: i64,
     archive_entry_atime_nsec => atime_nsec: c_long,
-    archive_entry_atime_is_set => atime_is_set: c_int,
     archive_entry_birthtime => birthtime: i64,
     archive_entry_birthtime_nsec => birthtime_nsec: c_long,
-    archive_entry_birthtime_is_set => birthtime_is_set: c_int,
     archive_entry_ctime => ctime: i64,
     archive_entry_ctime_nsec => ctime_nsec: c_long,
-    archive_entry_ctime_is_set => ctime_is_set: c_int,
     archive_entry_mtime => mtime: i64,
     archive_entry_mtime_nsec => mtime_nsec: c_long,
-    archive_entry_mtime_is_set => mtime_is_set: c_int,
     archive_entry_dev => dev: u64,
-    archive_entry_dev_is_set => dev_is_set: c_int,
     archive_entry_devmajor => devmajor: u64,
     archive_entry_devminor => devminor: u64,
     archive_entry_rdev => rdev: u64,
-    archive_entry_rdev_is_set => rdev_is_set: c_int,
     archive_entry_rdevmajor => rdevmajor: u64,
     archive_entry_rdevminor => rdevminor: u64,
     archive_entry_filetype => filetype: u32,
-    archive_entry_filetype_is_set => filetype_is_set: c_int,
     archive_entry_gid => gid: i64,
-    archive_entry_gid_is_set => gid_is_set: c_int,
     archive_entry_uid => uid: i64,
-    archive_entry_uid_is_set => uid_is_set: c_int,
     archive_entry_hardlink_is_set => hardlink_is_set: c_int,
     archive_entry_ino => ino: i64,
     archive_entry_ino64 => ino64: i64,
-    archive_entry_ino_is_set => ino_is_set: c_int,
     archive_entry_mode => mode: u32,
     archive_entry_nlink => nlink: c_uint,
     archive_entry_perm => perm: u32,
-    archive_entry_perm_is_set => perm_is_set: c_int,
     archive_entry_size => size: i64,
-    archive_entry_size_is_set => size_is_set: c_int,
     archive_entry_symlink_type => symlink_type: c_int,
     archive_entry_is_data_encrypted => is_data_encrypted: c_int,
     archive_entry_is_metadata_encrypted => is_metadata_encrypted: c_int,
@@ -520,7 +533,9 @@ capi! { fn archive_entry_acl_next(e: *mut Entry, want: c_int, t: *mut c_int, per
 unsafe fn malloc_copy<T: Copy + Default>(v: &[T]) -> *mut T {
     let sz = std::mem::size_of::<T>();
     let p = libc::malloc((v.len() + 1) * sz) as *mut T;
-    if p.is_null() { return p; }
+    if p.is_null() {
+        return p;
+    }
     std::ptr::copy_nonoverlapping(v.as_ptr(), p, v.len());
     *p.add(v.len()) = T::default();
     p
@@ -638,13 +653,20 @@ capi! { fn archive_entry_linkresolver_free(lr: *mut LinkResolver) {
 
 /// Take ownership of the entry behind `*pp` (leaving `*pp` dangling until rewritten).
 unsafe fn take_entry(pp: *mut *mut Entry) -> Option<Entry> {
-    if pp.is_null() || (*pp).is_null() { return None; }
+    if pp.is_null() || (*pp).is_null() {
+        return None;
+    }
     drop_aux(*pp);
     Some(*Box::from_raw(*pp))
 }
 unsafe fn put_entry(pp: *mut *mut Entry, e: Option<Entry>) {
-    if pp.is_null() { return; }
-    *pp = match e { Some(e) => Box::into_raw(Box::new(e)), None => null_mut() };
+    if pp.is_null() {
+        return;
+    }
+    *pp = match e {
+        Some(e) => Box::into_raw(Box::new(e)),
+        None => null_mut(),
+    };
 }
 capi! { fn archive_entry_linkify(lr: *mut LinkResolver, entry: *mut *mut Entry, spare: *mut *mut Entry) {
     let l = match lr.as_mut() { Some(l) => l, None => return };

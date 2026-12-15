@@ -21,7 +21,8 @@
     clippy::missing_safety_doc,
     clippy::too_many_arguments,
     clippy::not_unsafe_ptr_arg_deref,
-    clippy::type_complexity
+    clippy::type_complexity,
+    clippy::unnecessary_cast
 )]
 
 #[macro_use]
@@ -40,5 +41,5 @@ mod write;
 #[cfg(feature = "test-internals")]
 mod internal;
 
-pub use handle::Handle;
 pub(crate) use handle::guard;
+pub use handle::Handle;

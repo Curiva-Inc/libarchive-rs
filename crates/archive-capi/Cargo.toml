@@ -14,8 +14,9 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 # Also export the handful of private libarchive symbols the upstream C test runner links against
 # (`archive_string_*`, `archive_mstring_*`, `__archive_pathmatch`, ...). Off for a normal build; the
 # upstream-test harness enables it.
-test-internals = []
+test-internals = ["dep:rs-digest"]
 
 [dependencies]
 archive = { path = "../archive" }
 libc = "0.2"
+rs-digest = { path = "../rs-digest", optional = true }

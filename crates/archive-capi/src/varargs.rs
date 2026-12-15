@@ -19,10 +19,8 @@ pub unsafe extern "C" fn archive_set_error(
     crate::guard("archive_set_error", a, (), || {
         // SAFETY: `fmt` is a C string; the variadic arguments follow the conversions in it.
         unsafe {
-            let msg = match cstr(fmt) {
-                None => None,
-                Some(f) => Some(String::from_utf8_lossy(&format_va(f, &mut args)).into_owned()),
-            };
+            let msg =
+                cstr(fmt).map(|f| String::from_utf8_lossy(&format_va(f, &mut args)).into_owned());
             set_error_on(a, error_number, msg);
         }
     })

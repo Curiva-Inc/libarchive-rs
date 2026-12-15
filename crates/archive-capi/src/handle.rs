@@ -6,24 +6,21 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::rc::Rc;
 
 use archive::check_magic::archive_check_magic;
+use archive::disk::read_disk::ArchiveReadDisk;
+use archive::disk::write_disk::ArchiveWriteDisk;
 use archive::error::ARCHIVE_ERRNO_MISC;
+use archive::match_::ArchiveMatch;
 use archive::util::*;
 use archive::virtual_::ArchiveObject;
 use archive::{ArchiveRead, ArchiveWrite};
 
-/// Placeholder object for the archive kinds whose Rust port is not wired in yet
-/// (`archive_read_disk`, `archive_write_disk`, `archive_match`): it has the right magic so the
-/// generic accessors (`archive_errno`, `archive_free`, ...) work, every real operation fails.
-pub struct Stub {
-    pub archive: Archive,
-    /// Pending C lookup/callback state owned by the stub (kept alive until free).
-    pub cleanup: Vec<Box<dyn FnOnce()>>,
-}
-
 pub enum Kind {
     Read(Box<ArchiveRead>),
     Write(Box<ArchiveWrite>),
-    Stub(Box<Stub>),
+    ReadDisk(Box<ArchiveReadDisk>),
+    WriteDisk(Box<ArchiveWriteDisk>),
+    /// Shared with `archive_read_disk_set_matching`.
+    Match(Rc<RefCell<ArchiveMatch>>),
     /// Freed (only ever observed through a use-after-free in the client).
     Dead,
 }
@@ -69,6 +66,7 @@ impl Side {
 pub struct Bufs {
     pub error: Vec<u8>,
     pub scratch: Vec<u8>,
+    pub wscratch: Vec<u32>,
 }
 
 pub struct Handle {
@@ -77,6 +75,9 @@ pub struct Handle {
     pub bufs: Bufs,
     /// Callback table of a read archive created through the C ABI.
     pub rcb: Option<Rc<crate::read::ReadCbs>>,
+    /// The `a->entry` handed out by `archive_read_next_header` (a malloc-style allocation like C,
+    /// so a client may `archive_entry_free` it).
+    pub entry: *mut archive::entry::Entry,
 }
 
 impl Handle {
@@ -86,6 +87,7 @@ impl Handle {
             side: Rc::new(Side::default()),
             bufs: Bufs::default(),
             rcb: None,
+            entry: std::ptr::null_mut(),
         }))
     }
 
@@ -93,7 +95,10 @@ impl Handle {
         match &self.kind {
             Kind::Read(r) => Some(&r.archive),
             Kind::Write(w) => Some(&w.archive),
-            Kind::Stub(s) => Some(&s.archive),
+            Kind::ReadDisk(r) => Some(&r.archive),
+            Kind::WriteDisk(w) => Some(&w.archive),
+            // SAFETY: single-threaded; no RefCell borrow is held across the FFI boundary.
+            Kind::Match(m) => Some(unsafe { &(*m.as_ptr()).archive }),
             Kind::Dead => None,
         }
     }
@@ -102,7 +107,10 @@ impl Handle {
         match &mut self.kind {
             Kind::Read(r) => Some(&mut r.archive),
             Kind::Write(w) => Some(&mut w.archive),
-            Kind::Stub(s) => Some(&mut s.archive),
+            Kind::ReadDisk(r) => Some(&mut r.archive),
+            Kind::WriteDisk(w) => Some(&mut w.archive),
+            // SAFETY: see `archive`.
+            Kind::Match(m) => Some(unsafe { &mut (*m.as_ptr()).archive }),
             Kind::Dead => None,
         }
     }
@@ -117,7 +125,10 @@ pub unsafe fn archive_of<'a>(a: *mut Handle) -> Option<&'a mut Archive> {
     match &mut (*a).kind {
         Kind::Read(r) => Some(&mut r.archive),
         Kind::Write(w) => Some(&mut w.archive),
-        Kind::Stub(s) => Some(&mut s.archive),
+        Kind::ReadDisk(r) => Some(&mut r.archive),
+        Kind::WriteDisk(w) => Some(&mut w.archive),
+        // SAFETY: single-threaded; the RefCell is only used to share the match with a read_disk.
+        Kind::Match(m) => Some(&mut (*m.as_ptr()).archive),
         Kind::Dead => None,
     }
 }
@@ -131,7 +142,11 @@ pub unsafe fn object_of<'a>(a: *mut Handle) -> Option<&'a mut dyn ArchiveObject>
     match &mut (*a).kind {
         Kind::Read(r) => Some(&mut **r as &mut dyn ArchiveObject),
         Kind::Write(w) => Some(&mut **w as &mut dyn ArchiveObject),
-        _ => None,
+        Kind::ReadDisk(r) => Some(&mut **r as &mut dyn ArchiveObject),
+        Kind::WriteDisk(w) => Some(&mut **w as &mut dyn ArchiveObject),
+        // SAFETY: see `archive_of`.
+        Kind::Match(m) => Some(&mut *m.as_ptr() as &mut dyn ArchiveObject),
+        Kind::Dead => None,
     }
 }
 
@@ -182,6 +197,68 @@ pub unsafe fn with_write<R>(
     }
 }
 
+macro_rules! with_kind {
+    ($fn:ident, $variant:ident, $ty:ty, $magic:expr) => {
+        /// Run `f` on the archive of this kind, or fail like `archive_check_magic`.
+        pub unsafe fn $fn<R>(
+            a: *mut Handle,
+            name: &str,
+            fatal: R,
+            f: impl FnOnce(&mut $ty) -> R,
+        ) -> R {
+            if a.is_null() {
+                return fatal;
+            }
+            // SAFETY: see `archive_of`.
+            match &mut (*a).kind {
+                Kind::$variant(r) => f(r),
+                Kind::Dead => fatal,
+                _ => {
+                    if let Some(ar) = archive_of(a) {
+                        archive_check_magic(ar, $magic, ARCHIVE_STATE_ANY, name);
+                    }
+                    fatal
+                }
+            }
+        }
+    };
+}
+with_kind!(
+    with_rdisk,
+    ReadDisk,
+    ArchiveReadDisk,
+    ARCHIVE_READ_DISK_MAGIC
+);
+with_kind!(
+    with_wdisk,
+    WriteDisk,
+    ArchiveWriteDisk,
+    ARCHIVE_WRITE_DISK_MAGIC
+);
+
+/// Run `f` on the match archive `a`.
+pub unsafe fn with_match<R>(
+    a: *mut Handle,
+    name: &str,
+    fatal: R,
+    f: impl FnOnce(&mut ArchiveMatch) -> R,
+) -> R {
+    if a.is_null() {
+        return fatal;
+    }
+    // SAFETY: see `archive_of`; no RefCell borrow is held across the FFI boundary.
+    match &mut (*a).kind {
+        Kind::Match(m) => f(&mut *m.as_ptr()),
+        Kind::Dead => fatal,
+        _ => {
+            if let Some(ar) = archive_of(a) {
+                archive_check_magic(ar, ARCHIVE_MATCH_MAGIC, ARCHIVE_STATE_ANY, name);
+            }
+            fatal
+        }
+    }
+}
+
 /// Apply an error to handle `a`, going through the callback mailbox when called re-entrantly.
 pub unsafe fn set_error_on(a: *mut Handle, errno: i32, msg: Option<String>) {
     if a.is_null() {
@@ -203,6 +280,7 @@ pub unsafe fn set_error_on(a: *mut Handle, errno: i32, msg: Option<String>) {
 
 /// Run an entry point body; a panic becomes `fatal` with a message on the handle.
 pub fn guard<R>(name: &'static str, a: *mut Handle, fatal: R, f: impl FnOnce() -> R) -> R {
+    sync_locale();
     match catch_unwind(AssertUnwindSafe(f)) {
         Ok(r) => r,
         Err(p) => {
@@ -238,11 +316,36 @@ pub unsafe fn error_cstr(a: *mut Handle) -> *const c_char {
     let ar = match &h.kind {
         Kind::Read(r) => &r.archive,
         Kind::Write(w) => &w.archive,
-        Kind::Stub(s) => &s.archive,
+        Kind::ReadDisk(r) => &r.archive,
+        Kind::WriteDisk(w) => &w.archive,
+        // SAFETY: see `archive_of`.
+        Kind::Match(m) => &(*m.as_ptr()).archive,
         Kind::Dead => return std::ptr::null(),
     };
     match ar.error_string() {
         Some(s) => crate::strings::fill_buf(&mut h.bufs.error, s.as_bytes()),
         None => std::ptr::null(),
+    }
+}
+
+/// Mirror the C program's `LC_CTYPE` (set with `setlocale`) into the port's locale model.
+fn sync_locale() {
+    use archive::string::{locale, set_locale, Locale};
+    // SAFETY: `setlocale(cat, NULL)` only queries; the returned string is read immediately.
+    let want = unsafe {
+        let p = libc::setlocale(libc::LC_CTYPE, std::ptr::null());
+        if p.is_null() {
+            return;
+        }
+        let name = std::ffi::CStr::from_ptr(p).to_bytes();
+        let up = name.to_ascii_uppercase();
+        if up == b"C" || up == b"POSIX" {
+            Locale::C
+        } else {
+            Locale::Utf8
+        }
+    };
+    if locale() != want {
+        set_locale(want);
     }
 }

@@ -39,7 +39,10 @@ impl WriteSink for CSink {
         match self.open {
             None => Status::Ok,
             // SAFETY: client callback.
-            Some(f) => Status::from_code(self.side.call(&mut a.archive, || unsafe { f(self.h, self.data) })),
+            Some(f) => Status::from_code(
+                self.side
+                    .call(&mut a.archive, || unsafe { f(self.h, self.data) }),
+            ),
         }
     }
     fn write(&mut self, a: &mut ArchiveWrite, buf: &[u8]) -> isize {
@@ -55,14 +58,20 @@ impl WriteSink for CSink {
         match self.close {
             None => Status::Ok,
             // SAFETY: client callback.
-            Some(f) => Status::from_code(self.side.call(&mut a.archive, || unsafe { f(self.h, self.data) })),
+            Some(f) => Status::from_code(
+                self.side
+                    .call(&mut a.archive, || unsafe { f(self.h, self.data) }),
+            ),
         }
     }
     fn free(&mut self, a: &mut ArchiveWrite) -> Status {
         match self.free {
             None => Status::Ok,
             // SAFETY: client callback.
-            Some(f) => Status::from_code(self.side.call(&mut a.archive, || unsafe { f(self.h, self.data) })),
+            Some(f) => Status::from_code(
+                self.side
+                    .call(&mut a.archive, || unsafe { f(self.h, self.data) }),
+            ),
         }
     }
 }
@@ -92,7 +101,9 @@ impl WriteSink for UserMemSink {
             return ARCHIVE_FATAL as isize;
         }
         // SAFETY: `buff` holds `size` writable bytes and `used + len <= size`.
-        unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), self.buff.add(self.used), data.len()) };
+        unsafe {
+            std::ptr::copy_nonoverlapping(data.as_ptr(), self.buff.add(self.used), data.len())
+        };
         self.used += data.len();
         if !self.client_size.is_null() {
             // SAFETY: as above.
@@ -241,7 +252,13 @@ fn zip_compression(ar: &mut ArchiveWrite, name: &str, value: &str) -> c_int {
         );
         return ARCHIVE_FATAL;
     }
-    ar.set_format_option(Some("zip"), Some("compression"), Some(value)).code()
+    // The C setters poke `zip->requested_compression` directly in any of NEW/HEADER/DATA, whereas
+    // the option route insists on NEW: present the archive as NEW for the duration of the call.
+    let saved = ar.archive.state;
+    ar.archive.state = ARCHIVE_STATE_NEW;
+    let r = ar.set_format_option(Some("zip"), Some("compression"), Some(value));
+    ar.archive.state = saved;
+    r.code()
 }
 macro_rules! zipc {
     ($($name:ident => $v:expr),* $(,)?) => {$(
