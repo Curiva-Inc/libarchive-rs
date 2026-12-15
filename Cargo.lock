@@ -92,6 +92,7 @@ dependencies = [
  "archive",
  "libarchive-fe",
  "libc",
+ "tools-difftest",
 ]
 
 [[package]]
@@ -121,6 +122,7 @@ dependencies = [
  "archive",
  "libarchive-fe",
  "libc",
+ "tools-difftest",
 ]
 
 [[package]]
