@@ -2,6 +2,7 @@
 
 use std::os::raw::{c_char, c_int, c_void};
 use std::ptr::null;
+use std::rc::Rc;
 
 use archive::entry::Entry;
 use archive::error::*;
@@ -18,14 +19,18 @@ pub(crate) unsafe fn free_handle(a: *mut Handle) -> c_int {
     let r = match kind {
         Kind::Read(r) => r.free().code(),
         Kind::Write(w) => w.free().code(),
-        Kind::Stub(mut s) => {
-            for c in s.cleanup.drain(..) {
-                c();
-            }
-            ARCHIVE_OK
-        }
+        Kind::ReadDisk(r) => ArchiveObject::free(r).code(),
+        Kind::WriteDisk(w) => ArchiveObject::free(w).code(),
+        Kind::Match(m) => match Rc::try_unwrap(m) {
+            Ok(m) => m.into_inner().free().code(),
+            // Still shared with a read_disk that outlives it; dropped with the last owner.
+            Err(_) => ARCHIVE_OK,
+        },
         Kind::Dead => ARCHIVE_OK,
     };
+    if !(*a).entry.is_null() {
+        crate::entry::free_entry((*a).entry);
+    }
     drop(Box::from_raw(a));
     r
 }
@@ -170,16 +175,27 @@ capi! { fn archive_write_data(a: *mut Handle, buff: *const c_void, s: usize) -> 
 } }
 capi! { fn archive_write_data_block(a: *mut Handle, buff: *const c_void, s: usize, offset: i64) -> isize, ARCHIVE_FATAL as isize => {
     match obj(a) {
-        Some(o) => o.write_data_block(raw_slice(buff, s), offset),
+        Some(o) => {
+            let r = o.write_data_block(raw_slice(buff, s), offset);
+            // `archive_write_disk` returns ARCHIVE_OK (not the byte count) on success in 3.x
+            // (`ARCHIVE_VERSION_NUMBER < 3999000`).
+            if r >= 0 && matches!((*a).kind, Kind::WriteDisk(_)) { ARCHIVE_OK as isize } else { r }
+        }
         None => ARCHIVE_FATAL as isize,
     }
 } }
 capi! { fn archive_read_next_header(a: *mut Handle, entryp: *mut *mut Entry) -> c_int, ARCHIVE_FATAL => {
     match obj(a) {
         Some(o) => {
-            let (r, e) = o.read_next_header();
+            // The entry is owned by the handle (like `a->entry` in C) and lives until
+            // `archive_read_free`; a client freeing it itself is its own responsibility, as in C.
+            if (*a).entry.is_null() {
+                (*a).entry = Box::into_raw(Box::new(Entry::new()));
+            }
+            let e = (*a).entry;
+            let r = o.read_next_header2(&mut *e);
             if !entryp.is_null() {
-                *entryp = match e { Some(e) => e as *mut Entry, None => std::ptr::null_mut() };
+                *entryp = e;
             }
             r.code()
         }

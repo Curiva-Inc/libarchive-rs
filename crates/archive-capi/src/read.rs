@@ -395,10 +395,13 @@ rd!(archive_read_open_FILE(file: *mut libc::FILE) => |a, ar| {
 rd!(archive_read_header_position() -> i64, ARCHIVE_FATAL as i64 => |a, ar| ar.header_position());
 rd!(archive_read_has_encrypted_entries() => |a, ar| ar.has_encrypted_entries());
 rd!(archive_read_format_capabilities() => |a, ar| ar.format_capabilities());
-rd!(archive_read_data(buff: *mut c_void, size: usize) -> isize, ARCHIVE_FATAL as isize => |a, ar| {
+capi! { fn archive_read_data(a: *mut Handle, buff: *mut c_void, size: usize) -> isize, ARCHIVE_FATAL as isize => {
     let s: &mut [u8] = if buff.is_null() || size == 0 { &mut [] } else { std::slice::from_raw_parts_mut(buff as *mut u8, size) };
-    ar.read_data(s)
-});
+    if let Kind::ReadDisk(_) = &(*a).kind {
+        return match crate::handle::object_of(a) { Some(o) => crate::disk::disk_read_data(o, s), None => ARCHIVE_FATAL as isize };
+    }
+    with_read(a, "archive_read_data", ARCHIVE_FATAL as isize, |ar| ar.read_data(s))
+} }
 rd!(archive_seek_data(offset: i64, whence: c_int) -> i64, ARCHIVE_FATAL as i64 => |a, ar| ar.seek_data(offset, whence));
 rd!(archive_read_data_skip() => |a, ar| ar.data_skip().code());
 rd!(archive_read_data_into_fd(fd: c_int) => |a, ar| {

@@ -129,12 +129,18 @@ pub unsafe extern "C" fn archive_string_dirname(a: *mut CString_) -> *mut CStrin
 
 #[no_mangle]
 pub unsafe extern "C" fn archive_string_sprintf(a: *mut CString_, fmt: *const c_char, mut args: ...) {
+    // C: `archive_string_ensure(as, 64)` first (absolute size), NULL format empties the string.
+    if archive_string_ensure(a, 64).is_null() {
+        return;
+    }
+    if fmt.is_null() {
+        *(*a).s = 0;
+        return;
+    }
     let f = std::slice::from_raw_parts(fmt as *const u8, libc::strlen(fmt));
     let out = crate::varargs::format_va(f, &mut args);
-    // C: the result replaces nothing, it is appended to the string.
+    // The result is appended to the string.
     archive_strncat(a, out.as_ptr() as *const c_void, out.len());
-    // `archive_strncat` stops at NUL; formatted text has none unless "%c" of 0.
-    let _ = out;
 }
 
 
