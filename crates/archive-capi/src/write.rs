@@ -252,8 +252,13 @@ fn zip_compression(ar: &mut ArchiveWrite, name: &str, value: &str) -> c_int {
         );
         return ARCHIVE_FATAL;
     }
-    ar.set_format_option(Some("zip"), Some("compression"), Some(value))
-        .code()
+    // The C setters poke `zip->requested_compression` directly in any of NEW/HEADER/DATA, whereas
+    // the option route insists on NEW: present the archive as NEW for the duration of the call.
+    let saved = ar.archive.state;
+    ar.archive.state = ARCHIVE_STATE_NEW;
+    let r = ar.set_format_option(Some("zip"), Some("compression"), Some(value));
+    ar.archive.state = saved;
+    r.code()
 }
 macro_rules! zipc {
     ($($name:ident => $v:expr),* $(,)?) => {$(
