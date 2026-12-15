@@ -79,11 +79,10 @@ impl Pair {
             // underflows `remaining` and reads out of bounds. See deviations.
             return (0, Vec::new());
         }
-        if let Ok(path) = std::env::var("CHARSET_TRACE_FILE") {
-            use std::io::Write;
-            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-                let _ = writeln!(f, "{} {:02x?}", self.label, input);
-            }
+        if let Ok(dir) = std::env::var("CHARSET_TRACE_DIR") {
+            // Debug aid: remember the input about to run, so a crash in the C side can be attributed.
+            let name: String = self.label.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+            let _ = std::fs::write(format!("{dir}/{name}.last"), format!("{} {:02x?}\nhistory {:02x?}\n", self.label, input, self.history));
         }
         let (cr, cout) = self.c.strncat_l(input);
         let mut rout = Vec::new();

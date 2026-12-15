@@ -28,6 +28,7 @@ fn run(cmd: &mut Command) {
 }
 
 fn main() {
+    println!("cargo:rerun-if-env-changed=CHARSET_ORACLE_ASAN");
     let src = find_source();
     let lib = src.join("libarchive");
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
@@ -38,7 +39,13 @@ fn main() {
         ("shim", csrc.join("shim.c")),
     ] {
         let obj = out.join(format!("{name}.o"));
-        run(Command::new("gcc")
+        let mut cc = Command::new("gcc");
+        if std::env::var_os("CHARSET_ORACLE_ASAN").is_some() {
+            // Debug aid: build the C side with AddressSanitizer (link with
+            // RUSTFLAGS="-C link-arg=-fsanitize=address").
+            cc.args(["-fsanitize=address", "-g"]);
+        }
+        run(cc
             .args(["-c", "-O2", "-w", "-fPIC", "-DHAVE_CONFIG_H"])
             .arg(format!("-I{}", csrc.display()))
             .arg(format!("-I{}", lib.display()))

@@ -433,6 +433,20 @@ impl Ctx {
     /// conversion stopped on an error (invalid or incomplete input, or a
     /// character the target charset cannot represent) rather than finishing.
     pub(crate) fn run(&mut self, input: &[u8], out: &mut Vec<u8>) -> (usize, bool) {
+        let start = out.len();
+        let mut produced = 0usize;
+        let r = self.run_inner(input, out, &mut produced);
+        if r.1 && produced == 0 {
+            // glibc: "If we haven't produced a single character decrement the
+            // invocation counter" -- the BOM written by the prologue is rolled
+            // back with the rest of the output and re-sent on the next call.
+            self.calls -= 1;
+            out.truncate(start);
+        }
+        r
+    }
+
+    fn run_inner(&mut self, input: &[u8], out: &mut Vec<u8>, produced: &mut usize) -> (usize, bool) {
         self.calls += 1;
         // Encoders that announce themselves with a BOM do so on the first call.
         if self.calls == 1 {
@@ -456,7 +470,6 @@ impl Ctx {
             };
             if need > 0 {
                 if input.len() < need {
-                    self.calls -= 1;
                     return (0, true);
                 }
                 let v = if e32 {
@@ -488,16 +501,13 @@ impl Ctx {
             for i in 0..step.nc {
                 if !self.encode(step.cps[i], out) {
                     self.held = ok.1;
-                    if chars_out + i == 0 {
-                        // "If we haven't produced a single character
-                        // decrement the invocation counter."
-                        self.calls -= 1;
-                    }
+                    *produced = chars_out + i;
                     return (ok.0, true);
                 }
             }
             pos += step.n;
             chars_out += step.nc;
+            *produced = chars_out;
             if step.nc > 0 {
                 ok = (pos, self.held);
             }
