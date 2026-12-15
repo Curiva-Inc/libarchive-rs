@@ -11,3 +11,5 @@ publish = false
 # permitted third-party crate (PORTING.md rule 4/13).
 [dependencies]
 rs-zlib = { path = "../rs-zlib" }
+rs-charset = { path = "../rs-charset" }
+libc = "0.2"
