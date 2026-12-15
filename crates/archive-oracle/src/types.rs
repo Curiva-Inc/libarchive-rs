@@ -385,3 +385,19 @@ impl WriteReport {
         self.errors.is_empty() && self.close.code == ffi::ARCHIVE_OK
     }
 }
+
+impl ReadReport {
+    /// The C tar reader stamps every entry with `dev = 1 + default_dev` and `ino = ++default_inode`
+    /// where `default_inode` is a process-wide `static int` (archive_read_support_format_tar.c:527), so
+    /// the synthetic inode depends on how many tar entries this *process* has read before.  Call this
+    /// before comparing two reads of tar-family archives: it clears `ino` on every entry whose format
+    /// is in the TAR family (an inode carried explicitly by a pax header is lost too).
+    pub fn mask_tar_synthetic_ino(mut self) -> Self {
+        for e in &mut self.entries {
+            if (e.format_code as i64 & ffi::ARCHIVE_FORMAT_BASE_MASK as i64) == ffi::ARCHIVE_FORMAT_TAR as i64 {
+                e.entry.ino = None;
+            }
+        }
+        self
+    }
+}
