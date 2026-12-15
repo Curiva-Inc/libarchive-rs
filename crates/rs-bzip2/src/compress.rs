@@ -5,8 +5,8 @@ use crate::blocksort::{block_sort, SortScratch};
 use crate::crctable::BZ2_CRC32_TABLE;
 use crate::huffman::{hb_assign_codes, hb_make_code_lengths};
 use crate::{
-    BZ_G_SIZE, BZ_HDR_0, BZ_HDR_B, BZ_HDR_H, BZ_HDR_Z, BZ_MAX_ALPHA_SIZE, BZ_MAX_SELECTORS, BZ_N_GROUPS,
-    BZ_N_ITERS, BZ_N_OVERSHOOT, BZ_RUNA, BZ_RUNB,
+    BZ_G_SIZE, BZ_HDR_0, BZ_HDR_B, BZ_HDR_H, BZ_HDR_Z, BZ_MAX_ALPHA_SIZE, BZ_MAX_SELECTORS,
+    BZ_N_GROUPS, BZ_N_ITERS, BZ_N_OVERSHOOT, BZ_RUNA, BZ_RUNB,
 };
 
 pub(crate) const BZ_M_IDLE: i32 = 1;
@@ -223,7 +223,12 @@ impl EState {
     }
 
     /// C: bzlib.c:285 `copy_input_until_stop`.  Returns progress.
-    pub fn copy_input_until_stop(&mut self, inp: &[u8], in_pos: &mut usize, total_in: &mut u64) -> bool {
+    pub fn copy_input_until_stop(
+        &mut self,
+        inp: &[u8],
+        in_pos: &mut usize,
+        total_in: &mut u64,
+    ) -> bool {
         let mut progress_in = false;
 
         if self.mode == BZ_M_RUNNING {
@@ -261,7 +266,12 @@ impl EState {
     }
 
     /// C: bzlib.c:338 `copy_output_until_stop`.  Returns progress.
-    pub fn copy_output_until_stop(&mut self, out: &mut [u8], out_pos: &mut usize, total_out: &mut u64) -> bool {
+    pub fn copy_output_until_stop(
+        &mut self,
+        out: &mut [u8],
+        out_pos: &mut usize,
+        total_out: &mut u64,
+    ) -> bool {
         let mut progress_out = false;
 
         loop {
@@ -509,7 +519,11 @@ impl EState {
                     a_freq += self.mtf_freq[ge as usize];
                 }
 
-                if ge > gs && n_part != n_groups as i32 && n_part != 1 && ((n_groups as i32 - n_part) % 2 == 1) {
+                if ge > gs
+                    && n_part != n_groups as i32
+                    && n_part != 1
+                    && ((n_groups as i32 - n_part) % 2 == 1)
+                {
                     a_freq -= self.mtf_freq[ge as usize];
                     ge -= 1;
                 }
