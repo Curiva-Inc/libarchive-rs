@@ -1,0 +1,10 @@
+[package]
+name = "tools-difftest"
+description = "Dev-only helpers: run the C oracle tool and the Rust tool on identical inputs and compare."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+libc = "0.2"

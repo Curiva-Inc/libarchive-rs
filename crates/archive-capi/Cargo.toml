@@ -1,0 +1,21 @@
+[package]
+name = "archive-capi"
+description = "C ABI over the `archive` crate: every archive_* / archive_entry_* symbol of libarchive 3.8.4."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "archive_capi"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[features]
+# Also export the handful of private libarchive symbols the upstream C test runner links against
+# (`archive_string_*`, `archive_mstring_*`, `__archive_pathmatch`, ...). Off for a normal build; the
+# upstream-test harness enables it.
+test-internals = []
+
+[dependencies]
+archive = { path = "../archive" }
+libc = "0.2"
