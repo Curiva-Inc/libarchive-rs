@@ -357,6 +357,7 @@ pub struct CCtx {
     pub(crate) cdict: Option<Arc<CDict>>,
     pub(crate) prefix_dict: Option<(Vec<u8>, DictContentType)>,
     pub(crate) c_params_changed: bool,
+    pub(crate) ldm: super::ldm::LdmState,
 }
 
 impl Default for CCtx {
@@ -409,6 +410,7 @@ impl CCtx {
             cdict: None,
             prefix_dict: None,
             c_params_changed: false,
+            ldm: super::ldm::LdmState::new(),
         }
     }
 
@@ -420,7 +422,8 @@ impl CCtx {
         self.is_first_block = true;
         self.applied = params.clone();
         if self.applied.ldm_params.enable_ldm == ParamSwitch::Enable {
-            // TODO(ldm): ZSTD_ldm_adjustParameters
+            let cp = self.applied.c_params;
+            super::ldm::adjust_parameters(&mut self.applied.ldm_params, &cp);
         }
         let p = &self.applied;
         let window_size = (1usize << p.c_params.window_log).min(pledged_src_size.min(usize::MAX as u64) as usize).max(1);
@@ -443,6 +446,8 @@ impl CCtx {
             self.applied.f_params.content_size_flag = false;
         }
         self.block_size = block_size;
+        let ldm_params = self.applied.ldm_params;
+        self.ldm.reset(&ldm_params, block_size);
         self.xxh.reset(0);
         self.stage = CompressionStage::Init;
         self.dict_id = 0;
@@ -477,7 +482,8 @@ impl CCtx {
     }
 
     /// C: ZSTD_buildSeqStore. Returns true if the block should be compressed.
-    fn build_seq_store(&mut self, src_idx: usize, src_size: usize) -> Res<bool> {
+    fn build_seq_store(&mut self, src_idx: usize, blk: &[u8]) -> Res<bool> {
+        let src_size = blk.len();
         if src_size < MIN_CBLOCK_SIZE + ZSTD_BLOCKHEADERSIZE + 1 + 1 {
             return Ok(false);
         }
@@ -495,7 +501,23 @@ impl CCtx {
         self.next_cblock.rep = self.prev_cblock.rep;
         let last_ll_size: usize;
         if self.applied.ldm_params.enable_ldm == ParamSwitch::Enable {
-            return Err(ZErr::ParameterUnsupported); // TODO(ldm)
+            let strategy = self.applied.c_params.strategy;
+            let use_row = self.applied.use_row_match_finder;
+            let prev = &self.prev_cblock.entropy;
+            let mut comp = |ms: &mut MatchState, seq: &mut SeqStore, rep: &mut [u32; 3], ip: usize, len: usize| -> usize {
+                let dm = ms.dict_mode();
+                run_block_compressor(ms, seq, rep, prev, strategy, use_row, dm, ip, len).expect("block compressor")
+            };
+            last_ll_size = super::ldm::block_compress(
+                &mut self.ms,
+                &mut self.ldm,
+                &self.applied.ldm_params,
+                &mut self.seq_store,
+                &mut self.next_cblock.rep,
+                &mut comp,
+                src_idx,
+                blk,
+            )?;
         } else {
             self.ms.ldm_seq_store = None;
             last_ll_size = run_block_compressor(
@@ -525,7 +547,7 @@ impl CCtx {
     fn compress_block_internal(&mut self, dst: &mut [u8], src: &[u8], src_idx: usize, frame: bool) -> Res<usize> {
         let src_size = src.len();
         let mut c_size: Res<usize>;
-        let compress = self.build_seq_store(src_idx, src_size)?;
+        let compress = self.build_seq_store(src_idx, src)?;
         if !compress {
             c_size = Ok(0);
         } else {
@@ -670,7 +692,7 @@ impl CCtx {
 
     /// C: ZSTD_compressBlock_splitBlock
     fn compress_block_split_block(&mut self, dst: &mut [u8], src: &[u8], src_idx: usize, last_block: bool) -> Res<usize> {
-        let compress = self.build_seq_store(src_idx, src.len())?;
+        let compress = self.build_seq_store(src_idx, src)?;
         if !compress {
             if self.prev_cblock.entropy.fse.offcode_repeat == FseRepeat::Valid {
                 self.prev_cblock.entropy.fse.offcode_repeat = FseRepeat::Check;
@@ -838,6 +860,9 @@ impl CCtx {
                 self.ms.next_to_update = self.ms.window.dict_limit;
             }
         }
+        if self.applied.ldm_params.enable_ldm == ParamSwitch::Enable {
+            self.ldm.window_update(src);
+        }
         let c_size = self.compress_frame_chunk(dst, src, last_frame_chunk)?;
         self.consumed_src_size += src.len() as u64;
         self.produced_csize += (c_size + fh_size) as u64;
@@ -926,6 +951,7 @@ impl CCtx {
             super::dict::compress_insert_dictionary(
                 &mut self.prev_cblock,
                 &mut self.ms,
+                Some(&mut self.ldm),
                 &applied,
                 &cd.dict_content,
                 cd.dict_content_type,
@@ -933,7 +959,7 @@ impl CCtx {
                 TableFillPurpose::ForCCtx,
             )?
         } else if let Some((d, t)) = dict {
-            super::dict::compress_insert_dictionary(&mut self.prev_cblock, &mut self.ms, &applied, d, t, dtlm, TableFillPurpose::ForCCtx)?
+            super::dict::compress_insert_dictionary(&mut self.prev_cblock, &mut self.ms, Some(&mut self.ldm), &applied, d, t, dtlm, TableFillPurpose::ForCCtx)?
         } else {
             0
         };

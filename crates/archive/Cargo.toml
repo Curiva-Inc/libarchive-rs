@@ -19,3 +19,4 @@ rs-zstd = { path = "../rs-zstd" }
 
 [dev-dependencies]
 archive-oracle = { path = "../archive-oracle" }
+rs-digest = { path = "../rs-digest" }
