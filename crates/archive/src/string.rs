@@ -12,6 +12,17 @@
 //!
 //! DEVIATION: C reports "errno" side channels (`EILSEQ`, `ENOMEM`) from the conversion
 //! helpers.  Allocation failure does not exist here; `EILSEQ` is implied by a `-1` return.
+#![allow(
+    clippy::too_many_arguments,
+    clippy::needless_range_loop,
+    clippy::collapsible_if,
+    clippy::collapsible_match,
+    clippy::while_let_loop,
+    clippy::blocks_in_conditions,
+    clippy::needless_late_init,
+    clippy::should_implement_trait,
+    clippy::unnecessary_map_or
+)]
 
 #[path = "sconv.rs"]
 pub mod sconv;
@@ -159,15 +170,32 @@ static NUL32: [u32; 1] = [0];
 ///
 /// Invariant: `buf` is empty ("never allocated", `s == NULL` in C) or `buf.len() == length + 1`
 /// with `buf[length] == 0`.
-#[derive(Clone, Default, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Default, Debug)]
 pub struct ArchiveString {
     buf: Vec<u8>,
+    /// Modelled `buffer_length` of the C struct (growth policy of `archive_string_ensure`).
+    blen: usize,
+}
+
+impl PartialEq for ArchiveString {
+    fn eq(&self, other: &Self) -> bool {
+        self.buf == other.buf
+    }
+}
+impl Eq for ArchiveString {}
+impl std::hash::Hash for ArchiveString {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.buf.hash(state);
+    }
 }
 
 impl ArchiveString {
     /// `archive_string_init`.
     pub const fn new() -> Self {
-        ArchiveString { buf: Vec::new() }
+        ArchiveString {
+            buf: Vec::new(),
+            blen: 0,
+        }
     }
 
     /// New string holding a copy of `b` (embedded NULs are kept, like `archive_array_append`).
@@ -234,25 +262,44 @@ impl ArchiveString {
     /// `archive_string_free`.
     pub fn free(&mut self) {
         self.buf = Vec::new();
+        self.blen = 0;
     }
 
     /// `archive_string_ensure`: make sure the allocation is non-empty and has room for `s` bytes
     /// in total (including the NUL).
     pub fn ensure(&mut self, s: usize) -> &mut Self {
+        if !self.buf.is_empty() && s <= self.blen {
+            return self;
+        }
+        // C: the growth policy of `archive_string_ensure`.
+        let mut new_length = if self.blen < 32 {
+            32
+        } else if self.blen < 8192 {
+            self.blen + self.blen
+        } else {
+            self.blen + self.blen / 4
+        };
+        if new_length < s {
+            new_length = s;
+        }
         if self.buf.is_empty() {
             self.buf.push(0);
         }
-        if s > self.buf.len() {
-            self.buf.reserve(s - self.buf.len());
+        if new_length > self.buf.len() {
+            self.buf.reserve(new_length - self.buf.len());
         }
+        self.blen = new_length;
         self
+    }
+
+    /// `buffer_length` of the C struct (0 while never allocated).
+    pub fn buffer_length(&self) -> usize {
+        self.blen
     }
 
     /// `archive_array_append`: append raw bytes (NULs allowed).
     pub fn append(&mut self, p: &[u8]) -> &mut Self {
-        if self.buf.is_empty() {
-            self.buf.push(0);
-        }
+        self.ensure(self.len() + p.len() + 1);
         self.buf.pop();
         self.buf.extend_from_slice(p);
         self.buf.push(0);
@@ -371,6 +418,7 @@ impl ArchiveString {
     }
 
     /// Replace the contents by the bytes of `s` wholesale (internal helper for sibling modules).
+    #[allow(dead_code)]
     pub(crate) fn set_bytes(&mut self, b: &[u8]) {
         self.empty();
         self.append(b);
@@ -396,14 +444,31 @@ impl From<&[u8]> for ArchiveString {
 /// Growable wide-character string (`struct archive_wstring`, `wchar_t` = 32 bit).
 ///
 /// Same layout invariant as [`ArchiveString`] (trailing 0 once allocated).
-#[derive(Clone, Default, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Default, Debug)]
 pub struct ArchiveWString {
     buf: Vec<u32>,
+    /// Modelled `buffer_length` (in bytes) of the C struct.
+    blen: usize,
+}
+
+impl PartialEq for ArchiveWString {
+    fn eq(&self, other: &Self) -> bool {
+        self.buf == other.buf
+    }
+}
+impl Eq for ArchiveWString {}
+impl std::hash::Hash for ArchiveWString {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.buf.hash(state);
+    }
 }
 
 impl ArchiveWString {
     pub const fn new() -> Self {
-        ArchiveWString { buf: Vec::new() }
+        ArchiveWString {
+            buf: Vec::new(),
+            blen: 0,
+        }
     }
 
     pub fn from_slice(w: &[u32]) -> Self {
@@ -461,23 +526,45 @@ impl ArchiveWString {
 
     pub fn free(&mut self) {
         self.buf = Vec::new();
+        self.blen = 0;
     }
 
+    /// `archive_wstring_ensure`: `archive_string_ensure(s * sizeof(wchar_t))`, so the modelled
+    /// `buffer_length` counts bytes.
     pub fn ensure(&mut self, s: usize) -> &mut Self {
+        let s = s.wrapping_mul(4);
+        if !self.buf.is_empty() && s <= self.blen {
+            return self;
+        }
+        let mut new_length = if self.blen < 32 {
+            32
+        } else if self.blen < 8192 {
+            self.blen + self.blen
+        } else {
+            self.blen + self.blen / 4
+        };
+        if new_length < s {
+            new_length = s;
+        }
         if self.buf.is_empty() {
             self.buf.push(0);
         }
-        if s > self.buf.len() {
-            self.buf.reserve(s - self.buf.len());
+        let wide = new_length.div_ceil(4);
+        if wide > self.buf.len() {
+            self.buf.reserve(wide - self.buf.len());
         }
+        self.blen = new_length;
         self
+    }
+
+    /// `buffer_length` of the C struct, in bytes.
+    pub fn buffer_length(&self) -> usize {
+        self.blen
     }
 
     /// `archive_wstring_append` (raw, NULs allowed).
     pub fn append(&mut self, p: &[u32]) -> &mut Self {
-        if self.buf.is_empty() {
-            self.buf.push(0);
-        }
+        self.ensure(self.len() + p.len() + 1);
         self.buf.pop();
         self.buf.extend_from_slice(p);
         self.buf.push(0);
@@ -628,7 +715,7 @@ fn append_int(as_: &mut ArchiveString, d: i64, base: u64) {
 fn archive_string_vsprintf(as_: &mut ArchiveString, fmt: &[u8], args: &[FmtArg<'_>]) {
     as_.ensure(64);
     let mut ai = 0usize;
-    let mut next_arg = |ai: &mut usize| -> Option<FmtArg<'_>> {
+    let next_arg = |ai: &mut usize| -> Option<FmtArg<'_>> {
         let a = args.get(*ai).copied();
         *ai += 1;
         a
@@ -898,10 +985,7 @@ impl ArchiveMString {
 
     /// `archive_mstring_get_mbs_l`: MBS form translated to the charset of `sc` (`None` = no
     /// conversion).  The returned status is 0 or -1; the string is returned even on failure.
-    pub fn get_mbs_l(
-        &self,
-        sc: Option<&StringConv>,
-    ) -> (i32, Option<std::borrow::Cow<'_, [u8]>>) {
+    pub fn get_mbs_l(&self, sc: Option<&StringConv>) -> (i32, Option<std::borrow::Cow<'_, [u8]>>) {
         use std::borrow::Cow;
         // If there is not an MBS form but there is a WCS or UTF8 form, try converting with the
         // native locale first (errors ignored); only a fully converted MBS is used.
@@ -992,7 +1076,12 @@ impl ArchiveMString {
 
     /// `archive_mstring_copy_mbs_len_l`: store `mbs` converted from the charset of `sc` into the
     /// current locale.  On failure the string is left unset and -1 is returned.
-    pub fn copy_mbs_len_l(&mut self, mbs: Option<&[u8]>, len: usize, sc: Option<&StringConv>) -> i32 {
+    pub fn copy_mbs_len_l(
+        &mut self,
+        mbs: Option<&[u8]>,
+        len: usize,
+        sc: Option<&StringConv>,
+    ) -> i32 {
         let m = match mbs {
             None => {
                 self.reset(Src::None);

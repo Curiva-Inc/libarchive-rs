@@ -104,7 +104,7 @@ fn strtofflags_generic<C: Copy + Into<u32>>(
     let mut start = 0usize;
     // The wide variant is NUL terminated rather than length bounded.
     let nul = |i: usize| wide_nul_terminated && at(i) == 0;
-    let mut cont = |l: usize, i: usize| -> bool {
+    let cont = |l: usize, i: usize| -> bool {
         if wide_nul_terminated {
             !nul(i)
         } else {
@@ -129,7 +129,9 @@ fn strtofflags_generic<C: Copy + Into<u32>>(
             let name = flag.name.as_bytes();
             let flag_length = name.len();
             let eq = |nm: &[u8]| -> bool {
-                nm.iter().enumerate().all(|(i, &b)| at(start + i) == b as u32)
+                nm.iter()
+                    .enumerate()
+                    .all(|(i, &b)| at(start + i) == b as u32)
             };
             if length == flag_length && eq(name) {
                 // Matched "noXXXX", so reverse the sense.

@@ -2,6 +2,12 @@
 //! `test_acl_posix1e.c`, `test_acl_nfs4.c`, `test_entry_strmode.c`, `test_link_resolver.c` and
 //! the entry parts of `test_sparse_basic.c`, plus extra property tests.
 
+#![allow(
+    clippy::type_complexity,
+    clippy::field_reassign_with_default,
+    clippy::manual_is_multiple_of
+)]
+
 use super::acl::*;
 use super::*;
 use crate::string::{set_locale, Locale};
@@ -353,15 +359,32 @@ fn test_entry_basic_fields() {
     assert_eq!(e.fflags(), (0x55, 0xAA));
 
     // Linux flag text.
-    assert!(e.copy_fflags_text_w(&w("sappnd,schg,dump,noundel")).is_none());
-    assert_eq!(e.fflags(), (fflags::FS_APPEND_FL | fflags::FS_IMMUTABLE_FL, fflags::FS_NODUMP_FL | fflags::FS_UNRM_FL));
+    assert!(e
+        .copy_fflags_text_w(&w("sappnd,schg,dump,noundel"))
+        .is_none());
+    assert_eq!(
+        e.fflags(),
+        (
+            fflags::FS_APPEND_FL | fflags::FS_IMMUTABLE_FL,
+            fflags::FS_NODUMP_FL | fflags::FS_UNRM_FL
+        )
+    );
     assert!(e.copy_fflags_text(b"sappnd,schg,dump,noundel").is_none());
-    assert_eq!(e.fflags(), (fflags::FS_APPEND_FL | fflags::FS_IMMUTABLE_FL, fflags::FS_NODUMP_FL | fflags::FS_UNRM_FL));
+    assert_eq!(
+        e.fflags(),
+        (
+            fflags::FS_APPEND_FL | fflags::FS_IMMUTABLE_FL,
+            fflags::FS_NODUMP_FL | fflags::FS_UNRM_FL
+        )
+    );
 
     // xattrs
     e.xattr_add_entry(b"xattr1", b"xattrvalue1\0");
     assert_eq!(e.xattr_reset(), 1);
-    assert_eq!(e.xattr_next(), Some((&b"xattr1"[..], &b"xattrvalue1\0"[..])));
+    assert_eq!(
+        e.xattr_next(),
+        Some((&b"xattr1"[..], &b"xattrvalue1\0"[..]))
+    );
     assert_eq!(e.xattr_count(), 1);
     assert_eq!(e.xattr_next(), None);
     e.xattr_clear();
@@ -404,18 +427,51 @@ fn assert_clone_matches(e2: &mut Entry) {
     assert_eq!(e2.acl_reset(ARCHIVE_ENTRY_ACL_TYPE_ACCESS), 4);
     let (r, i) = e2.acl_next(ARCHIVE_ENTRY_ACL_TYPE_ACCESS);
     assert_eq!(r, 0);
-    assert_eq!((i.type_, i.permset, i.tag, i.id, i.name), (ARCHIVE_ENTRY_ACL_TYPE_ACCESS, 4, ARCHIVE_ENTRY_ACL_USER_OBJ, -1, None));
-    let (r, i) = e2.acl_next(ARCHIVE_ENTRY_ACL_TYPE_ACCESS);
-    assert_eq!(r, 0);
-    assert_eq!((i.type_, i.permset, i.tag, i.id, i.name), (ARCHIVE_ENTRY_ACL_TYPE_ACCESS, 5, ARCHIVE_ENTRY_ACL_GROUP_OBJ, -1, None));
-    let (r, i) = e2.acl_next(ARCHIVE_ENTRY_ACL_TYPE_ACCESS);
-    assert_eq!(r, 0);
-    assert_eq!((i.type_, i.permset, i.tag, i.id, i.name), (ARCHIVE_ENTRY_ACL_TYPE_ACCESS, 6, ARCHIVE_ENTRY_ACL_OTHER, -1, None));
+    assert_eq!(
+        (i.type_, i.permset, i.tag, i.id, i.name),
+        (
+            ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+            4,
+            ARCHIVE_ENTRY_ACL_USER_OBJ,
+            -1,
+            None
+        )
+    );
     let (r, i) = e2.acl_next(ARCHIVE_ENTRY_ACL_TYPE_ACCESS);
     assert_eq!(r, 0);
     assert_eq!(
         (i.type_, i.permset, i.tag, i.id, i.name),
-        (ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_READ, ARCHIVE_ENTRY_ACL_USER, 77, bs("user77"))
+        (
+            ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+            5,
+            ARCHIVE_ENTRY_ACL_GROUP_OBJ,
+            -1,
+            None
+        )
+    );
+    let (r, i) = e2.acl_next(ARCHIVE_ENTRY_ACL_TYPE_ACCESS);
+    assert_eq!(r, 0);
+    assert_eq!(
+        (i.type_, i.permset, i.tag, i.id, i.name),
+        (
+            ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+            6,
+            ARCHIVE_ENTRY_ACL_OTHER,
+            -1,
+            None
+        )
+    );
+    let (r, i) = e2.acl_next(ARCHIVE_ENTRY_ACL_TYPE_ACCESS);
+    assert_eq!(r, 0);
+    assert_eq!(
+        (i.type_, i.permset, i.tag, i.id, i.name),
+        (
+            ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+            ARCHIVE_ENTRY_ACL_READ,
+            ARCHIVE_ENTRY_ACL_USER,
+            77,
+            bs("user77")
+        )
     );
 }
 
@@ -441,13 +497,22 @@ fn test_entry_clone_clear_stat() {
     e.copy_sourcepath("source");
     e.set_uid(83);
     e.set_uname("user");
-    e.acl_add_entry(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_READ, ARCHIVE_ENTRY_ACL_USER, 77, "user77");
+    e.acl_add_entry(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_READ,
+        ARCHIVE_ENTRY_ACL_USER,
+        77,
+        "user77",
+    );
     e.xattr_add_entry(b"xattr1", b"xattrvalue\0");
 
     let mut e2 = e.clone();
     assert_clone_matches(&mut e2);
     assert_eq!(e2.xattr_reset(), 1);
-    assert_eq!(e2.xattr_next(), Some((&b"xattr1"[..], &b"xattrvalue\0"[..])));
+    assert_eq!(
+        e2.xattr_next(),
+        Some((&b"xattr1"[..], &b"xattrvalue\0"[..]))
+    );
     assert_eq!(e2.xattr_next(), None);
 
     // Change the original.
@@ -479,7 +544,10 @@ fn test_entry_clone_clear_stat() {
     // Last ACL read returns EOF with the "empty" output.
     let (r, i) = e2.acl_next(ARCHIVE_ENTRY_ACL_TYPE_ACCESS);
     assert_eq!(r, 1);
-    assert_eq!((i.type_, i.permset, i.tag, i.id, i.name), (0, 0, 0, -1, None));
+    assert_eq!(
+        (i.type_, i.permset, i.tag, i.id, i.name),
+        (0, 0, 0, -1, None)
+    );
     assert_eq!(e2.xattr_reset(), 1);
 
     // Verify that symlink is copied over by `clone`.
@@ -625,7 +693,11 @@ fn test_entry_charset_failures_utf8_locale() {
     let mut e = Entry::new();
     let bad: &[u8] = b"abc\xcc\x8cmno\xfcxyz";
     e.copy_pathname(bad);
-    assert_eq!(e.pathname_w(), None, "invalid UTF-8 cannot become wide characters");
+    assert_eq!(
+        e.pathname_w(),
+        None,
+        "invalid UTF-8 cannot become wide characters"
+    );
     e.copy_gname(bad);
     assert_eq!(e.gname_w(), None);
     e.copy_uname(bad);
@@ -662,7 +734,13 @@ struct TAcl {
 }
 
 const fn ta(type_: i32, permset: i32, tag: i32, qual: i32, name: &'static str) -> TAcl {
-    TAcl { type_, permset, tag, qual, name }
+    TAcl {
+        type_,
+        permset,
+        tag,
+        qual,
+        name,
+    }
 }
 
 fn set_acls(ae: &mut Entry, acls: &[TAcl]) -> bool {
@@ -680,7 +758,13 @@ fn acl_match(a: &TAcl, type_: i32, permset: i32, tag: i32, qual: i32, name: Opti
     if type_ != a.type_ || permset != a.permset || tag != a.tag {
         return false;
     }
-    if matches!(tag, ARCHIVE_ENTRY_ACL_USER_OBJ | ARCHIVE_ENTRY_ACL_GROUP_OBJ | ARCHIVE_ENTRY_ACL_EVERYONE | ARCHIVE_ENTRY_ACL_OTHER) {
+    if matches!(
+        tag,
+        ARCHIVE_ENTRY_ACL_USER_OBJ
+            | ARCHIVE_ENTRY_ACL_GROUP_OBJ
+            | ARCHIVE_ENTRY_ACL_EVERYONE
+            | ARCHIVE_ENTRY_ACL_OTHER
+    ) {
         return true;
     }
     if qual != a.qual {
@@ -694,8 +778,13 @@ fn acl_match(a: &TAcl, type_: i32, permset: i32, tag: i32, qual: i32, name: Opti
 
 /// `assertion_entry_compare_acls`.
 fn compare_acls(ae: &mut Entry, acls: &[TAcl], want_type: i32, mode: u32) {
-    let mut marker: Vec<usize> = (0..acls.len()).filter(|&i| acls[i].type_ & want_type != 0).collect();
-    assert!(!marker.is_empty(), "No ACL's to compare, type mask: {want_type}");
+    let mut marker: Vec<usize> = (0..acls.len())
+        .filter(|&i| acls[i].type_ & want_type != 0)
+        .collect();
+    assert!(
+        !marker.is_empty(),
+        "No ACL's to compare, type mask: {want_type}"
+    );
     let entry_mode = ae.mode();
     let mut r;
     loop {
@@ -707,7 +796,14 @@ fn compare_acls(ae: &mut Entry, acls: &[TAcl], want_type: i32, mode: u32) {
         let mut matched = false;
         let mut k = 0;
         while k < marker.len() && !matched {
-            if acl_match(&acls[marker[k]], item.type_, item.permset, item.tag, item.id, item.name) {
+            if acl_match(
+                &acls[marker[k]],
+                item.type_,
+                item.permset,
+                item.tag,
+                item.id,
+                item.name,
+            ) {
                 marker.swap_remove(k);
                 matched = true;
             } else {
@@ -717,10 +813,13 @@ fn compare_acls(ae: &mut Entry, acls: &[TAcl], want_type: i32, mode: u32) {
         if item.type_ == ARCHIVE_ENTRY_ACL_TYPE_ACCESS && item.tag == ARCHIVE_ENTRY_ACL_USER_OBJ {
             assert!(matched, "No match for user_obj perm");
             assert_eq!((item.permset << 6) as u32, mode & 0o700);
-        } else if item.type_ == ARCHIVE_ENTRY_ACL_TYPE_ACCESS && item.tag == ARCHIVE_ENTRY_ACL_GROUP_OBJ {
+        } else if item.type_ == ARCHIVE_ENTRY_ACL_TYPE_ACCESS
+            && item.tag == ARCHIVE_ENTRY_ACL_GROUP_OBJ
+        {
             assert!(matched, "No match for group_obj perm");
             assert_eq!((item.permset << 3) as u32, mode & 0o070);
-        } else if item.type_ == ARCHIVE_ENTRY_ACL_TYPE_ACCESS && item.tag == ARCHIVE_ENTRY_ACL_OTHER {
+        } else if item.type_ == ARCHIVE_ENTRY_ACL_TYPE_ACCESS && item.tag == ARCHIVE_ENTRY_ACL_OTHER
+        {
             assert!(matched, "No match for other perm");
             assert_eq!(item.permset as u32, mode & 0o007);
         } else {
@@ -729,64 +828,170 @@ fn compare_acls(ae: &mut Entry, acls: &[TAcl], want_type: i32, mode: u32) {
     }
     assert_eq!(r, 1, "Should not exit before EOF");
     if want_type & ARCHIVE_ENTRY_ACL_TYPE_ACCESS != 0 {
-        assert_eq!(mode & 0o777, entry_mode & 0o777, "Mode and entry mode mismatch");
+        assert_eq!(
+            mode & 0o777,
+            entry_mode & 0o777,
+            "Mode and entry mode mismatch"
+        );
     }
     assert!(marker.is_empty(), "Unmatched ACLs remain");
 }
 
 static ACLS_TEXT0: &[TAcl] = &[
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_EXECUTE | ARCHIVE_ENTRY_ACL_READ | ARCHIVE_ENTRY_ACL_WRITE, ARCHIVE_ENTRY_ACL_USER_OBJ, -1, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_EXECUTE | ARCHIVE_ENTRY_ACL_READ, ARCHIVE_ENTRY_ACL_USER, 100, "user100"),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, 0, ARCHIVE_ENTRY_ACL_USER, 1000, "user1000"),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_EXECUTE | ARCHIVE_ENTRY_ACL_READ, ARCHIVE_ENTRY_ACL_GROUP_OBJ, -1, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_EXECUTE | ARCHIVE_ENTRY_ACL_READ | ARCHIVE_ENTRY_ACL_WRITE, ARCHIVE_ENTRY_ACL_GROUP, 78, "group78"),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_READ | ARCHIVE_ENTRY_ACL_EXECUTE, ARCHIVE_ENTRY_ACL_OTHER, -1, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_DEFAULT, ARCHIVE_ENTRY_ACL_EXECUTE | ARCHIVE_ENTRY_ACL_READ, ARCHIVE_ENTRY_ACL_USER_OBJ, -1, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_DEFAULT, ARCHIVE_ENTRY_ACL_EXECUTE | ARCHIVE_ENTRY_ACL_READ, ARCHIVE_ENTRY_ACL_GROUP_OBJ, -1, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_DEFAULT, 0, ARCHIVE_ENTRY_ACL_OTHER, -1, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_DEFAULT, ARCHIVE_ENTRY_ACL_EXECUTE | ARCHIVE_ENTRY_ACL_READ, ARCHIVE_ENTRY_ACL_USER, 101, "user101"),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_DEFAULT, ARCHIVE_ENTRY_ACL_EXECUTE, ARCHIVE_ENTRY_ACL_GROUP, 79, "group79"),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_EXECUTE | ARCHIVE_ENTRY_ACL_READ | ARCHIVE_ENTRY_ACL_WRITE,
+        ARCHIVE_ENTRY_ACL_USER_OBJ,
+        -1,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_EXECUTE | ARCHIVE_ENTRY_ACL_READ,
+        ARCHIVE_ENTRY_ACL_USER,
+        100,
+        "user100",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        0,
+        ARCHIVE_ENTRY_ACL_USER,
+        1000,
+        "user1000",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_EXECUTE | ARCHIVE_ENTRY_ACL_READ,
+        ARCHIVE_ENTRY_ACL_GROUP_OBJ,
+        -1,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_EXECUTE | ARCHIVE_ENTRY_ACL_READ | ARCHIVE_ENTRY_ACL_WRITE,
+        ARCHIVE_ENTRY_ACL_GROUP,
+        78,
+        "group78",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_READ | ARCHIVE_ENTRY_ACL_EXECUTE,
+        ARCHIVE_ENTRY_ACL_OTHER,
+        -1,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_DEFAULT,
+        ARCHIVE_ENTRY_ACL_EXECUTE | ARCHIVE_ENTRY_ACL_READ,
+        ARCHIVE_ENTRY_ACL_USER_OBJ,
+        -1,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_DEFAULT,
+        ARCHIVE_ENTRY_ACL_EXECUTE | ARCHIVE_ENTRY_ACL_READ,
+        ARCHIVE_ENTRY_ACL_GROUP_OBJ,
+        -1,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_DEFAULT,
+        0,
+        ARCHIVE_ENTRY_ACL_OTHER,
+        -1,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_DEFAULT,
+        ARCHIVE_ENTRY_ACL_EXECUTE | ARCHIVE_ENTRY_ACL_READ,
+        ARCHIVE_ENTRY_ACL_USER,
+        101,
+        "user101",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_DEFAULT,
+        ARCHIVE_ENTRY_ACL_EXECUTE,
+        ARCHIVE_ENTRY_ACL_GROUP,
+        79,
+        "group79",
+    ),
 ];
 
 static ACLS_TEXT1: &[TAcl] = &[
     ta(
         ARCHIVE_ENTRY_ACL_TYPE_ALLOW,
-        ARCHIVE_ENTRY_ACL_READ_DATA | ARCHIVE_ENTRY_ACL_WRITE_DATA | ARCHIVE_ENTRY_ACL_APPEND_DATA | ARCHIVE_ENTRY_ACL_READ_ATTRIBUTES | ARCHIVE_ENTRY_ACL_READ_NAMED_ATTRS | ARCHIVE_ENTRY_ACL_READ_ACL | ARCHIVE_ENTRY_ACL_WRITE_OWNER,
+        ARCHIVE_ENTRY_ACL_READ_DATA
+            | ARCHIVE_ENTRY_ACL_WRITE_DATA
+            | ARCHIVE_ENTRY_ACL_APPEND_DATA
+            | ARCHIVE_ENTRY_ACL_READ_ATTRIBUTES
+            | ARCHIVE_ENTRY_ACL_READ_NAMED_ATTRS
+            | ARCHIVE_ENTRY_ACL_READ_ACL
+            | ARCHIVE_ENTRY_ACL_WRITE_OWNER,
         ARCHIVE_ENTRY_ACL_USER,
         77,
         "user77",
     ),
     ta(
         ARCHIVE_ENTRY_ACL_TYPE_DENY,
-        ARCHIVE_ENTRY_ACL_WRITE_DATA | ARCHIVE_ENTRY_ACL_APPEND_DATA | ARCHIVE_ENTRY_ACL_DELETE_CHILD | ARCHIVE_ENTRY_ACL_DELETE | ARCHIVE_ENTRY_ACL_ENTRY_FILE_INHERIT | ARCHIVE_ENTRY_ACL_ENTRY_DIRECTORY_INHERIT | ARCHIVE_ENTRY_ACL_ENTRY_INHERIT_ONLY | ARCHIVE_ENTRY_ACL_ENTRY_NO_PROPAGATE_INHERIT,
+        ARCHIVE_ENTRY_ACL_WRITE_DATA
+            | ARCHIVE_ENTRY_ACL_APPEND_DATA
+            | ARCHIVE_ENTRY_ACL_DELETE_CHILD
+            | ARCHIVE_ENTRY_ACL_DELETE
+            | ARCHIVE_ENTRY_ACL_ENTRY_FILE_INHERIT
+            | ARCHIVE_ENTRY_ACL_ENTRY_DIRECTORY_INHERIT
+            | ARCHIVE_ENTRY_ACL_ENTRY_INHERIT_ONLY
+            | ARCHIVE_ENTRY_ACL_ENTRY_NO_PROPAGATE_INHERIT,
         ARCHIVE_ENTRY_ACL_USER,
         101,
         "user101",
     ),
     ta(
         ARCHIVE_ENTRY_ACL_TYPE_ALLOW,
-        ARCHIVE_ENTRY_ACL_READ_DATA | ARCHIVE_ENTRY_ACL_READ_ATTRIBUTES | ARCHIVE_ENTRY_ACL_READ_NAMED_ATTRS | ARCHIVE_ENTRY_ACL_READ_ACL | ARCHIVE_ENTRY_ACL_ENTRY_INHERITED,
+        ARCHIVE_ENTRY_ACL_READ_DATA
+            | ARCHIVE_ENTRY_ACL_READ_ATTRIBUTES
+            | ARCHIVE_ENTRY_ACL_READ_NAMED_ATTRS
+            | ARCHIVE_ENTRY_ACL_READ_ACL
+            | ARCHIVE_ENTRY_ACL_ENTRY_INHERITED,
         ARCHIVE_ENTRY_ACL_GROUP,
         78,
         "group78",
     ),
     ta(
         ARCHIVE_ENTRY_ACL_TYPE_ALLOW,
-        ARCHIVE_ENTRY_ACL_READ_DATA | ARCHIVE_ENTRY_ACL_WRITE_DATA | ARCHIVE_ENTRY_ACL_EXECUTE | ARCHIVE_ENTRY_ACL_APPEND_DATA | ARCHIVE_ENTRY_ACL_READ_ATTRIBUTES | ARCHIVE_ENTRY_ACL_WRITE_ATTRIBUTES | ARCHIVE_ENTRY_ACL_READ_NAMED_ATTRS | ARCHIVE_ENTRY_ACL_WRITE_NAMED_ATTRS | ARCHIVE_ENTRY_ACL_READ_ACL | ARCHIVE_ENTRY_ACL_WRITE_ACL | ARCHIVE_ENTRY_ACL_WRITE_OWNER,
+        ARCHIVE_ENTRY_ACL_READ_DATA
+            | ARCHIVE_ENTRY_ACL_WRITE_DATA
+            | ARCHIVE_ENTRY_ACL_EXECUTE
+            | ARCHIVE_ENTRY_ACL_APPEND_DATA
+            | ARCHIVE_ENTRY_ACL_READ_ATTRIBUTES
+            | ARCHIVE_ENTRY_ACL_WRITE_ATTRIBUTES
+            | ARCHIVE_ENTRY_ACL_READ_NAMED_ATTRS
+            | ARCHIVE_ENTRY_ACL_WRITE_NAMED_ATTRS
+            | ARCHIVE_ENTRY_ACL_READ_ACL
+            | ARCHIVE_ENTRY_ACL_WRITE_ACL
+            | ARCHIVE_ENTRY_ACL_WRITE_OWNER,
         ARCHIVE_ENTRY_ACL_USER_OBJ,
         0,
         "",
     ),
     ta(
         ARCHIVE_ENTRY_ACL_TYPE_ALLOW,
-        ARCHIVE_ENTRY_ACL_READ_DATA | ARCHIVE_ENTRY_ACL_WRITE_DATA | ARCHIVE_ENTRY_ACL_APPEND_DATA | ARCHIVE_ENTRY_ACL_READ_ATTRIBUTES | ARCHIVE_ENTRY_ACL_READ_NAMED_ATTRS | ARCHIVE_ENTRY_ACL_READ_ACL,
+        ARCHIVE_ENTRY_ACL_READ_DATA
+            | ARCHIVE_ENTRY_ACL_WRITE_DATA
+            | ARCHIVE_ENTRY_ACL_APPEND_DATA
+            | ARCHIVE_ENTRY_ACL_READ_ATTRIBUTES
+            | ARCHIVE_ENTRY_ACL_READ_NAMED_ATTRS
+            | ARCHIVE_ENTRY_ACL_READ_ACL,
         ARCHIVE_ENTRY_ACL_GROUP_OBJ,
         0,
         "",
     ),
     ta(
         ARCHIVE_ENTRY_ACL_TYPE_ALLOW,
-        ARCHIVE_ENTRY_ACL_READ_DATA | ARCHIVE_ENTRY_ACL_READ_ATTRIBUTES | ARCHIVE_ENTRY_ACL_READ_NAMED_ATTRS | ARCHIVE_ENTRY_ACL_READ_ACL | ARCHIVE_ENTRY_ACL_SYNCHRONIZE,
+        ARCHIVE_ENTRY_ACL_READ_DATA
+            | ARCHIVE_ENTRY_ACL_READ_ATTRIBUTES
+            | ARCHIVE_ENTRY_ACL_READ_NAMED_ATTRS
+            | ARCHIVE_ENTRY_ACL_READ_ACL
+            | ARCHIVE_ENTRY_ACL_SYNCHRONIZE,
         ARCHIVE_ENTRY_ACL_EVERYONE,
         0,
         "",
@@ -816,60 +1021,96 @@ fn test_acl_from_text() {
     let _ = n;
 
     // 1a. Read POSIX.1e access ACLs from text.
-    assert_eq!(ae.acl_from_text(ACLTEXT[5].as_bytes(), ARCHIVE_ENTRY_ACL_TYPE_ACCESS), 0);
+    assert_eq!(
+        ae.acl_from_text(ACLTEXT[5].as_bytes(), ARCHIVE_ENTRY_ACL_TYPE_ACCESS),
+        0
+    );
     compare_acls(&mut ae, ACLS_TEXT0, ARCHIVE_ENTRY_ACL_TYPE_ACCESS, 0o755);
     assert_eq!(ae.acl_reset(ARCHIVE_ENTRY_ACL_TYPE_ACCESS), 6);
     // 1b. Now read POSIX.1e default ACLs and append them.
-    assert_eq!(ae.acl_from_text(ACLTEXT[7].as_bytes(), ARCHIVE_ENTRY_ACL_TYPE_DEFAULT), 0);
+    assert_eq!(
+        ae.acl_from_text(ACLTEXT[7].as_bytes(), ARCHIVE_ENTRY_ACL_TYPE_DEFAULT),
+        0
+    );
     compare_acls(&mut ae, ACLS_TEXT0, ARCHIVE_ENTRY_ACL_TYPE_POSIX1E, 0o755);
     assert_eq!(ae.acl_reset(ARCHIVE_ENTRY_ACL_TYPE_POSIX1E), 11);
     ae.acl_clear();
 
     // 1a and 1b with wide strings.
-    assert_eq!(ae.acl_from_text_w(&w(ACLTEXT[5]), ARCHIVE_ENTRY_ACL_TYPE_ACCESS), 0);
+    assert_eq!(
+        ae.acl_from_text_w(&w(ACLTEXT[5]), ARCHIVE_ENTRY_ACL_TYPE_ACCESS),
+        0
+    );
     compare_acls(&mut ae, ACLS_TEXT0, ARCHIVE_ENTRY_ACL_TYPE_ACCESS, 0o755);
     assert_eq!(ae.acl_reset(ARCHIVE_ENTRY_ACL_TYPE_ACCESS), 6);
-    assert_eq!(ae.acl_from_text_w(&w(ACLTEXT[7]), ARCHIVE_ENTRY_ACL_TYPE_DEFAULT), 0);
+    assert_eq!(
+        ae.acl_from_text_w(&w(ACLTEXT[7]), ARCHIVE_ENTRY_ACL_TYPE_DEFAULT),
+        0
+    );
     compare_acls(&mut ae, ACLS_TEXT0, ARCHIVE_ENTRY_ACL_TYPE_POSIX1E, 0o755);
     assert_eq!(ae.acl_reset(ARCHIVE_ENTRY_ACL_TYPE_POSIX1E), 11);
     ae.acl_clear();
 
     // 2. Read POSIX.1e default ACLs from text.
-    assert_eq!(ae.acl_from_text(ACLTEXT[7].as_bytes(), ARCHIVE_ENTRY_ACL_TYPE_DEFAULT), 0);
+    assert_eq!(
+        ae.acl_from_text(ACLTEXT[7].as_bytes(), ARCHIVE_ENTRY_ACL_TYPE_DEFAULT),
+        0
+    );
     compare_acls(&mut ae, ACLS_TEXT0, ARCHIVE_ENTRY_ACL_TYPE_DEFAULT, 0);
     assert_eq!(ae.acl_reset(ARCHIVE_ENTRY_ACL_TYPE_DEFAULT), 5);
     ae.acl_clear();
-    assert_eq!(ae.acl_from_text_w(&w(ACLTEXT[7]), ARCHIVE_ENTRY_ACL_TYPE_DEFAULT), 0);
+    assert_eq!(
+        ae.acl_from_text_w(&w(ACLTEXT[7]), ARCHIVE_ENTRY_ACL_TYPE_DEFAULT),
+        0
+    );
     compare_acls(&mut ae, ACLS_TEXT0, ARCHIVE_ENTRY_ACL_TYPE_DEFAULT, 0);
     assert_eq!(ae.acl_reset(ARCHIVE_ENTRY_ACL_TYPE_DEFAULT), 5);
     ae.acl_clear();
 
     // 3. Read POSIX.1e access and default ACLs from text.
-    assert_eq!(ae.acl_from_text(ACLTEXT[1].as_bytes(), ARCHIVE_ENTRY_ACL_TYPE_POSIX1E), 0);
+    assert_eq!(
+        ae.acl_from_text(ACLTEXT[1].as_bytes(), ARCHIVE_ENTRY_ACL_TYPE_POSIX1E),
+        0
+    );
     compare_acls(&mut ae, ACLS_TEXT0, ARCHIVE_ENTRY_ACL_TYPE_POSIX1E, 0o755);
     assert_eq!(ae.acl_reset(ARCHIVE_ENTRY_ACL_TYPE_POSIX1E), 11);
     ae.acl_clear();
-    assert_eq!(ae.acl_from_text_w(&w(ACLTEXT[1]), ARCHIVE_ENTRY_ACL_TYPE_POSIX1E), 0);
+    assert_eq!(
+        ae.acl_from_text_w(&w(ACLTEXT[1]), ARCHIVE_ENTRY_ACL_TYPE_POSIX1E),
+        0
+    );
     compare_acls(&mut ae, ACLS_TEXT0, ARCHIVE_ENTRY_ACL_TYPE_POSIX1E, 0o755);
     assert_eq!(ae.acl_reset(ARCHIVE_ENTRY_ACL_TYPE_POSIX1E), 11);
     ae.acl_clear();
 
     // 4. Short form.
-    assert_eq!(ae.acl_from_text(ACLTEXT[2].as_bytes(), ARCHIVE_ENTRY_ACL_TYPE_POSIX1E), 0);
+    assert_eq!(
+        ae.acl_from_text(ACLTEXT[2].as_bytes(), ARCHIVE_ENTRY_ACL_TYPE_POSIX1E),
+        0
+    );
     compare_acls(&mut ae, ACLS_TEXT0, ARCHIVE_ENTRY_ACL_TYPE_POSIX1E, 0o755);
     assert_eq!(ae.acl_reset(ARCHIVE_ENTRY_ACL_TYPE_POSIX1E), 11);
     ae.acl_clear();
-    assert_eq!(ae.acl_from_text_w(&w(ACLTEXT[2]), ARCHIVE_ENTRY_ACL_TYPE_POSIX1E), 0);
+    assert_eq!(
+        ae.acl_from_text_w(&w(ACLTEXT[2]), ARCHIVE_ENTRY_ACL_TYPE_POSIX1E),
+        0
+    );
     compare_acls(&mut ae, ACLS_TEXT0, ARCHIVE_ENTRY_ACL_TYPE_POSIX1E, 0o755);
     assert_eq!(ae.acl_reset(ARCHIVE_ENTRY_ACL_TYPE_POSIX1E), 11);
     ae.acl_clear();
 
     // 5. Read NFSv4 ACLs from text.
-    assert_eq!(ae.acl_from_text(ACLTEXT[10].as_bytes(), ARCHIVE_ENTRY_ACL_TYPE_NFS4), 0);
+    assert_eq!(
+        ae.acl_from_text(ACLTEXT[10].as_bytes(), ARCHIVE_ENTRY_ACL_TYPE_NFS4),
+        0
+    );
     compare_acls(&mut ae, ACLS_TEXT1, ARCHIVE_ENTRY_ACL_TYPE_NFS4, 0);
     assert_eq!(ae.acl_reset(ARCHIVE_ENTRY_ACL_TYPE_NFS4), 6);
     ae.acl_clear();
-    assert_eq!(ae.acl_from_text_w(&w(ACLTEXT[10]), ARCHIVE_ENTRY_ACL_TYPE_NFS4), 0);
+    assert_eq!(
+        ae.acl_from_text_w(&w(ACLTEXT[10]), ARCHIVE_ENTRY_ACL_TYPE_NFS4),
+        0
+    );
     compare_acls(&mut ae, ACLS_TEXT1, ARCHIVE_ENTRY_ACL_TYPE_NFS4, 0);
     assert_eq!(ae.acl_reset(ARCHIVE_ENTRY_ACL_TYPE_NFS4), 6);
     ae.acl_clear();
@@ -888,49 +1129,205 @@ fn test_acl_to_text() {
     let mut ae = Entry::new();
     assert!(set_acls(&mut ae, ACLS_TEXT0));
     compare_acl_text(&ae, 0, ACLTEXT[0]);
-    compare_acl_text(&ae, ARCHIVE_ENTRY_ACL_TYPE_ACCESS | ARCHIVE_ENTRY_ACL_TYPE_DEFAULT, ACLTEXT[0]);
-    compare_acl_text(&ae, ARCHIVE_ENTRY_ACL_TYPE_ACCESS | ARCHIVE_ENTRY_ACL_TYPE_DEFAULT | ARCHIVE_ENTRY_ACL_STYLE_MARK_DEFAULT, ACLTEXT[0]);
+    compare_acl_text(
+        &ae,
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS | ARCHIVE_ENTRY_ACL_TYPE_DEFAULT,
+        ACLTEXT[0],
+    );
+    compare_acl_text(
+        &ae,
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS
+            | ARCHIVE_ENTRY_ACL_TYPE_DEFAULT
+            | ARCHIVE_ENTRY_ACL_STYLE_MARK_DEFAULT,
+        ACLTEXT[0],
+    );
     compare_acl_text(&ae, ARCHIVE_ENTRY_ACL_STYLE_EXTRA_ID, ACLTEXT[1]);
     compare_acl_text(&ae, ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ACLTEXT[3]);
-    compare_acl_text(&ae, ARCHIVE_ENTRY_ACL_TYPE_ACCESS | ARCHIVE_ENTRY_ACL_STYLE_SEPARATOR_COMMA, ACLTEXT[4]);
-    compare_acl_text(&ae, ARCHIVE_ENTRY_ACL_TYPE_ACCESS | ARCHIVE_ENTRY_ACL_STYLE_EXTRA_ID, ACLTEXT[5]);
+    compare_acl_text(
+        &ae,
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS | ARCHIVE_ENTRY_ACL_STYLE_SEPARATOR_COMMA,
+        ACLTEXT[4],
+    );
+    compare_acl_text(
+        &ae,
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS | ARCHIVE_ENTRY_ACL_STYLE_EXTRA_ID,
+        ACLTEXT[5],
+    );
     compare_acl_text(&ae, ARCHIVE_ENTRY_ACL_TYPE_DEFAULT, ACLTEXT[6]);
-    compare_acl_text(&ae, ARCHIVE_ENTRY_ACL_TYPE_DEFAULT | ARCHIVE_ENTRY_ACL_STYLE_EXTRA_ID, ACLTEXT[7]);
-    compare_acl_text(&ae, ARCHIVE_ENTRY_ACL_TYPE_DEFAULT | ARCHIVE_ENTRY_ACL_STYLE_MARK_DEFAULT, ACLTEXT[8]);
+    compare_acl_text(
+        &ae,
+        ARCHIVE_ENTRY_ACL_TYPE_DEFAULT | ARCHIVE_ENTRY_ACL_STYLE_EXTRA_ID,
+        ACLTEXT[7],
+    );
+    compare_acl_text(
+        &ae,
+        ARCHIVE_ENTRY_ACL_TYPE_DEFAULT | ARCHIVE_ENTRY_ACL_STYLE_MARK_DEFAULT,
+        ACLTEXT[8],
+    );
     assert!(set_acls(&mut ae, ACLS_TEXT1));
     compare_acl_text(&ae, 0, ACLTEXT[9]);
     compare_acl_text(&ae, ARCHIVE_ENTRY_ACL_STYLE_EXTRA_ID, ACLTEXT[10]);
-    compare_acl_text(&ae, ARCHIVE_ENTRY_ACL_STYLE_EXTRA_ID | ARCHIVE_ENTRY_ACL_STYLE_COMPACT, ACLTEXT[11]);
+    compare_acl_text(
+        &ae,
+        ARCHIVE_ENTRY_ACL_STYLE_EXTRA_ID | ARCHIVE_ENTRY_ACL_STYLE_COMPACT,
+        ACLTEXT[11],
+    );
 }
 
 static ACLS_P0: &[TAcl] = &[
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_EXECUTE, ARCHIVE_ENTRY_ACL_USER_OBJ, 0, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_READ, ARCHIVE_ENTRY_ACL_GROUP_OBJ, 0, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_WRITE, ARCHIVE_ENTRY_ACL_OTHER, 0, ""),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_EXECUTE,
+        ARCHIVE_ENTRY_ACL_USER_OBJ,
+        0,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_READ,
+        ARCHIVE_ENTRY_ACL_GROUP_OBJ,
+        0,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_WRITE,
+        ARCHIVE_ENTRY_ACL_OTHER,
+        0,
+        "",
+    ),
 ];
 static ACLS_P1: &[TAcl] = &[
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_EXECUTE, ARCHIVE_ENTRY_ACL_USER_OBJ, -1, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_READ, ARCHIVE_ENTRY_ACL_USER, 77, "user77"),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_READ, ARCHIVE_ENTRY_ACL_GROUP_OBJ, -1, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_WRITE, ARCHIVE_ENTRY_ACL_OTHER, -1, ""),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_EXECUTE,
+        ARCHIVE_ENTRY_ACL_USER_OBJ,
+        -1,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_READ,
+        ARCHIVE_ENTRY_ACL_USER,
+        77,
+        "user77",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_READ,
+        ARCHIVE_ENTRY_ACL_GROUP_OBJ,
+        -1,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_WRITE,
+        ARCHIVE_ENTRY_ACL_OTHER,
+        -1,
+        "",
+    ),
 ];
 static ACLS_P2: &[TAcl] = &[
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_EXECUTE | ARCHIVE_ENTRY_ACL_READ, ARCHIVE_ENTRY_ACL_USER_OBJ, -1, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_READ, ARCHIVE_ENTRY_ACL_USER, 77, "user77"),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, 0, ARCHIVE_ENTRY_ACL_USER, 78, "user78"),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_READ, ARCHIVE_ENTRY_ACL_GROUP_OBJ, -1, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, 0o007, ARCHIVE_ENTRY_ACL_GROUP, 78, "group78"),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_WRITE | ARCHIVE_ENTRY_ACL_EXECUTE, ARCHIVE_ENTRY_ACL_OTHER, -1, ""),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_EXECUTE | ARCHIVE_ENTRY_ACL_READ,
+        ARCHIVE_ENTRY_ACL_USER_OBJ,
+        -1,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_READ,
+        ARCHIVE_ENTRY_ACL_USER,
+        77,
+        "user77",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        0,
+        ARCHIVE_ENTRY_ACL_USER,
+        78,
+        "user78",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_READ,
+        ARCHIVE_ENTRY_ACL_GROUP_OBJ,
+        -1,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        0o007,
+        ARCHIVE_ENTRY_ACL_GROUP,
+        78,
+        "group78",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_WRITE | ARCHIVE_ENTRY_ACL_EXECUTE,
+        ARCHIVE_ENTRY_ACL_OTHER,
+        -1,
+        "",
+    ),
 ];
 static ACLS_P_NFS4: &[TAcl] = &[
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ALLOW, ARCHIVE_ENTRY_ACL_READ, ARCHIVE_ENTRY_ACL_USER, 78, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_DENY, ARCHIVE_ENTRY_ACL_READ, ARCHIVE_ENTRY_ACL_USER, 78, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_AUDIT, ARCHIVE_ENTRY_ACL_READ, ARCHIVE_ENTRY_ACL_USER, 78, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ALARM, ARCHIVE_ENTRY_ACL_READ, ARCHIVE_ENTRY_ACL_USER, 78, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_READ, ARCHIVE_ENTRY_ACL_EVERYONE, -1, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_READ | ARCHIVE_ENTRY_ACL_ENTRY_FILE_INHERIT, ARCHIVE_ENTRY_ACL_USER, 79, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_READ | ARCHIVE_ENTRY_ACL_ENTRY_FILE_INHERIT, ARCHIVE_ENTRY_ACL_USER_OBJ, -1, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS | ARCHIVE_ENTRY_ACL_TYPE_DEFAULT, ARCHIVE_ENTRY_ACL_READ, ARCHIVE_ENTRY_ACL_GROUP_OBJ, -1, ""),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ALLOW,
+        ARCHIVE_ENTRY_ACL_READ,
+        ARCHIVE_ENTRY_ACL_USER,
+        78,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_DENY,
+        ARCHIVE_ENTRY_ACL_READ,
+        ARCHIVE_ENTRY_ACL_USER,
+        78,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_AUDIT,
+        ARCHIVE_ENTRY_ACL_READ,
+        ARCHIVE_ENTRY_ACL_USER,
+        78,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ALARM,
+        ARCHIVE_ENTRY_ACL_READ,
+        ARCHIVE_ENTRY_ACL_USER,
+        78,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_READ,
+        ARCHIVE_ENTRY_ACL_EVERYONE,
+        -1,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_READ | ARCHIVE_ENTRY_ACL_ENTRY_FILE_INHERIT,
+        ARCHIVE_ENTRY_ACL_USER,
+        79,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_READ | ARCHIVE_ENTRY_ACL_ENTRY_FILE_INHERIT,
+        ARCHIVE_ENTRY_ACL_USER_OBJ,
+        -1,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS | ARCHIVE_ENTRY_ACL_TYPE_DEFAULT,
+        ARCHIVE_ENTRY_ACL_READ,
+        ARCHIVE_ENTRY_ACL_GROUP_OBJ,
+        -1,
+        "",
+    ),
 ];
 
 #[test]
@@ -967,21 +1364,50 @@ fn test_acl_posix1e() {
     // Malformed ACL entries must fail when added to existing POSIX.1e ACLs.
     assert!(set_acls(&mut ae, ACLS_P2));
     for (i, p) in ACLS_P_NFS4.iter().enumerate() {
-        assert_eq!(ae.acl_add_entry(p.type_, p.permset, p.tag, p.qual, p.name), ARCHIVE_FAILED, "Malformed ACL test #{i}");
+        assert_eq!(
+            ae.acl_add_entry(p.type_, p.permset, p.tag, p.qual, p.name),
+            ARCHIVE_FAILED,
+            "Malformed ACL test #{i}"
+        );
         assert_eq!(ae.acl_reset(ARCHIVE_ENTRY_ACL_TYPE_ACCESS), 6);
     }
 }
 
 static ACLS_N1: &[TAcl] = &[
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ALLOW, ARCHIVE_ENTRY_ACL_EXECUTE, ARCHIVE_ENTRY_ACL_USER_OBJ, -1, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_DENY, ARCHIVE_ENTRY_ACL_READ_DATA, ARCHIVE_ENTRY_ACL_USER, 77, "user77"),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ALLOW, ARCHIVE_ENTRY_ACL_READ_DATA, ARCHIVE_ENTRY_ACL_GROUP_OBJ, -1, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_DENY, ARCHIVE_ENTRY_ACL_WRITE_DATA, ARCHIVE_ENTRY_ACL_EVERYONE, -1, ""),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ALLOW,
+        ARCHIVE_ENTRY_ACL_EXECUTE,
+        ARCHIVE_ENTRY_ACL_USER_OBJ,
+        -1,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_DENY,
+        ARCHIVE_ENTRY_ACL_READ_DATA,
+        ARCHIVE_ENTRY_ACL_USER,
+        77,
+        "user77",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ALLOW,
+        ARCHIVE_ENTRY_ACL_READ_DATA,
+        ARCHIVE_ENTRY_ACL_GROUP_OBJ,
+        -1,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_DENY,
+        ARCHIVE_ENTRY_ACL_WRITE_DATA,
+        ARCHIVE_ENTRY_ACL_EVERYONE,
+        -1,
+        "",
+    ),
 ];
 
 fn acls_n2() -> Vec<TAcl> {
     use super::acl::*;
-    let u = |t: i32, p: i32, id: i32, name: &'static str| ta(t, p, ARCHIVE_ENTRY_ACL_USER, id, name);
+    let u =
+        |t: i32, p: i32, id: i32, name: &'static str| ta(t, p, ARCHIVE_ENTRY_ACL_USER, id, name);
     let al = ARCHIVE_ENTRY_ACL_TYPE_ALLOW;
     vec![
         u(al, 0, 108, "user108"),
@@ -1005,29 +1431,131 @@ fn acls_n2() -> Vec<TAcl> {
         u(al, ARCHIVE_ENTRY_ACL_WRITE_ACL, 126, "user126"),
         u(al, ARCHIVE_ENTRY_ACL_WRITE_OWNER, 127, "user127"),
         u(al, ARCHIVE_ENTRY_ACL_SYNCHRONIZE, 128, "user128"),
-        u(al, ARCHIVE_ENTRY_ACL_READ_DATA | ARCHIVE_ENTRY_ACL_ENTRY_FILE_INHERIT, 129, "user129"),
-        u(al, ARCHIVE_ENTRY_ACL_READ_DATA | ARCHIVE_ENTRY_ACL_ENTRY_DIRECTORY_INHERIT, 130, "user130"),
-        u(al, ARCHIVE_ENTRY_ACL_READ_DATA | ARCHIVE_ENTRY_ACL_ENTRY_NO_PROPAGATE_INHERIT, 131, "user131"),
-        u(al, ARCHIVE_ENTRY_ACL_READ_DATA | ARCHIVE_ENTRY_ACL_ENTRY_INHERIT_ONLY, 132, "user132"),
-        u(ARCHIVE_ENTRY_ACL_TYPE_AUDIT, ARCHIVE_ENTRY_ACL_READ_DATA | ARCHIVE_ENTRY_ACL_ENTRY_SUCCESSFUL_ACCESS, 133, "user133"),
-        u(ARCHIVE_ENTRY_ACL_TYPE_AUDIT, ARCHIVE_ENTRY_ACL_READ_DATA | ARCHIVE_ENTRY_ACL_ENTRY_FAILED_ACCESS, 134, "user134"),
+        u(
+            al,
+            ARCHIVE_ENTRY_ACL_READ_DATA | ARCHIVE_ENTRY_ACL_ENTRY_FILE_INHERIT,
+            129,
+            "user129",
+        ),
+        u(
+            al,
+            ARCHIVE_ENTRY_ACL_READ_DATA | ARCHIVE_ENTRY_ACL_ENTRY_DIRECTORY_INHERIT,
+            130,
+            "user130",
+        ),
+        u(
+            al,
+            ARCHIVE_ENTRY_ACL_READ_DATA | ARCHIVE_ENTRY_ACL_ENTRY_NO_PROPAGATE_INHERIT,
+            131,
+            "user131",
+        ),
+        u(
+            al,
+            ARCHIVE_ENTRY_ACL_READ_DATA | ARCHIVE_ENTRY_ACL_ENTRY_INHERIT_ONLY,
+            132,
+            "user132",
+        ),
+        u(
+            ARCHIVE_ENTRY_ACL_TYPE_AUDIT,
+            ARCHIVE_ENTRY_ACL_READ_DATA | ARCHIVE_ENTRY_ACL_ENTRY_SUCCESSFUL_ACCESS,
+            133,
+            "user133",
+        ),
+        u(
+            ARCHIVE_ENTRY_ACL_TYPE_AUDIT,
+            ARCHIVE_ENTRY_ACL_READ_DATA | ARCHIVE_ENTRY_ACL_ENTRY_FAILED_ACCESS,
+            134,
+            "user134",
+        ),
         u(al, ARCHIVE_ENTRY_ACL_EXECUTE, 135, "user135"),
-        ta(al, ARCHIVE_ENTRY_ACL_EXECUTE, ARCHIVE_ENTRY_ACL_USER_OBJ, -1, ""),
-        ta(al, ARCHIVE_ENTRY_ACL_EXECUTE, ARCHIVE_ENTRY_ACL_GROUP, 136, "group136"),
-        ta(al, ARCHIVE_ENTRY_ACL_EXECUTE, ARCHIVE_ENTRY_ACL_GROUP_OBJ, -1, ""),
-        ta(al, ARCHIVE_ENTRY_ACL_EXECUTE, ARCHIVE_ENTRY_ACL_EVERYONE, -1, ""),
+        ta(
+            al,
+            ARCHIVE_ENTRY_ACL_EXECUTE,
+            ARCHIVE_ENTRY_ACL_USER_OBJ,
+            -1,
+            "",
+        ),
+        ta(
+            al,
+            ARCHIVE_ENTRY_ACL_EXECUTE,
+            ARCHIVE_ENTRY_ACL_GROUP,
+            136,
+            "group136",
+        ),
+        ta(
+            al,
+            ARCHIVE_ENTRY_ACL_EXECUTE,
+            ARCHIVE_ENTRY_ACL_GROUP_OBJ,
+            -1,
+            "",
+        ),
+        ta(
+            al,
+            ARCHIVE_ENTRY_ACL_EXECUTE,
+            ARCHIVE_ENTRY_ACL_EVERYONE,
+            -1,
+            "",
+        ),
     ]
 }
 
 static ACLS_N_BAD: &[TAcl] = &[
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_EXECUTE, ARCHIVE_ENTRY_ACL_USER, 78, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_DEFAULT, ARCHIVE_ENTRY_ACL_EXECUTE, ARCHIVE_ENTRY_ACL_USER, 78, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ALLOW, ARCHIVE_ENTRY_ACL_EXECUTE, ARCHIVE_ENTRY_ACL_OTHER, -1, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ALLOW, ARCHIVE_ENTRY_ACL_EXECUTE, ARCHIVE_ENTRY_ACL_MASK, -1, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ALLOW, ARCHIVE_ENTRY_ACL_READ, ARCHIVE_ENTRY_ACL_EVERYONE, -1, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ALLOW, ARCHIVE_ENTRY_ACL_WRITE, ARCHIVE_ENTRY_ACL_EVERYONE, -1, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_ALLOW | ARCHIVE_ENTRY_ACL_TYPE_AUDIT, ARCHIVE_ENTRY_ACL_EXECUTE, ARCHIVE_ENTRY_ACL_EVERYONE, -1, ""),
-    ta(ARCHIVE_ENTRY_ACL_TYPE_NFS4, ARCHIVE_ENTRY_ACL_EXECUTE, ARCHIVE_ENTRY_ACL_EVERYONE, -1, ""),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_EXECUTE,
+        ARCHIVE_ENTRY_ACL_USER,
+        78,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_DEFAULT,
+        ARCHIVE_ENTRY_ACL_EXECUTE,
+        ARCHIVE_ENTRY_ACL_USER,
+        78,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ALLOW,
+        ARCHIVE_ENTRY_ACL_EXECUTE,
+        ARCHIVE_ENTRY_ACL_OTHER,
+        -1,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ALLOW,
+        ARCHIVE_ENTRY_ACL_EXECUTE,
+        ARCHIVE_ENTRY_ACL_MASK,
+        -1,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ALLOW,
+        ARCHIVE_ENTRY_ACL_READ,
+        ARCHIVE_ENTRY_ACL_EVERYONE,
+        -1,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ALLOW,
+        ARCHIVE_ENTRY_ACL_WRITE,
+        ARCHIVE_ENTRY_ACL_EVERYONE,
+        -1,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_ALLOW | ARCHIVE_ENTRY_ACL_TYPE_AUDIT,
+        ARCHIVE_ENTRY_ACL_EXECUTE,
+        ARCHIVE_ENTRY_ACL_EVERYONE,
+        -1,
+        "",
+    ),
+    ta(
+        ARCHIVE_ENTRY_ACL_TYPE_NFS4,
+        ARCHIVE_ENTRY_ACL_EXECUTE,
+        ARCHIVE_ENTRY_ACL_EVERYONE,
+        -1,
+        "",
+    ),
 ];
 
 #[test]
@@ -1053,7 +1581,11 @@ fn test_acl_nfs4() {
 
     assert!(set_acls(&mut ae, &n2));
     for (i, p) in ACLS_N_BAD.iter().enumerate() {
-        assert_eq!(ae.acl_add_entry(p.type_, p.permset, p.tag, p.qual, p.name), ARCHIVE_FAILED, "Malformed ACL test #{i}");
+        assert_eq!(
+            ae.acl_add_entry(p.type_, p.permset, p.tag, p.qual, p.name),
+            ARCHIVE_FAILED,
+            "Malformed ACL test #{i}"
+        );
         assert_eq!(ae.acl_reset(ARCHIVE_ENTRY_ACL_TYPE_NFS4), 32);
     }
 }
@@ -1071,33 +1603,70 @@ fn acl_from_text_malformed() {
         ("user::rwx", ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_OK),
         ("bogus::rwx", ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_WARN),
         ("user::rwz", ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_WARN),
-        ("user:bob:rwx\nother:x:rwx", ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_WARN),
+        (
+            "user:bob:rwx\nother:x:rwx",
+            ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+            ARCHIVE_WARN,
+        ),
         ("owner@:rwx::allow", ARCHIVE_ENTRY_ACL_TYPE_NFS4, ARCHIVE_OK),
-        ("owner@:rwx::bogus", ARCHIVE_ENTRY_ACL_TYPE_NFS4, ARCHIVE_WARN),
-        ("owner@:rwq::allow", ARCHIVE_ENTRY_ACL_TYPE_NFS4, ARCHIVE_WARN),
-        ("owner@:rwx:q:allow", ARCHIVE_ENTRY_ACL_TYPE_NFS4, ARCHIVE_WARN),
-        ("nobody@:rwx::allow", ARCHIVE_ENTRY_ACL_TYPE_NFS4, ARCHIVE_WARN),
+        (
+            "owner@:rwx::bogus",
+            ARCHIVE_ENTRY_ACL_TYPE_NFS4,
+            ARCHIVE_WARN,
+        ),
+        (
+            "owner@:rwq::allow",
+            ARCHIVE_ENTRY_ACL_TYPE_NFS4,
+            ARCHIVE_WARN,
+        ),
+        (
+            "owner@:rwx:q:allow",
+            ARCHIVE_ENTRY_ACL_TYPE_NFS4,
+            ARCHIVE_WARN,
+        ),
+        (
+            "nobody@:rwx::allow",
+            ARCHIVE_ENTRY_ACL_TYPE_NFS4,
+            ARCHIVE_WARN,
+        ),
         ("user::rwx", 0, ARCHIVE_FATAL),
         ("user::rwx", ARCHIVE_ENTRY_ACL_TYPE_ALLOW, ARCHIVE_FATAL),
-        ("# a comment\nuser::rwx", ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_OK),
+        (
+            "# a comment\nuser::rwx",
+            ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+            ARCHIVE_OK,
+        ),
     ];
     for (text, ty, want) in cases {
         let mut e = Entry::new();
-        assert_eq!(e.acl_from_text(text.as_bytes(), *ty), *want, "narrow {text:?} type {ty:#x}");
+        assert_eq!(
+            e.acl_from_text(text.as_bytes(), *ty),
+            *want,
+            "narrow {text:?} type {ty:#x}"
+        );
         let mut e = Entry::new();
-        assert_eq!(e.acl_from_text_w(&w(text), *ty), *want, "wide {text:?} type {ty:#x}");
+        assert_eq!(
+            e.acl_from_text_w(&w(text), *ty),
+            *want,
+            "wide {text:?} type {ty:#x}"
+        );
     }
 }
 
 fn lcg(state: &mut u64) -> u64 {
-    *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    *state = state
+        .wrapping_mul(6364136223846793005)
+        .wrapping_add(1442695040888963407);
     *state >> 33
 }
 
 fn build_random_posix_acl(rng: &mut u64) -> Vec<(i32, i32, i32, i32, String)> {
     let mut v = Vec::new();
     let mut seen: Vec<(i32, i32, i32)> = Vec::new();
-    for ty in [ARCHIVE_ENTRY_ACL_TYPE_ACCESS, ARCHIVE_ENTRY_ACL_TYPE_DEFAULT] {
+    for ty in [
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        ARCHIVE_ENTRY_ACL_TYPE_DEFAULT,
+    ] {
         let n = lcg(rng) % 5;
         for _ in 0..n {
             let tag = match lcg(rng) % 4 {
@@ -1116,7 +1685,11 @@ fn build_random_posix_acl(rng: &mut u64) -> Vec<(i32, i32, i32, i32, String)> {
             }
             seen.push((ty, tag, id));
             let perm = (lcg(rng) % 8) as i32;
-            let name = if id >= 0 { format!("n{id}x") } else { String::new() };
+            let name = if id >= 0 {
+                format!("n{id}x")
+            } else {
+                String::new()
+            };
             v.push((ty, perm, tag, id, name));
         }
         // base entries
@@ -1129,7 +1702,13 @@ fn build_random_posix_acl(rng: &mut u64) -> Vec<(i32, i32, i32, i32, String)> {
         }
         if !seen.contains(&(ty, ARCHIVE_ENTRY_ACL_OTHER, -1)) {
             seen.push((ty, ARCHIVE_ENTRY_ACL_OTHER, -1));
-            v.push((ty, (lcg(rng) % 8) as i32, ARCHIVE_ENTRY_ACL_OTHER, -1, String::new()));
+            v.push((
+                ty,
+                (lcg(rng) % 8) as i32,
+                ARCHIVE_ENTRY_ACL_OTHER,
+                -1,
+                String::new(),
+            ));
         }
     }
     v
@@ -1143,7 +1722,13 @@ fn dump_acl(e: &mut Entry, want: i32) -> Vec<(i32, i32, i32, i32, Option<Vec<u8>
         if r != 0 {
             break;
         }
-        out.push((item.type_, item.permset, item.tag, item.id, item.name.map(|n| n.to_vec())));
+        out.push((
+            item.type_,
+            item.permset,
+            item.tag,
+            item.id,
+            item.name.map(|n| n.to_vec()),
+        ));
     }
     out
 }
@@ -1176,7 +1761,10 @@ fn acl_posix_text_roundtrip_all_styles() {
             let r = e2.acl_from_text(&text, ARCHIVE_ENTRY_ACL_TYPE_POSIX1E);
             assert_eq!(r, 0, "text {:?}", String::from_utf8_lossy(&text));
             let mut e3 = Entry::new();
-            assert_eq!(e3.acl_from_text_w(&wtext, ARCHIVE_ENTRY_ACL_TYPE_POSIX1E), 0);
+            assert_eq!(
+                e3.acl_from_text_w(&wtext, ARCHIVE_ENTRY_ACL_TYPE_POSIX1E),
+                0
+            );
             let got = dump_acl(&mut e2, ARCHIVE_ENTRY_ACL_TYPE_POSIX1E);
             let gotw = dump_acl(&mut e3, ARCHIVE_ENTRY_ACL_TYPE_POSIX1E);
             assert_eq!(got, gotw);
@@ -1200,7 +1788,10 @@ fn acl_posix_text_roundtrip_all_styles() {
             // The default ACL's base entries only appear when there are default entries, so
             // every reparsed entry must exist in the original.
             for item in &b {
-                assert!(a.contains(item), "reparsed entry {item:?} missing from the original");
+                assert!(
+                    a.contains(item),
+                    "reparsed entry {item:?} missing from the original"
+                );
             }
         }
     }
@@ -1243,7 +1834,12 @@ fn acl_nfs4_text_roundtrip() {
                     ps |= p;
                 }
             }
-            let ty = [ARCHIVE_ENTRY_ACL_TYPE_ALLOW, ARCHIVE_ENTRY_ACL_TYPE_DENY, ARCHIVE_ENTRY_ACL_TYPE_AUDIT, ARCHIVE_ENTRY_ACL_TYPE_ALARM][(lcg(&mut rng) % 4) as usize];
+            let ty = [
+                ARCHIVE_ENTRY_ACL_TYPE_ALLOW,
+                ARCHIVE_ENTRY_ACL_TYPE_DENY,
+                ARCHIVE_ENTRY_ACL_TYPE_AUDIT,
+                ARCHIVE_ENTRY_ACL_TYPE_ALARM,
+            ][(lcg(&mut rng) % 4) as usize];
             let (tag, id, name) = match lcg(&mut rng) % 5 {
                 0 => (ARCHIVE_ENTRY_ACL_USER, 100 + k as i32, format!("u{k}")),
                 1 => (ARCHIVE_ENTRY_ACL_GROUP, 200 + k as i32, format!("g{k}")),
@@ -1254,12 +1850,23 @@ fn acl_nfs4_text_roundtrip() {
             assert_eq!(e.acl_add_entry(ty, ps, tag, id, name.as_str()), 0);
         }
         let want = dump_acl(&mut e, ARCHIVE_ENTRY_ACL_TYPE_NFS4);
-        for flags in [0, ARCHIVE_ENTRY_ACL_STYLE_EXTRA_ID, ARCHIVE_ENTRY_ACL_STYLE_COMPACT, ARCHIVE_ENTRY_ACL_STYLE_COMPACT | ARCHIVE_ENTRY_ACL_STYLE_EXTRA_ID, ARCHIVE_ENTRY_ACL_STYLE_SEPARATOR_COMMA] {
+        for flags in [
+            0,
+            ARCHIVE_ENTRY_ACL_STYLE_EXTRA_ID,
+            ARCHIVE_ENTRY_ACL_STYLE_COMPACT,
+            ARCHIVE_ENTRY_ACL_STYLE_COMPACT | ARCHIVE_ENTRY_ACL_STYLE_EXTRA_ID,
+            ARCHIVE_ENTRY_ACL_STYLE_SEPARATOR_COMMA,
+        ] {
             let text = e.acl_to_text(flags).unwrap();
             let wtext = e.acl_to_text_w(flags).unwrap();
             assert_eq!(wtext, text.iter().map(|&b| b as u32).collect::<Vec<_>>());
             let mut e2 = Entry::new();
-            assert_eq!(e2.acl_from_text(&text, ARCHIVE_ENTRY_ACL_TYPE_NFS4), 0, "{}", String::from_utf8_lossy(&text));
+            assert_eq!(
+                e2.acl_from_text(&text, ARCHIVE_ENTRY_ACL_TYPE_NFS4),
+                0,
+                "{}",
+                String::from_utf8_lossy(&text)
+            );
             let mut e3 = Entry::new();
             assert_eq!(e3.acl_from_text_w(&wtext, ARCHIVE_ENTRY_ACL_TYPE_NFS4), 0);
             let strip = |v: Vec<(i32, i32, i32, i32, Option<Vec<u8>>)>| -> Vec<(i32, i32, i32, Option<Vec<u8>>)> { v.into_iter().map(|x| (x.0, x.1, x.2, x.4)).collect() };
@@ -1274,15 +1881,39 @@ fn acl_nfs4_text_roundtrip() {
 #[test]
 fn acl_mixed_types_give_no_text() {
     let mut e = Entry::new();
-    assert_eq!(e.acl_add_entry(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, 4, ARCHIVE_ENTRY_ACL_USER, 7, "x"), 0);
+    assert_eq!(
+        e.acl_add_entry(
+            ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+            4,
+            ARCHIVE_ENTRY_ACL_USER,
+            7,
+            "x"
+        ),
+        0
+    );
     // NFS4 and POSIX.1e never mix.
-    assert_eq!(e.acl_add_entry(ARCHIVE_ENTRY_ACL_TYPE_ALLOW, ARCHIVE_ENTRY_ACL_READ_DATA, ARCHIVE_ENTRY_ACL_USER, 8, "y"), ARCHIVE_FAILED);
+    assert_eq!(
+        e.acl_add_entry(
+            ARCHIVE_ENTRY_ACL_TYPE_ALLOW,
+            ARCHIVE_ENTRY_ACL_READ_DATA,
+            ARCHIVE_ENTRY_ACL_USER,
+            8,
+            "y"
+        ),
+        ARCHIVE_FAILED
+    );
     // Mode-only ACLs have no text for default-only requests.
     let mut e = Entry::new();
     assert_eq!(e.acl_to_text(ARCHIVE_ENTRY_ACL_TYPE_DEFAULT), None);
-    assert!(e.acl_to_text(0).is_some(), "access base entries always print");
+    assert!(
+        e.acl_to_text(0).is_some(),
+        "access base entries always print"
+    );
     e.set_mode(0o640);
-    assert_eq!(String::from_utf8(e.acl_to_text(0).unwrap()).unwrap(), "user::rw-\ngroup::r--\nother::---");
+    assert_eq!(
+        String::from_utf8(e.acl_to_text(0).unwrap()).unwrap(),
+        "user::rw-\ngroup::r--\nother::---"
+    );
 }
 
 #[test]
@@ -1291,11 +1922,24 @@ fn acl_deprecated_text_functions() {
     let mut e = Entry::new();
     set_acls(&mut e, ACLS_TEXT0);
     // Old style flags select comma separated POSIX.1e text.
-    let t = e.acl_text(ARCHIVE_ENTRY_ACL_TYPE_ACCESS).map(|b| String::from_utf8(b.to_vec()).unwrap());
-    assert_eq!(t.as_deref(), Some("user::rwx,group::r-x,other::r-x,user:user100:r-x,user:user1000:---,group:group78:rwx"));
-    let t = e.acl_text_w(ARCHIVE_ENTRY_ACL_TYPE_ACCESS | OLD_ARCHIVE_ENTRY_ACL_STYLE_EXTRA_ID).map(|x| x.to_vec());
+    let t = e
+        .acl_text(ARCHIVE_ENTRY_ACL_TYPE_ACCESS)
+        .map(|b| String::from_utf8(b.to_vec()).unwrap());
+    assert_eq!(
+        t.as_deref(),
+        Some(
+            "user::rwx,group::r-x,other::r-x,user:user100:r-x,user:user1000:---,group:group78:rwx"
+        )
+    );
+    let t = e
+        .acl_text_w(ARCHIVE_ENTRY_ACL_TYPE_ACCESS | OLD_ARCHIVE_ENTRY_ACL_STYLE_EXTRA_ID)
+        .map(|x| x.to_vec());
     assert_eq!(t, Some(w("user::rwx,group::r-x,other::r-x,user:user100:r-x:100,user:user1000:---:1000,group:group78:rwx:78")));
-    assert_eq!(e.acl_text(0), None, "no POSIX1E type bit: compat returns NULL");
+    assert_eq!(
+        e.acl_text(0),
+        None,
+        "no POSIX1E type bit: compat returns NULL"
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1326,7 +1970,13 @@ fn test_entry_strmode() {
     assert_eq!(e.strmode(), b"pr--r--r-- ");
     e.set_mode(AE_IFLNK | 0o4000);
     assert_eq!(e.strmode(), b"l--S------ ");
-    e.acl_add_entry(ARCHIVE_ENTRY_ACL_TYPE_ACCESS, 0o007, ARCHIVE_ENTRY_ACL_GROUP, 78, "group78");
+    e.acl_add_entry(
+        ARCHIVE_ENTRY_ACL_TYPE_ACCESS,
+        0o007,
+        ARCHIVE_ENTRY_ACL_GROUP,
+        78,
+        "group78",
+    );
     assert_eq!(e.strmode(), b"l--S------+");
     assert_eq!(&e.to_strmode()[..], b"l--S------+");
 }
@@ -1584,19 +2234,38 @@ fn test_sparse() {
 fn test_fflags_text() {
     let mut e = Entry::new();
     assert_eq!(e.fflags_text(), None);
-    e.set_fflags(fflags::FS_NODUMP_FL | fflags::FS_APPEND_FL, fflags::FS_IMMUTABLE_FL);
+    e.set_fflags(
+        fflags::FS_NODUMP_FL | fflags::FS_APPEND_FL,
+        fflags::FS_IMMUTABLE_FL,
+    );
     // bitset: sappnd; bitclear -> "noschg"; nodump: set=0, clear=FS_NODUMP; so a *set* nodump
     // bit prints as "nodump"'s opposite sense.
-    let t = e.fflags_text().map(|t| String::from_utf8(t.to_vec()).unwrap());
+    let t = e
+        .fflags_text()
+        .map(|t| String::from_utf8(t.to_vec()).unwrap());
     assert_eq!(t.as_deref(), Some("sappnd,noschg,nodump"));
     // Unknown tokens are reported by offset.
     assert_eq!(e.copy_fflags_text(b"nodump,frobnicate"), Some(7));
     assert_eq!(e.fflags(), (fflags::FS_NODUMP_FL, 0));
-    assert_eq!(e.fflags_text(), Some(&b"nodump,frobnicate"[..]), "text given by the caller is returned verbatim");
+    assert_eq!(
+        e.fflags_text(),
+        Some(&b"nodump,frobnicate"[..]),
+        "text given by the caller is returned verbatim"
+    );
     e.set_fflags(1, 0);
-    assert_eq!(e.fflags_text().map(|t| t.to_vec()), Some(b"secdel".to_vec()));
+    assert_eq!(
+        e.fflags_text().map(|t| t.to_vec()),
+        Some(b"secdel".to_vec())
+    );
     let (s, c, f) = fflags::wcstofflags(&w(" ,nosync, nocow ,\tnotail"));
-    assert_eq!((s, c, f), (fflags::FS_NOCOW_FL | fflags::FS_NOTAIL_FL, fflags::FS_SYNC_FL, None));
+    assert_eq!(
+        (s, c, f),
+        (
+            fflags::FS_NOCOW_FL | fflags::FS_NOTAIL_FL,
+            fflags::FS_SYNC_FL,
+            None
+        )
+    );
 }
 
 #[test]
@@ -1674,7 +2343,12 @@ fn test_random_entries_roundtrip() {
         e.set_size((lcg(&mut rng) >> 1) as i64);
         e.set_uid((lcg(&mut rng) % 100000) as i64);
         e.set_gid((lcg(&mut rng) % 100000) as i64);
-        e.set_mode([AE_IFREG, AE_IFDIR, AE_IFLNK, AE_IFCHR, AE_IFBLK, AE_IFIFO, AE_IFSOCK][(lcg(&mut rng) % 7) as usize] | (lcg(&mut rng) % 0o10000) as u32);
+        e.set_mode(
+            [
+                AE_IFREG, AE_IFDIR, AE_IFLNK, AE_IFCHR, AE_IFBLK, AE_IFIFO, AE_IFSOCK,
+            ][(lcg(&mut rng) % 7) as usize]
+                | (lcg(&mut rng) % 0o10000) as u32,
+        );
         let name = format!("dir{}/f\u{e9}\u{4e2d}{}", iter, lcg(&mut rng));
         e.set_pathname_utf8(name.as_str());
         e.set_uname("owner");
@@ -1697,7 +2371,13 @@ fn test_random_entries_roundtrip() {
         assert_eq!(c.mode(), e.mode());
         assert_eq!(c.dev(), dev);
         assert_eq!(e.pathname_utf8(), Some(name.as_bytes()));
-        assert_eq!(e.pathname_w().unwrap(), name.chars().map(|c| c as u32).collect::<Vec<_>>().as_slice());
+        assert_eq!(
+            e.pathname_w().unwrap(),
+            name.chars()
+                .map(|c| c as u32)
+                .collect::<Vec<_>>()
+                .as_slice()
+        );
         let st = e.to_stat();
         let mut e2 = Entry::new();
         e2.copy_stat(&st);

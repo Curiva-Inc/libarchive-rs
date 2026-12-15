@@ -11,3 +11,7 @@ publish = false
 # permitted third-party crate (PORTING.md rule 4/13).
 [dependencies]
 rs-charset = { path = "../rs-charset" }
+
+[dev-dependencies]
+archive-oracle = { path = "../archive-oracle" }
+libc = "0.2"
