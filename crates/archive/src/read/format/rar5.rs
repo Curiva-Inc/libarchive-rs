@@ -1278,8 +1278,6 @@ impl Rar5 {
         while extra_data_size > 0 {
             // Make sure we won't fail if the file declares only unsupported
             // attributes.
-            let ret;
-
             let (mut extra_field_size, var_size) = match read_var_peek(ar) {
                 Some(v) => v,
                 None => return Status::Eof,
@@ -1299,12 +1297,12 @@ impl Rar5 {
                 return Status::Eof;
             }
 
-            match extra_field_id {
-                EX_HASH => ret = self.parse_file_extra_hash(ar, &mut extra_data_size),
-                EX_HTIME => ret = self.parse_file_extra_htime(ar, e, &mut extra_data_size),
-                EX_REDIR => ret = self.parse_file_extra_redir(ar, e, &mut extra_data_size),
-                EX_UOWNER => ret = Self::parse_file_extra_owner(ar, e, &mut extra_data_size),
-                EX_VERSION => ret = Self::parse_file_extra_version(ar, e, &mut extra_data_size),
+            let ret = match extra_field_id {
+                EX_HASH => self.parse_file_extra_hash(ar, &mut extra_data_size),
+                EX_HTIME => self.parse_file_extra_htime(ar, e, &mut extra_data_size),
+                EX_REDIR => self.parse_file_extra_redir(ar, e, &mut extra_data_size),
+                EX_UOWNER => Self::parse_file_extra_owner(ar, e, &mut extra_data_size),
+                EX_VERSION => Self::parse_file_extra_version(ar, e, &mut extra_data_size),
                 _ => {
                     if extra_field_id == EX_CRYPT {
                         // Mark the entry as encrypted.
@@ -1320,9 +1318,9 @@ impl Rar5 {
                     }
                     // Don't fail on unsupported attribute -- we've handled it
                     // by skipping over it.
-                    ret = Status::Ok;
+                    Status::Ok
                 }
-            }
+            };
 
             if ret != Status::Ok {
                 // Forward any errors signalled by the attribute parsing
@@ -2397,8 +2395,7 @@ impl Rar5 {
         // Perform some sanity checks on this filter parameters. Note that we
         // allow only DELTA, E8/E9 and ARM filters here, because rest of
         // filters are not used in RARv5.
-        if block_length < 4
-            || block_length > 0x400000
+        if !(4..=0x400000).contains(&block_length)
             || filter_type as i32 > FILTER_ARM
             || !self.is_valid_filter_block_start(block_start)
         {
@@ -3199,7 +3196,7 @@ impl Rar5 {
                     // this point the decoder doesn't have any pending
                     // uncompressed data blocks, so the current position in
                     // the output file should be last_write_ptr.
-                    if let Some(b) = block.as_deref_mut() {
+                    if let Some(b) = block.as_mut() {
                         b.offset = self.cstate.last_write_ptr;
                     }
                     self.uncompress_file(ar)
@@ -3384,13 +3381,8 @@ impl CompState {
 fn bid_standard(ar: &mut ArchiveRead) -> i32 {
     match ar.read_ahead(RAR5_SIGNATURE.len()).data {
         None => -1,
-        Some(p) => {
-            if p[..RAR5_SIGNATURE.len()] == RAR5_SIGNATURE {
-                30
-            } else {
-                -1
-            }
-        }
+        Some(p) if p[..RAR5_SIGNATURE.len()] == RAR5_SIGNATURE => 30,
+        Some(_) => -1,
     }
 }
 

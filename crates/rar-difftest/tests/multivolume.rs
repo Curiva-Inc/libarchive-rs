@@ -43,7 +43,13 @@ fn multivolume_sets() {
         for (vname, vlist) in variants {
             wd.case(format!("{g} {vname}"));
             let files = paths(g, &vlist);
-            for mode in [Mode::Full, Mode::Skip, Mode::Alternate, Mode::AlternateOdd, Mode::Seek] {
+            for mode in [
+                Mode::Full,
+                Mode::Skip,
+                Mode::Alternate,
+                Mode::AlternateOdd,
+                Mode::Seek,
+            ] {
                 // Seeking in sequences whose first volume does not start a file reads
                 // before the C's block table (undefined behaviour there): valid sets only.
                 if mode == Mode::Seek && !matches!(vname.as_str(), "full" | "drop-last" | "first") {
@@ -51,9 +57,17 @@ fn multivolume_sets() {
                 }
                 // With every format registered the C bidders pre-buffer the input, which
                 // changes block boundaries of damaged sequences: only compare intact sets.
-                let formats: &[&'static str] = if vname == "full" { &[fmt, "all"] } else { &[fmt] };
+                let formats: &[&'static str] = if vname == "full" {
+                    &[fmt, "all"]
+                } else {
+                    &[fmt]
+                };
                 for &format in formats {
-                    let o = Opts { mode, format, ..Default::default() };
+                    let o = Opts {
+                        mode,
+                        format,
+                        ..Default::default()
+                    };
                     n += 1;
                     let c = read_c(&Input::Files(&files), &o);
                     let r = read_rust(&Input::Files(&files), &o);
@@ -86,7 +100,12 @@ fn seek_on_single_files() {
         wd.case(name.clone());
         let fmt: &'static str = if name.contains("rar5") { "rar5" } else { "rar" };
         for chunk in [None, Some(100usize)] {
-            let o = Opts { mode: Mode::Seek, format: fmt, chunk, ..Default::default() };
+            let o = Opts {
+                mode: Mode::Seek,
+                format: fmt,
+                chunk,
+                ..Default::default()
+            };
             n += 1;
             let c = read_c(&Input::Memory(&bytes), &o);
             let r = read_rust(&Input::Memory(&bytes), &o);
@@ -123,7 +142,12 @@ fn header_charset_options() {
         let fmt: &'static str = if name.contains("rar5") { "rar5" } else { "rar" };
         for options in opts {
             for utf8 in [false, true] {
-                let o = Opts { options: Some(options), format: fmt, utf8, ..Default::default() };
+                let o = Opts {
+                    options: Some(options),
+                    format: fmt,
+                    utf8,
+                    ..Default::default()
+                };
                 n += 1;
                 let c = read_c(&Input::Memory(&bytes), &o);
                 let r = read_rust(&Input::Memory(&bytes), &o);

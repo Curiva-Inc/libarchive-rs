@@ -382,7 +382,10 @@ pub fn read_c(input: &Input, o: &Opts) -> Report {
                                 let (off, wh) = probes.pop().unwrap();
                                 let ret = c::archive_seek_data(a, off, wh);
                                 let st = cst(a, if ret < 0 { ret as i32 } else { 0 });
-                                ent.blocks.push((-1_000_000, format!("seek {off} {wh} -> {ret} {st:?}").into_bytes()));
+                                ent.blocks.push((
+                                    -1_000_000,
+                                    format!("seek {off} {wh} -> {ret} {st:?}").into_bytes(),
+                                ));
                             }
                             first = false;
                         }
@@ -585,7 +588,10 @@ pub fn read_rust(input: &Input, o: &Opts) -> Report {
                                 errno: a.errno(),
                                 msg: a.error_string().map(|s| s.as_bytes().to_vec()),
                             };
-                            ent.blocks.push((-1_000_000, format!("seek {off} {wh} -> {ret} {st:?}").into_bytes()));
+                            ent.blocks.push((
+                                -1_000_000,
+                                format!("seek {off} {wh} -> {ret} {st:?}").into_bytes(),
+                            ));
                         }
                         first = false;
                     }
@@ -773,7 +779,10 @@ impl Watchdog {
                 }
             }
         });
-        Watchdog { tx, _serial: serial }
+        Watchdog {
+            tx,
+            _serial: serial,
+        }
     }
     pub fn case(&self, s: String) {
         let _ = self.tx.send(Some(s));
@@ -803,11 +812,16 @@ pub fn exists(p: &Path) -> bool {
 // ---------------------------------------------------------------------------
 
 pub fn names(prefix: &str, suffix: &str, parts: &[&str]) -> Vec<String> {
-    parts.iter().map(|p| format!("{prefix}{p}{suffix}")).collect()
+    parts
+        .iter()
+        .map(|p| format!("{prefix}{p}{suffix}"))
+        .collect()
 }
 
 pub fn numbered(prefix: &str, width: usize, n: usize, suffix: &str) -> Vec<String> {
-    (1..=n).map(|i| format!("{prefix}{i:0width$}{suffix}")).collect()
+    (1..=n)
+        .map(|i| format!("{prefix}{i:0width$}{suffix}"))
+        .collect()
 }
 
 pub fn volume_groups() -> Vec<(&'static str, Vec<String>)> {
@@ -822,7 +836,12 @@ pub fn volume_groups() -> Vec<(&'static str, Vec<String>)> {
         ),
         (
             "mv_uncompressed_files",
-            numbered("test_rar_multivolume_uncompressed_files.part", 2, 10, ".rar.uu"),
+            numbered(
+                "test_rar_multivolume_uncompressed_files.part",
+                2,
+                10,
+                ".rar.uu",
+            ),
         ),
         (
             "mv_format_rar",
@@ -834,17 +853,32 @@ pub fn volume_groups() -> Vec<(&'static str, Vec<String>)> {
         ),
         (
             "rar5_multiarchive_solid",
-            numbered("test_read_format_rar5_multiarchive_solid.part", 2, 4, ".rar.uu"),
+            numbered(
+                "test_read_format_rar5_multiarchive_solid.part",
+                2,
+                4,
+                ".rar.uu",
+            ),
         ),
-        ("splitted", names("test_read_splitted_rar_", ".uu", &["aa", "ab", "ac", "ad"])),
+        (
+            "splitted",
+            names("test_read_splitted_rar_", ".uu", &["aa", "ab", "ac", "ad"]),
+        ),
         (
             "large_splitted",
-            names("test_read_large_splitted_rar_", ".uu", &["aa", "ab", "ac", "ad", "ae"]),
+            names(
+                "test_read_large_splitted_rar_",
+                ".uu",
+                &["aa", "ab", "ac", "ad", "ae"],
+            ),
         ),
         (
             "seek_support",
-            names("test_splitted_rar_seek_support_", ".uu", &["aa", "ab", "ac"]),
+            names(
+                "test_splitted_rar_seek_support_",
+                ".uu",
+                &["aa", "ab", "ac"],
+            ),
         ),
     ]
 }
-

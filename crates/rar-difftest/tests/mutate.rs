@@ -26,7 +26,11 @@ fn crc32(mut crc: u32, data: &[u8]) -> u32 {
     for &b in data {
         crc ^= b as u32;
         for _ in 0..8 {
-            crc = if crc & 1 != 0 { (crc >> 1) ^ 0xEDB88320 } else { crc >> 1 };
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0xEDB88320
+            } else {
+                crc >> 1
+            };
         }
     }
     !crc
@@ -49,7 +53,11 @@ fn vint(d: &[u8], p: &mut usize) -> Option<u64> {
 fn spans5(d: &[u8]) -> (Vec<(usize, usize)>, Vec<(usize, usize)>) {
     let mut hs = vec![];
     let mut ds = vec![];
-    let mut p = d.windows(8).position(|w| w == b"Rar!\x1a\x07\x01\x00").map(|i| i + 8).unwrap_or(d.len());
+    let mut p = d
+        .windows(8)
+        .position(|w| w == b"Rar!\x1a\x07\x01\x00")
+        .map(|i| i + 8)
+        .unwrap_or(d.len());
     while p + 8 < d.len() {
         let start = p;
         let mut q = p + 4;
@@ -90,7 +98,11 @@ fn fix5(d: &mut [u8], hs: &[(usize, usize)]) {
 fn spans4(d: &[u8]) -> (Vec<(usize, usize)>, Vec<(usize, usize)>) {
     let mut hs = vec![];
     let mut ds = vec![];
-    let mut p = d.windows(7).position(|w| w == b"Rar!\x1a\x07\x00").map(|i| i + 7).unwrap_or(d.len());
+    let mut p = d
+        .windows(7)
+        .position(|w| w == b"Rar!\x1a\x07\x00")
+        .map(|i| i + 7)
+        .unwrap_or(d.len());
     while p + 7 <= d.len() {
         let ty = d[p + 2];
         let flags = u16::from_le_bytes([d[p + 3], d[p + 4]]);
@@ -203,7 +215,10 @@ fn run(family: &str, v5: bool, count_default: usize) {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(count_default);
-    let seed: u64 = std::env::var("RAR_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+    let seed: u64 = std::env::var("RAR_SEED")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1);
     let wd = Watchdog::start(120);
     let names: Vec<String> = rar_uu_names()
         .into_iter()
@@ -218,7 +233,13 @@ fn run(family: &str, v5: bool, count_default: usize) {
         })
         .collect();
     assert!(!names.is_empty());
-    let archives: Vec<(String, Vec<u8>)> = names.into_iter().map(|n| { let b = load_uu(&n); (n, b) }).collect();
+    let archives: Vec<(String, Vec<u8>)> = names
+        .into_iter()
+        .map(|n| {
+            let b = load_uu(&n);
+            (n, b)
+        })
+        .collect();
     let mut rng = Rng(0x9E3779B97F4A7C15 ^ seed.wrapping_mul(0xA24BAED4963EE407));
     let mut fails: Vec<String> = vec![];
     let mut outcomes = std::collections::BTreeMap::<String, usize>::new();
@@ -237,15 +258,24 @@ fn run(family: &str, v5: bool, count_default: usize) {
             1 => Some(4096),
             _ => None,
         };
-        wd.case(format!("{family} #{i} seed {seed} {name} {label} {mode:?} {chunk:?}"));
-        let o = Opts { mode, chunk, format: if v5 { "rar5" } else { "rar" }, ..Default::default() };
+        wd.case(format!(
+            "{family} #{i} seed {seed} {name} {label} {mode:?} {chunk:?}"
+        ));
+        let o = Opts {
+            mode,
+            chunk,
+            format: if v5 { "rar5" } else { "rar" },
+            ..Default::default()
+        };
         let c = read_c(&Input::Memory(&m), &o);
         let r = read_rust(&Input::Memory(&m), &o);
         {
             let key = format!(
                 "ents>0:{} data>0:{} data_end:{:?} end:{}",
                 !c.ents.is_empty(),
-                c.ents.iter().any(|e| e.blocks.iter().any(|b| !b.1.is_empty())),
+                c.ents
+                    .iter()
+                    .any(|e| e.blocks.iter().any(|b| !b.1.is_empty())),
                 c.ents.iter().map(|e| e.data_end.code).max(),
                 c.end.code
             );
@@ -256,7 +286,10 @@ fn run(family: &str, v5: bool, count_default: usize) {
         if let Some(d) = diff(&c, &r) {
             e.1 += 1;
             let p = write_tmp(&format!("{family}-{seed}-{i}.bin"), &m);
-            fails.push(format!("#{i} {name} {label} {mode:?} {chunk:?} -> {}: {d}", p.display()));
+            fails.push(format!(
+                "#{i} {name} {label} {mode:?} {chunk:?} -> {}: {d}",
+                p.display()
+            ));
         }
     }
     eprintln!("{family}: {count} mutations; per kind (total, diffs): {kinds:?}");
@@ -264,7 +297,11 @@ fn run(family: &str, v5: bool, count_default: usize) {
     for f in fails.iter().take(25) {
         eprintln!("FAIL {}", &f[..f.len().min(600)]);
     }
-    assert!(fails.is_empty(), "{} of {count} mutated cases differ", fails.len());
+    assert!(
+        fails.is_empty(),
+        "{} of {count} mutated cases differ",
+        fails.len()
+    );
 }
 
 #[test]
@@ -277,14 +314,16 @@ fn mutate_rar4() {
     run("rar4", false, 3500);
 }
 
-
 /// Mutates one volume of each reference multi-volume set and reads the whole set.
 fn run_volumes(family: &str, v5: bool, count_default: usize) {
     let count: usize = std::env::var("RAR_MUTATIONS")
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(count_default);
-    let seed: u64 = std::env::var("RAR_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
+    let seed: u64 = std::env::var("RAR_SEED")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1);
     let wd = Watchdog::start(120);
     let sets: Vec<(&str, Vec<Vec<u8>>)> = volume_groups()
         .into_iter()
@@ -306,7 +345,9 @@ fn run_volumes(family: &str, v5: bool, count_default: usize) {
             3 => Mode::Seek,
             _ => Mode::Full,
         };
-        wd.case(format!("{family} #{i} seed {seed} {g} vol {which} {label} {mode:?}"));
+        wd.case(format!(
+            "{family} #{i} seed {seed} {g} vol {which} {label} {mode:?}"
+        ));
         let files: Vec<_> = vols
             .iter()
             .enumerate()
@@ -315,26 +356,46 @@ fn run_volumes(family: &str, v5: bool, count_default: usize) {
                 write_tmp(&format!("{family}-{k}.vol"), bytes)
             })
             .collect();
-        let o = Opts { mode, format: if v5 { "rar5" } else { "rar" }, ..Default::default() };
+        let o = Opts {
+            mode,
+            format: if v5 { "rar5" } else { "rar" },
+            ..Default::default()
+        };
         let c = read_c(&Input::Files(&files), &o);
         let r = read_rust(&Input::Files(&files), &o);
-        if c.ents.iter().any(|e| e.blocks.iter().any(|b| !b.1.is_empty())) {
+        if c.ents
+            .iter()
+            .any(|e| e.blocks.iter().any(|b| !b.1.is_empty()))
+        {
             deep += 1;
         }
         if let Some(d) = diff(&c, &r) {
             let keep: Vec<_> = vols
                 .iter()
                 .enumerate()
-                .map(|(k, v)| write_tmp(&format!("{family}-{seed}-{i}-{k}.vol"), if k == which { &m } else { v }))
+                .map(|(k, v)| {
+                    write_tmp(
+                        &format!("{family}-{seed}-{i}-{k}.vol"),
+                        if k == which { &m } else { v },
+                    )
+                })
                 .collect();
-            fails.push(format!("#{i} {g} vol {which} {label} {mode:?} -> {}: {d}", keep[0].display()));
+            fails.push(format!(
+                "#{i} {g} vol {which} {label} {mode:?} -> {}: {d}",
+                keep[0].display()
+            ));
         }
     }
     eprintln!("{family}: {count} volume-set mutations, {deep} produced data");
     for f in fails.iter().take(25) {
         eprintln!("FAIL {f}");
     }
-    assert!(fails.is_empty(), "{} of {} mutated sets differ", fails.len(), count);
+    assert!(
+        fails.is_empty(),
+        "{} of {} mutated sets differ",
+        fails.len(),
+        count
+    );
 }
 
 #[test]

@@ -328,7 +328,11 @@ impl ByteIn for PpmdIn<'_> {
     // C: rar.c ppmd_read
     fn read_byte(&mut self) -> u8 {
         if !self.rar.br_read_ahead(self.ar, 8) {
-            archive_set_error!(self.ar, ARCHIVE_ERRNO_FILE_FORMAT, "Truncated RAR file data");
+            archive_set_error!(
+                self.ar,
+                ARCHIVE_ERRNO_FILE_FORMAT,
+                "Truncated RAR file data"
+            );
             self.rar.valid = false;
             return 0;
         }
@@ -561,7 +565,10 @@ impl Rar {
             let a = ar.read_ahead(min);
             let have = a.data.is_some();
             if !with_avail {
-                let v = a.data.map(|d| d[..min.min(d.len())].to_vec()).unwrap_or_default();
+                let v = a
+                    .data
+                    .map(|d| d[..min.min(d.len())].to_vec())
+                    .unwrap_or_default();
                 return (have, a.avail, v);
             }
             let mut avail = a.avail;
@@ -630,7 +637,10 @@ impl Rar {
             } else if l > size - srcoffs {
                 l = size - srcoffs;
             }
-            if l <= 0 || (dstoffs as usize + l as usize) > self.lzss.window.len() || (srcoffs as usize + l as usize) > self.lzss.window.len() {
+            if l <= 0
+                || (dstoffs as usize + l as usize) > self.lzss.window.len()
+                || (srcoffs as usize + l as usize) > self.lzss.window.len()
+            {
                 // DEVIATION: the C would touch memory outside the window here
                 // (window not allocated); stop instead of faulting.
                 break;
@@ -671,8 +681,10 @@ impl Rar {
         if firstpart < length {
             // DEVIATION: the C reads past the window when the block is longer
             // than the window; fail instead.
-            let (Some(a), Some(b)) = (w.get(windowoffs..windowoffs + firstpart), w.get(..length - firstpart))
-            else {
+            let (Some(a), Some(b)) = (
+                w.get(windowoffs..windowoffs + firstpart),
+                w.get(..length - firstpart),
+            ) else {
                 archive_set_error!(ar, ARCHIVE_ERRNO_FILE_FORMAT, "Bad RAR file data");
                 return None;
             };
@@ -707,13 +719,17 @@ impl Rar {
             self.unp_buffer = vec![0u8; self.unp_buffer_size as usize];
         }
         let size = self.lzss_size() as i64;
-        let windowoffs = (startpos & i64::from(self.lzss.mask)) as i64;
+        let windowoffs = startpos & i64::from(self.lzss.mask);
         let uo = self.unp_offset as usize;
         if uo + length > self.unp_buffer.len() {
             return fatal(ar);
         }
         let ok = if windowoffs + length as i64 <= size {
-            match self.lzss.window.get(windowoffs as usize..windowoffs as usize + length) {
+            match self
+                .lzss
+                .window
+                .get(windowoffs as usize..windowoffs as usize + length)
+            {
                 Some(src) => {
                     self.unp_buffer[uo..uo + length].copy_from_slice(src);
                     true
@@ -778,8 +794,8 @@ impl Rar {
         let mut codebits: i32 = 0;
         let mut symbolsleft = numsymbols as i32;
         for i in 1..=maxlength {
-            for j in 0..numsymbols {
-                if i32::from(lengths[j]) != i {
+            for (j, &len) in lengths.iter().enumerate().take(numsymbols) {
+                if i32::from(len) != i {
                     continue;
                 }
                 if Self::add_value(ar, code, j as i32, codebits, i) != Status::Ok {
@@ -864,7 +880,11 @@ impl Rar {
         maxdepth: i32,
     ) -> Status {
         if tree.is_empty() {
-            archive_set_error!(ar, ARCHIVE_ERRNO_FILE_FORMAT, "Huffman tree was not created.");
+            archive_set_error!(
+                ar,
+                ARCHIVE_ERRNO_FILE_FORMAT,
+                "Huffman tree was not created."
+            );
             return Status::Fatal;
         }
         if node < 0 || node as usize >= tree.len() {
@@ -885,7 +905,8 @@ impl Rar {
         } else if depth == maxdepth {
             table[base] = ((maxdepth + 1) as u32, node);
         } else {
-            ret |= Self::make_table_recurse(ar, tree, table, base, n[0], depth + 1, maxdepth) as i32;
+            ret |=
+                Self::make_table_recurse(ar, tree, table, base, n[0], depth + 1, maxdepth) as i32;
             ret |= Self::make_table_recurse(
                 ar,
                 tree,
@@ -928,7 +949,11 @@ impl Rar {
         let length = length as i32;
 
         if length < 0 {
-            archive_set_error!(ar, ARCHIVE_ERRNO_FILE_FORMAT, "Invalid prefix code in bitstream");
+            archive_set_error!(
+                ar,
+                ARCHIVE_ERRNO_FILE_FORMAT,
+                "Invalid prefix code in bitstream"
+            );
             return -1;
         }
 
@@ -958,7 +983,11 @@ impl Rar {
             let bit = self.br_bits(1) as usize;
             self.br_consume(1);
             if n[bit] < 0 {
-                archive_set_error!(ar, ARCHIVE_ERRNO_FILE_FORMAT, "Invalid prefix code in bitstream");
+                archive_set_error!(
+                    ar,
+                    ARCHIVE_ERRNO_FILE_FORMAT,
+                    "Invalid prefix code in bitstream"
+                );
                 return -1;
             }
             node = n[bit] as usize;
@@ -1013,7 +1042,9 @@ impl Rar {
                 }
                 let esc = self.br_bits(8);
                 self.ppmd_escape = esc as i32;
-                self.ppmd7.get_or_insert_with(|| Box::new(Ppmd7::new())).set_init_esc(esc);
+                self.ppmd7
+                    .get_or_insert_with(|| Box::new(Ppmd7::new()))
+                    .set_init_esc(esc);
                 self.br_consume(8);
             } else {
                 self.ppmd_escape = 2;
@@ -1117,7 +1148,13 @@ impl Rar {
             }
 
             let mut precode = HuffmanCode::default();
-            let r = Self::create_code(ar, &mut precode, &bitlengths, MAX_SYMBOLS, MAX_SYMBOL_LENGTH);
+            let r = Self::create_code(
+                ar,
+                &mut precode,
+                &bitlengths,
+                MAX_SYMBOLS,
+                MAX_SYMBOL_LENGTH,
+            );
             if r != Status::Ok {
                 return r;
             }
@@ -1236,7 +1273,11 @@ impl Rar {
                 rar_fls(self.unp_size as u32) << 1
             };
             if new_size == 0 {
-                archive_set_error!(ar, ARCHIVE_ERRNO_FILE_FORMAT, "Zero window size is invalid.");
+                archive_set_error!(
+                    ar,
+                    ARCHIVE_ERRNO_FILE_FORMAT,
+                    "Zero window size is invalid."
+                );
                 return Status::Fatal;
             }
             self.lzss.window = vec![0u8; new_size as usize];
@@ -1250,10 +1291,11 @@ impl Rar {
 
     /// `PpmdRAR_RangeDec_Init` on the persistent range decoder state.
     fn ppmd_range_init(&mut self, ar: &mut ArchiveRead) -> bool {
-        let mut rd = Ppmd7RangeDec::new_rar(PpmdIn { rar: self, ar });
-        let ok = rd.init();
-        let (range, code, low, bottom) = (rd.range, rd.code, rd.low, rd.bottom);
-        drop(rd);
+        let (ok, range, code, low, bottom) = {
+            let mut rd = Ppmd7RangeDec::new_rar(PpmdIn { rar: self, ar });
+            let ok = rd.init();
+            (ok, rd.range, rd.code, rd.low, rd.bottom)
+        };
         self.rd_range = range;
         self.rd_code = code;
         self.rd_low = low;
@@ -1273,14 +1315,15 @@ impl Rar {
             return -2;
         }
         let (r, c, l, b) = (self.rd_range, self.rd_code, self.rd_low, self.rd_bottom);
-        let mut rd = Ppmd7RangeDec::new_rar(PpmdIn { rar: self, ar });
-        rd.range = r;
-        rd.code = c;
-        rd.low = l;
-        rd.bottom = b;
-        let sym = ppmd.decode_symbol(&mut rd);
-        let (range, code, low, bottom) = (rd.range, rd.code, rd.low, rd.bottom);
-        drop(rd);
+        let (sym, range, code, low, bottom) = {
+            let mut rd = Ppmd7RangeDec::new_rar(PpmdIn { rar: self, ar });
+            rd.range = r;
+            rd.code = c;
+            rd.low = l;
+            rd.bottom = b;
+            let sym = ppmd.decode_symbol(&mut rd);
+            (sym, rd.range, rd.code, rd.low, rd.bottom)
+        };
         self.rd_range = range;
         self.rd_code = code;
         self.rd_low = low;
@@ -1583,8 +1626,8 @@ impl Rar {
             self.filters.progs[p].usagecount = self.filters.progs[p].usagecount.wrapping_add(1);
         }
 
-        let mut blockstartpos =
-            (membr_next_rarvm_number(&mut br) as u64).wrapping_add(self.lzss.position as u64) as usize;
+        let mut blockstartpos = (membr_next_rarvm_number(&mut br) as u64)
+            .wrapping_add(self.lzss.position as u64) as usize;
         if flags & 0x40 != 0 {
             blockstartpos = blockstartpos.wrapping_add(258);
         }
@@ -1730,7 +1773,9 @@ impl Rar {
         }
 
         while let Some(f) = self.filters.stack.front() {
-            if !(f.blockstartpos as i64 == self.filters.filterstart && f.blocklength == lastfilterlength) {
+            if !(f.blockstartpos as i64 == self.filters.filterstart
+                && f.blocklength == lastfilterlength)
+            {
                 break;
             }
             let src = lastfilteraddress as usize;
@@ -1774,7 +1819,11 @@ impl Rar {
         vm: &mut [u8],
         pos: usize,
     ) -> bool {
-        let fp = self.filters.progs.get(filter.prog).map_or(0, |p| p.fingerprint);
+        let fp = self
+            .filters
+            .progs
+            .get(filter.prog)
+            .map_or(0, |p| p.fingerprint);
         if fp == 0x1D0E06077D {
             return execute_filter_delta(filter, vm);
         }
@@ -1996,11 +2045,7 @@ impl Rar {
                             }
                             let length = self.ppmd_decode(ar);
                             if length < 0 {
-                                archive_set_error!(
-                                    ar,
-                                    ARCHIVE_ERRNO_FILE_FORMAT,
-                                    "Invalid symbol"
-                                );
+                                archive_set_error!(ar, ARCHIVE_ERRNO_FILE_FORMAT, "Invalid symbol");
                                 return Status::Fatal;
                             }
                             self.lzss_emit_match(lzss_offset + 2, length + 32);
@@ -2009,11 +2054,7 @@ impl Rar {
                         5 => {
                             let length = self.ppmd_decode(ar);
                             if length < 0 {
-                                archive_set_error!(
-                                    ar,
-                                    ARCHIVE_ERRNO_FILE_FORMAT,
-                                    "Invalid symbol"
-                                );
+                                archive_set_error!(ar, ARCHIVE_ERRNO_FILE_FORMAT, "Invalid symbol");
                                 return Status::Fatal;
                             }
                             self.lzss_emit_match(1, length + 4);
@@ -2128,7 +2169,11 @@ impl Rar {
             }
             total += skip;
         }
-        archive_set_error!(ar, ARCHIVE_ERRNO_FILE_FORMAT, "Couldn't find out RAR header");
+        archive_set_error!(
+            ar,
+            ARCHIVE_ERRNO_FILE_FORMAT,
+            "Couldn't find out RAR header"
+        );
         Status::Fatal
     }
 
@@ -2282,7 +2327,11 @@ impl Rar {
                     // Skim the entire header and compute the CRC.
                     let mut crc32_val: u32 = 0;
                     while skip > 0 {
-                        let to_read: usize = if skip > 32 * 1024 { 32 * 1024 } else { skip as usize };
+                        let to_read: usize = if skip > 32 * 1024 {
+                            32 * 1024
+                        } else {
+                            skip as usize
+                        };
                         {
                             let a = ar.read_ahead(to_read);
                             match a.data {
@@ -2501,7 +2550,10 @@ impl Rar {
             *b = hb(&hdr, name_p + i);
         }
         filename[filename_size] = 0;
-        let strlen0 = filename.iter().position(|&b| b == 0).unwrap_or(filename.len());
+        let strlen0 = filename
+            .iter()
+            .position(|&b| b == 0)
+            .unwrap_or(filename.len());
         let fn_sconv: Option<Arc<StringConv>>;
         if self.file_flags & FHD_UNICODE != 0 {
             if filename_size != strlen0 {
@@ -2685,7 +2737,8 @@ impl Rar {
                     return Status::Fatal;
                 }
                 self.dbo[self.cursor].start_offset = ar.position();
-                self.dbo[self.cursor].end_offset = self.dbo[self.cursor].start_offset + self.packed_size;
+                self.dbo[self.cursor].end_offset =
+                    self.dbo[self.cursor].start_offset + self.packed_size;
             }
             return ret;
         } else if self.filename_must_match {
@@ -2713,8 +2766,8 @@ impl Rar {
                 archive_set_error!(ar, ARCHIVE_ERRNO_FILE_FORMAT, "Invalid header size");
                 return Status::Fatal;
             }
-            for i in 0..8 {
-                self.salt[i] = hb(&hdr, p + i);
+            for (i, b) in self.salt.iter_mut().enumerate() {
+                *b = hb(&hdr, p + i);
             }
             p += 8;
         }
@@ -2801,7 +2854,9 @@ impl Rar {
                 ar,
                 ARCHIVE_ERRNO_FILE_FORMAT,
                 "Pathname cannot be converted from {} to current locale.",
-                fn_sconv.as_deref().map_or("current locale", |s| s.charset_name())
+                fn_sconv
+                    .as_deref()
+                    .map_or("current locale", |s| s.charset_name())
             );
             ret = Status::Warn;
         }
@@ -2847,7 +2902,9 @@ impl Rar {
                     if p + 4 > endp {
                         return -1;
                     }
-                    let ttime = archive_le32dec(&[hb(h, p), hb(h, p + 1), hb(h, p + 2), hb(h, p + 3)]) as i32;
+                    let ttime =
+                        archive_le32dec(&[hb(h, p), hb(h, p + 1), hb(h, p + 2), hb(h, p + 3)])
+                            as i32;
                     t = get_time(ttime);
                     p += 4;
                 }
@@ -3287,7 +3344,11 @@ fn execute_filter_rgb(filter: &mut Filter, vm: &mut [u8]) -> bool {
     let byteoffset = filter.initialregisters[1];
     let blocklength = filter.initialregisters[4];
 
-    if blocklength > PROGRAM_WORK_SIZE / 2 || stride > blocklength || blocklength < 3 || byteoffset > 2 {
+    if blocklength > PROGRAM_WORK_SIZE / 2
+        || stride > blocklength
+        || blocklength < 3
+        || byteoffset > 2
+    {
         return false;
     }
 
@@ -3313,7 +3374,11 @@ fn execute_filter_rgb(filter: &mut Filter, vm: &mut [u8]) -> bool {
                 let delta2 = (i32::from(byte) - p0).unsigned_abs();
                 let delta3 = (p3 - p0 + i32::from(byte) - p0).unsigned_abs();
                 if delta1 > delta2 || delta1 > delta3 {
-                    byte = if delta2 <= delta3 { vm[prev + 3] } else { vm[prev] };
+                    byte = if delta2 <= delta3 {
+                        vm[prev + 3]
+                    } else {
+                        vm[prev]
+                    };
                 }
             }
             byte = byte.wrapping_sub(vm[src]);
@@ -3399,36 +3464,12 @@ fn execute_filter_audio(filter: &mut Filter, vm: &mut [u8]) -> bool {
                 }
                 state.error = [0; 11];
                 match idx {
-                    1 => {
-                        if state.weight[0] >= -16 {
-                            state.weight[0] -= 1;
-                        }
-                    }
-                    2 => {
-                        if state.weight[0] < 16 {
-                            state.weight[0] += 1;
-                        }
-                    }
-                    3 => {
-                        if state.weight[1] >= -16 {
-                            state.weight[1] -= 1;
-                        }
-                    }
-                    4 => {
-                        if state.weight[1] < 16 {
-                            state.weight[1] += 1;
-                        }
-                    }
-                    5 => {
-                        if state.weight[2] >= -16 {
-                            state.weight[2] -= 1;
-                        }
-                    }
-                    6 => {
-                        if state.weight[2] < 16 {
-                            state.weight[2] += 1;
-                        }
-                    }
+                    1 if state.weight[0] >= -16 => state.weight[0] -= 1,
+                    2 if state.weight[0] < 16 => state.weight[0] += 1,
+                    3 if state.weight[1] >= -16 => state.weight[1] -= 1,
+                    4 if state.weight[1] < 16 => state.weight[1] += 1,
+                    5 if state.weight[2] >= -16 => state.weight[2] -= 1,
+                    6 if state.weight[2] < 16 => state.weight[2] += 1,
                     _ => {}
                 }
             }
