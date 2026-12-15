@@ -9,7 +9,7 @@
 use super::params::*;
 use super::util::*;
 use super::Strategy;
-use std::rc::Rc;
+use std::sync::Arc;
 
 pub const WINDOW_START_INDEX: u32 = 2;
 pub const HASH_READ_SIZE: usize = 8;
@@ -139,6 +139,23 @@ impl Window {
             self.low_limit = low_limit_max;
         }
         contiguous
+    }
+
+    /// Releases history bytes that can no longer be referenced (below `dict_limit` in the prefix
+    /// buffer, and the whole ext-dict buffer once no ext dict is active). Amortised O(1) per byte.
+    pub fn trim(&mut self) {
+        if !self.has_ext_dict() && !self.ext.is_empty() {
+            self.ext = Vec::new();
+            self.ext_start = self.dict_limit as i64;
+        }
+        let dropable = self.dict_limit as i64 - self.prefix_start;
+        if dropable > 0 {
+            let drop = dropable as usize;
+            if drop <= self.prefix.len() && drop >= (1usize << 23).max(self.prefix.len() - drop) {
+                self.prefix.drain(..drop);
+                self.prefix_start = self.dict_limit as i64;
+            }
+        }
     }
 
     /// C: ZSTD_window_correctOverflow. `src_idx` = index of `src` (curr).
@@ -272,7 +289,7 @@ pub struct MatchState {
     pub force_non_contiguous: bool,
     pub dedicated_dict_search: bool,
     pub opt: OptState,
-    pub dict_match_state: Option<Rc<super::cdict::CDict>>,
+    pub dict_match_state: Option<Arc<super::cdict::CDict>>,
     pub c_params: Option<CParams>,
     pub ldm_seq_store: Option<RawSeqStore>,
     pub prefetch_cdict_tables: bool,

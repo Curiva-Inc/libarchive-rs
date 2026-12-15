@@ -14,6 +14,8 @@ pub mod util;
 pub mod window;
 pub mod cdict;
 pub mod ctx;
+pub mod stream;
+pub mod dict;
 pub mod dfast;
 pub mod lazy;
 pub mod ldm;
