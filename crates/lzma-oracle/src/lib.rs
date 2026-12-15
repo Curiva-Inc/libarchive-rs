@@ -2,7 +2,11 @@
 //!
 //! No headers are installed, so every prototype is hand-declared from the 5.4.5 `lzma/*.h` headers.
 //! Layouts are for LP64 (aarch64/x86_64 Linux).
-#![allow(non_camel_case_types, clippy::missing_safety_doc, clippy::too_many_arguments)]
+#![allow(
+    non_camel_case_types,
+    clippy::missing_safety_doc,
+    clippy::too_many_arguments
+)]
 
 use std::os::raw::{c_int, c_void};
 
@@ -186,7 +190,11 @@ extern "C" {
     pub fn lzma_raw_decoder(strm: *mut lzma_stream, filters: *const lzma_filter) -> c_int;
 
     pub fn lzma_easy_encoder(strm: *mut lzma_stream, preset: u32, check: c_int) -> c_int;
-    pub fn lzma_stream_encoder(strm: *mut lzma_stream, filters: *const lzma_filter, check: c_int) -> c_int;
+    pub fn lzma_stream_encoder(
+        strm: *mut lzma_stream,
+        filters: *const lzma_filter,
+        check: c_int,
+    ) -> c_int;
     pub fn lzma_alone_encoder(strm: *mut lzma_stream, options: *const lzma_options_lzma) -> c_int;
     pub fn lzma_raw_encoder(strm: *mut lzma_stream, filters: *const lzma_filter) -> c_int;
 
@@ -267,22 +275,40 @@ extern "C" {
     pub fn lzma_version_number() -> u32;
 }
 
-
 use std::ptr;
 
 /// Description of one filter of a chain (plain data, convertible to either implementation by the tests).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Spec {
     /// LZMA1 (id 0x4000000000000001) / LZMA2 (0x21) built from `lzma_lzma_preset(preset)` with optional tweaks.
-    Lzma { id: u64, preset: u32, dict_size: Option<u32>, lc_lp_pb: Option<(u32, u32, u32)> },
+    Lzma {
+        id: u64,
+        preset: u32,
+        dict_size: Option<u32>,
+        lc_lp_pb: Option<(u32, u32, u32)>,
+    },
+    /// Like `Lzma` with a preset dictionary.
+    LzmaDict {
+        id: u64,
+        preset: u32,
+        dict_size: Option<u32>,
+        dict: Vec<u8>,
+    },
     /// BCJ filter with `start_offset`.
-    Bcj { id: u64, start_offset: u32 },
-    Delta { dist: u32 },
+    Bcj {
+        id: u64,
+        start_offset: u32,
+    },
+    Delta {
+        dist: u32,
+    },
 }
 
 /// An owned `lzma_filter[]` (terminated by `LZMA_VLI_UNKNOWN`).
+#[allow(clippy::vec_box)] // boxed so the option structs keep a stable address while the filter array points at them
 pub struct Chain {
     _lzma: Vec<Box<lzma_options_lzma>>,
+    _dicts: Vec<Vec<u8>>,
     _bcj: Vec<Box<lzma_options_bcj>>,
     _delta: Vec<Box<lzma_options_delta>>,
     pub filters: Vec<lzma_filter>,
@@ -291,12 +317,18 @@ pub struct Chain {
 impl Chain {
     pub fn new(specs: &[Spec]) -> Chain {
         let mut lz = Vec::new();
+        let mut dicts: Vec<Vec<u8>> = Vec::new();
         let mut bcj = Vec::new();
         let mut dl = Vec::new();
         let mut filters = Vec::new();
         for s in specs {
             match s {
-                Spec::Lzma { id, preset, dict_size, lc_lp_pb } => {
+                Spec::Lzma {
+                    id,
+                    preset,
+                    dict_size,
+                    lc_lp_pb,
+                } => {
                     let mut o = Box::new(lzma_options_lzma::zeroed());
                     // SAFETY: valid options pointer.
                     let bad = unsafe { lzma_lzma_preset(&mut *o, *preset) };
@@ -309,13 +341,48 @@ impl Chain {
                         o.lp = *lp;
                         o.pb = *pb;
                     }
-                    filters.push(lzma_filter { id: *id, options: &mut *o as *mut _ as *mut c_void });
+                    filters.push(lzma_filter {
+                        id: *id,
+                        options: &mut *o as *mut _ as *mut c_void,
+                    });
+                    lz.push(o);
+                }
+                Spec::LzmaDict {
+                    id,
+                    preset,
+                    dict_size,
+                    dict,
+                } => {
+                    let mut o = Box::new(lzma_options_lzma::zeroed());
+                    // SAFETY: valid options pointer.
+                    let bad = unsafe { lzma_lzma_preset(&mut *o, *preset) };
+                    assert_eq!(bad, 0, "bad preset {preset}");
+                    if let Some(d) = dict_size {
+                        o.dict_size = *d;
+                    }
+                    dicts.push(dict.clone());
+                    let dd = dicts.last().unwrap();
+                    o.preset_dict = dd.as_ptr();
+                    o.preset_dict_size = dd.len() as u32;
+                    filters.push(lzma_filter {
+                        id: *id,
+                        options: &mut *o as *mut _ as *mut c_void,
+                    });
                     lz.push(o);
                 }
                 Spec::Bcj { id, start_offset } => {
-                    let mut o = Box::new(lzma_options_bcj { start_offset: *start_offset });
-                    let p = if *start_offset == 0 { ptr::null_mut() } else { &mut *o as *mut _ as *mut c_void };
-                    filters.push(lzma_filter { id: *id, options: p });
+                    let mut o = Box::new(lzma_options_bcj {
+                        start_offset: *start_offset,
+                    });
+                    let p = if *start_offset == 0 {
+                        ptr::null_mut()
+                    } else {
+                        &mut *o as *mut _ as *mut c_void
+                    };
+                    filters.push(lzma_filter {
+                        id: *id,
+                        options: p,
+                    });
                     bcj.push(o);
                 }
                 Spec::Delta { dist } => {
@@ -329,13 +396,25 @@ impl Chain {
                         reserved_ptr1: ptr::null_mut(),
                         reserved_ptr2: ptr::null_mut(),
                     });
-                    filters.push(lzma_filter { id: 3, options: &mut *o as *mut _ as *mut c_void });
+                    filters.push(lzma_filter {
+                        id: 3,
+                        options: &mut *o as *mut _ as *mut c_void,
+                    });
                     dl.push(o);
                 }
             }
         }
-        filters.push(lzma_filter { id: LZMA_VLI_UNKNOWN, options: ptr::null_mut() });
-        Chain { _lzma: lz, _bcj: bcj, _delta: dl, filters }
+        filters.push(lzma_filter {
+            id: LZMA_VLI_UNKNOWN,
+            options: ptr::null_mut(),
+        });
+        Chain {
+            _lzma: lz,
+            _dicts: dicts,
+            _bcj: bcj,
+            _delta: dl,
+            filters,
+        }
     }
     pub fn ptr(&self) -> *const lzma_filter {
         self.filters.as_ptr()
@@ -349,7 +428,16 @@ pub fn easy_encode(preset: u32, check: c_int, data: &[u8]) -> Vec<u8> {
         let cap = lzma_stream_buffer_bound(data.len()) + 64;
         let mut out = vec![0u8; cap];
         let mut pos = 0usize;
-        let r = lzma_easy_buffer_encode(preset, check, ptr::null(), data.as_ptr(), data.len(), out.as_mut_ptr(), &mut pos, cap);
+        let r = lzma_easy_buffer_encode(
+            preset,
+            check,
+            ptr::null(),
+            data.as_ptr(),
+            data.len(),
+            out.as_mut_ptr(),
+            &mut pos,
+            cap,
+        );
         assert_eq!(r, LZMA_OK, "easy encode");
         out.truncate(pos);
         out
@@ -418,7 +506,15 @@ pub fn raw_encode(chain: &Chain, data: &[u8]) -> Vec<u8> {
         let cap = lzma_stream_buffer_bound(data.len()) + 64;
         let mut out = vec![0u8; cap];
         let mut pos = 0usize;
-        let r = lzma_raw_buffer_encode(chain.ptr(), ptr::null(), data.as_ptr(), data.len(), out.as_mut_ptr(), &mut pos, cap);
+        let r = lzma_raw_buffer_encode(
+            chain.ptr(),
+            ptr::null(),
+            data.as_ptr(),
+            data.len(),
+            out.as_mut_ptr(),
+            &mut pos,
+            cap,
+        );
         assert_eq!(r, LZMA_OK, "raw encode");
         out.truncate(pos);
         out
@@ -512,7 +608,11 @@ impl Decoder {
         self.st.s.avail_out = out.len();
         // SAFETY: pointers describe live slices for the duration of the call.
         let r = unsafe { lzma_code(&mut *self.st.s, action) };
-        (r, input.len() - self.st.s.avail_in, out.len() - self.st.s.avail_out)
+        (
+            r,
+            input.len() - self.st.s.avail_in,
+            out.len() - self.st.s.avail_out,
+        )
     }
     pub fn get_check(&self) -> c_int {
         // SAFETY: valid stream.
@@ -536,12 +636,27 @@ impl Decoder {
 }
 
 /// `lzma_stream_buffer_decode`: `(ret, in_pos, out_pos, memlimit_after)`.
-pub fn stream_buffer_decode(memlimit: u64, flags: u32, input: &[u8], out: &mut [u8]) -> (c_int, usize, usize, u64) {
+pub fn stream_buffer_decode(
+    memlimit: u64,
+    flags: u32,
+    input: &[u8],
+    out: &mut [u8],
+) -> (c_int, usize, usize, u64) {
     let mut ml = memlimit;
     let (mut ip, mut op) = (0usize, 0usize);
     // SAFETY: valid slices.
     let r = unsafe {
-        lzma_stream_buffer_decode(&mut ml, flags, ptr::null(), input.as_ptr(), &mut ip, input.len(), out.as_mut_ptr(), &mut op, out.len())
+        lzma_stream_buffer_decode(
+            &mut ml,
+            flags,
+            ptr::null(),
+            input.as_ptr(),
+            &mut ip,
+            input.len(),
+            out.as_mut_ptr(),
+            &mut op,
+            out.len(),
+        )
     };
     (r, ip, op, ml)
 }
@@ -551,7 +666,16 @@ pub fn raw_buffer_decode(chain: &Chain, input: &[u8], out: &mut [u8]) -> (c_int,
     let (mut ip, mut op) = (0usize, 0usize);
     // SAFETY: valid slices.
     let r = unsafe {
-        lzma_raw_buffer_decode(chain.ptr(), ptr::null(), input.as_ptr(), &mut ip, input.len(), out.as_mut_ptr(), &mut op, out.len())
+        lzma_raw_buffer_decode(
+            chain.ptr(),
+            ptr::null(),
+            input.as_ptr(),
+            &mut ip,
+            input.len(),
+            out.as_mut_ptr(),
+            &mut op,
+            out.len(),
+        )
     };
     (r, ip, op)
 }
@@ -562,7 +686,9 @@ pub struct Stream {
 }
 impl Stream {
     pub fn new() -> Stream {
-        Stream { s: Box::new(lzma_stream::new()) }
+        Stream {
+            s: Box::new(lzma_stream::new()),
+        }
     }
 }
 impl Default for Stream {

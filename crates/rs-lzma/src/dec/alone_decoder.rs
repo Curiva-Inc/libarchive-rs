@@ -29,8 +29,10 @@ pub struct AloneDecoder {
 impl AloneDecoder {
     /// `lzma_alone_decoder_init`.
     pub fn new(memlimit: u64, picky: bool) -> AloneDecoder {
-        let mut options = LzmaOptions::default();
-        options.dict_size = 0;
+        let options = LzmaOptions {
+            dict_size: 0,
+            ..LzmaOptions::default()
+        };
         AloneDecoder {
             next: None,
             sequence: Seq::Properties,

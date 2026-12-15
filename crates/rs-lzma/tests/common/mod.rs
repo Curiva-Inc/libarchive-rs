@@ -106,7 +106,7 @@ pub fn drive<D: Dec>(
         output.extend_from_slice(&buf[..uo]);
         match ret {
             0 => {}
-            2 | 3 | 4 => checks.push(d.check()),
+            2..=4 => checks.push(d.check()),
             1 => {
                 checks.push(d.check());
                 break;
@@ -151,6 +151,23 @@ pub fn rs_filter(s: &o::Spec) -> Filter {
                 opt.lp = *lp;
                 opt.pb = *pb;
             }
+            Filter {
+                id: *id,
+                options: FilterOptions::Lzma(opt),
+            }
+        }
+        o::Spec::LzmaDict {
+            id,
+            preset,
+            dict_size,
+            dict,
+        } => {
+            let mut opt = LzmaOptions::default();
+            assert!(!lzma_lzma_preset(&mut opt, *preset));
+            if let Some(d) = dict_size {
+                opt.dict_size = *d;
+            }
+            opt.preset_dict = dict.clone();
             Filter {
                 id: *id,
                 options: FilterOptions::Lzma(opt),
@@ -608,5 +625,210 @@ pub fn lzip_member(data: &[u8], ver: u8, dict_log2: u8) -> Vec<u8> {
         let member = (v.len() + 8) as u64;
         v.extend_from_slice(&member.to_le_bytes());
     }
+    v
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Hand-built .xz files (to reach structural paths: unsupported checks, odd size fields, index errors, ...).
+// ---------------------------------------------------------------------------------------------------------
+
+use rs_lzma::common::crc32::lzma_crc32;
+use rs_lzma::common::vli::lzma_vli_encode_single;
+
+pub fn vli(v: u64) -> Vec<u8> {
+    let mut b = [0u8; 10];
+    let mut p = 0;
+    assert_eq!(lzma_vli_encode_single(v, &mut b, &mut p), Ret::Ok);
+    b[..p].to_vec()
+}
+
+pub struct BlockSpec {
+    /// Raw LZMA2 payload (output of the oracle raw encoder with `lz2(preset)`).
+    pub payload: Vec<u8>,
+    pub uncompressed: u64,
+    /// Put compressed/uncompressed sizes in the block header.
+    pub sizes_in_header: (bool, bool),
+    /// Override the sizes written in the header (compressed, uncompressed).
+    pub size_override: (Option<u64>, Option<u64>),
+    /// Check field bytes (len must equal `lzma_check_size`).
+    pub check_bytes: Vec<u8>,
+    /// Extra filter before LZMA2: (id, props).
+    pub pre_filters: Vec<(u64, Vec<u8>)>,
+    pub lzma2_dict_prop: u8,
+}
+
+pub fn check_size(id: u32) -> usize {
+    [0usize, 4, 4, 4, 8, 8, 8, 16, 16, 16, 32, 32, 32, 64, 64, 64][id as usize]
+}
+
+pub fn block_header(b: &BlockSpec) -> Vec<u8> {
+    let mut h = vec![0u8, 0u8];
+    let nf = b.pre_filters.len() + 1;
+    let mut flags = (nf - 1) as u8;
+    if b.sizes_in_header.0 {
+        flags |= 0x40;
+    }
+    if b.sizes_in_header.1 {
+        flags |= 0x80;
+    }
+    h[1] = flags;
+    if b.sizes_in_header.0 {
+        // unpadded compressed size = payload (the block data without header/padding/check)
+        h.extend(vli(b.size_override.0.unwrap_or(b.payload.len() as u64)));
+    }
+    if b.sizes_in_header.1 {
+        h.extend(vli(b.size_override.1.unwrap_or(b.uncompressed)));
+    }
+    for (id, props) in &b.pre_filters {
+        h.extend(vli(*id));
+        h.extend(vli(props.len() as u64));
+        h.extend_from_slice(props);
+    }
+    h.extend(vli(0x21));
+    h.extend(vli(1));
+    h.push(b.lzma2_dict_prop);
+    while !(h.len() + 4).is_multiple_of(4) {
+        h.push(0);
+    }
+    h[0] = ((h.len() + 4) / 4 - 1) as u8;
+    let crc = lzma_crc32(&h, 0);
+    h.extend_from_slice(&crc.to_le_bytes());
+    h
+}
+
+pub fn stream_header(check: u32) -> Vec<u8> {
+    let mut v = vec![0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00, 0x00, check as u8];
+    let crc = lzma_crc32(&v[6..8], 0);
+    v.extend_from_slice(&crc.to_le_bytes());
+    v
+}
+
+pub fn build_xz(blocks: &[BlockSpec], check: u32) -> Vec<u8> {
+    let mut out = stream_header(check);
+    let mut records = Vec::new();
+    for b in blocks {
+        let h = block_header(b);
+        let mut body = h.clone();
+        body.extend_from_slice(&b.payload);
+        let unpadded = body.len() + check_size(check);
+        while !body.len().is_multiple_of(4) {
+            body.push(0);
+        }
+        body.extend_from_slice(&b.check_bytes);
+        out.extend(body);
+        records.push((unpadded as u64, b.uncompressed));
+    }
+    let mut idx = vec![0u8];
+    idx.extend(vli(records.len() as u64));
+    for (u, c) in &records {
+        idx.extend(vli(*u));
+        idx.extend(vli(*c));
+    }
+    while !(idx.len() + 4).is_multiple_of(4) {
+        idx.push(0);
+    }
+    let crc = lzma_crc32(&idx, 0);
+    idx.extend_from_slice(&crc.to_le_bytes());
+    let backward = (idx.len() / 4 - 1) as u32;
+    out.extend(idx);
+    let mut f = Vec::new();
+    f.extend_from_slice(&backward.to_le_bytes());
+    f.push(0);
+    f.push(check as u8);
+    let crc = lzma_crc32(&f, 0);
+    out.extend_from_slice(&crc.to_le_bytes());
+    out.extend(f);
+    out.extend_from_slice(b"YZ");
+    out
+}
+
+/// Real check bytes for `data` (computed with this crate's checks, which are verified against the oracle).
+pub fn real_check(check: u32, data: &[u8]) -> Vec<u8> {
+    use rs_lzma::common::check::CheckState;
+    let mut s = CheckState::new(Check(check));
+    s.update(Check(check), data);
+    s.finish(Check(check));
+    s.buffer[..check_size(check)].to_vec()
+}
+
+pub fn simple_block(data: &[u8], check: u32) -> BlockSpec {
+    let payload = o::raw_encode(&o::Chain::new(&[lz2(3)]), data);
+    BlockSpec {
+        payload,
+        uncompressed: data.len() as u64,
+        sizes_in_header: (false, false),
+        size_override: (None, None),
+        check_bytes: real_check(check, data),
+        pre_filters: vec![],
+        lzma2_dict_prop: 16,
+    }
+}
+
+/// Best-effort CRC repair for a (possibly mutated) .xz: stream header, footer, first block header, index.
+pub fn fix_crcs(v: &mut [u8]) {
+    if v.len() >= 12 {
+        let c = lzma_crc32(&v[6..8], 0);
+        v[8..12].copy_from_slice(&c.to_le_bytes());
+    }
+    if v.len() >= 24 {
+        let n = v.len();
+        let c = lzma_crc32(&v[n - 8..n - 2], 0);
+        v[n - 12..n - 8].copy_from_slice(&c.to_le_bytes());
+        let bs = u32::from_le_bytes([v[n - 8], v[n - 7], v[n - 6], v[n - 5]]) as usize;
+        let isz = (bs + 1) * 4;
+        if isz + 24 <= n {
+            let start = n - 12 - isz;
+            let c = lzma_crc32(&v[start..n - 16], 0);
+            v[n - 16..n - 12].copy_from_slice(&c.to_le_bytes());
+        }
+    }
+    if v.len() > 24 && v[12] != 0 {
+        let hs = (v[12] as usize + 1) * 4;
+        if 12 + hs <= v.len() {
+            let c = lzma_crc32(&v[12..12 + hs - 4], 0);
+            v[12 + hs - 4..12 + hs].copy_from_slice(&c.to_le_bytes());
+        }
+    }
+}
+
+/// Data with long matches at many distances so that dictionary wrap-around, overlapping copies and the
+/// wrapped `dict_repeat` branch are exercised with small dictionaries.
+pub fn wrap_payload(n: usize, seed: u64) -> Vec<u8> {
+    let mut r = Rng(seed | 1);
+    let base = text_sample(6000, seed);
+    let mut v: Vec<u8> = Vec::with_capacity(n + 600);
+    while v.len() < n {
+        match r.below(5) {
+            0 if v.len() > 20 => {
+                let dist = 1 + r.below(v.len().min(70_000));
+                let len = 2 + r.below(300);
+                for _ in 0..len {
+                    let b = v[v.len() - dist];
+                    v.push(b);
+                }
+            }
+            1 => {
+                let p = r.below(base.len() - 300);
+                let l = r.below(300);
+                v.extend_from_slice(&base[p..p + l]);
+            }
+            2 => {
+                let b = r.next() as u8;
+                for _ in 0..r.below(500) {
+                    v.push(b);
+                }
+            }
+            3 => {
+                for _ in 0..r.below(40) {
+                    v.push(r.next() as u8);
+                }
+            }
+            _ => {
+                let p = r.below(base.len() - 100);
+                v.extend_from_slice(&base[p..p + 64]);
+            }
+        }
+    }
+    v.truncate(n);
     v
 }

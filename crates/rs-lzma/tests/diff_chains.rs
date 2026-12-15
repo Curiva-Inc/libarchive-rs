@@ -277,3 +277,150 @@ fn memusage_matches_for_many_options() {
         }
     }
 }
+
+#[test]
+fn small_dictionaries_wrap_around() {
+    let data = wrap_payload(250_000, 5);
+    for dict in [4096u32, 4097, 4111, 5000, 8192, 65536, 100_000] {
+        for (name, specs) in [
+            (
+                "lzma1",
+                vec![o::Spec::Lzma {
+                    id: 0x4000000000000001,
+                    preset: 6,
+                    dict_size: Some(dict),
+                    lc_lp_pb: None,
+                }],
+            ),
+            (
+                "lzma2",
+                vec![o::Spec::Lzma {
+                    id: 0x21,
+                    preset: 4,
+                    dict_size: Some(dict),
+                    lc_lp_pb: None,
+                }],
+            ),
+            (
+                "lzma1-lc0lp2pb0",
+                vec![o::Spec::Lzma {
+                    id: 0x4000000000000001,
+                    preset: 3,
+                    dict_size: Some(dict),
+                    lc_lp_pb: Some((0, 2, 0)),
+                }],
+            ),
+            (
+                "lzma2-lc4pb4",
+                vec![o::Spec::Lzma {
+                    id: 0x21,
+                    preset: 2,
+                    dict_size: Some(dict),
+                    lc_lp_pb: Some((4, 0, 4)),
+                }],
+            ),
+        ] {
+            let raw = o::raw_encode(&o::Chain::new(&specs), &data);
+            for &(ic, oc) in &[(0usize, 0usize), (1, 4096), (4096, 7), (7, 1000), (0, 1)] {
+                if oc == 1 && dict > 8192 {
+                    continue;
+                }
+                compare(
+                    &format!("wrap-{name}-d{dict}"),
+                    o_raw_dec(specs.clone()),
+                    rs_raw_dec(specs.clone()),
+                    &raw,
+                    ic,
+                    oc,
+                    1 << 22,
+                );
+            }
+            // and through the .xz container (LZMA2 only) and .lzma container (LZMA1 only)
+            if specs[0].clone() != lz2(0) {
+                if let o::Spec::Lzma { id: 0x21, .. } = &specs[0] {
+                    let c = o::Chain::new(&specs);
+                    let xz = o::stream_encode(&c, 4, &data[..120_000]);
+                    compare(
+                        &format!("wrap-xz-{name}-d{dict}"),
+                        o_stream_dec(u64::MAX, 0),
+                        rs_stream_dec(u64::MAX, 0),
+                        &xz,
+                        4096,
+                        4096,
+                        1 << 22,
+                    );
+                }
+            }
+        }
+        let a = o::alone_encode(4, Some(dict), &data[..150_000]);
+        compare(
+            &format!("wrap-alone-d{dict}"),
+            o_alone_dec(u64::MAX),
+            rs_alone_dec(u64::MAX),
+            &a,
+            0,
+            0,
+            1 << 22,
+        );
+        compare(
+            &format!("wrap-alone-d{dict}-b"),
+            o_alone_dec(u64::MAX),
+            rs_alone_dec(u64::MAX),
+            &a,
+            7,
+            4096,
+            1 << 22,
+        );
+    }
+}
+
+#[test]
+fn preset_dictionaries() {
+    let dict = text_sample(10_000, 77);
+    let data = {
+        let mut d = text_sample(30_000, 78);
+        d.extend_from_slice(&dict[3000..7000]);
+        d.extend_from_slice(&dict[..2000]);
+        d
+    };
+    for id in [0x4000000000000001u64, 0x21] {
+        for dsize in [None, Some(4096u32), Some(6000), Some(1 << 20)] {
+            for preset in [0u32, 3, 6] {
+                let specs = vec![o::Spec::LzmaDict {
+                    id,
+                    preset,
+                    dict_size: dsize,
+                    dict: dict.clone(),
+                }];
+                let raw = o::raw_encode(&o::Chain::new(&specs), &data);
+                for &(ic, oc) in &SCHEDULES[..6] {
+                    compare(
+                        &format!("presetdict-{id:x}-{dsize:?}-p{preset}"),
+                        o_raw_dec(specs.clone()),
+                        rs_raw_dec(specs.clone()),
+                        &raw,
+                        ic,
+                        oc,
+                        1 << 22,
+                    );
+                }
+                // decoding without the dictionary must also match (typically data error)
+                let nodict = vec![o::Spec::Lzma {
+                    id,
+                    preset,
+                    dict_size: dsize,
+                    lc_lp_pb: None,
+                }];
+                compare(
+                    &format!("nodict-{id:x}-{dsize:?}-p{preset}"),
+                    o_raw_dec(nodict.clone()),
+                    rs_raw_dec(nodict),
+                    &raw,
+                    0,
+                    0,
+                    1 << 22,
+                );
+            }
+        }
+    }
+}

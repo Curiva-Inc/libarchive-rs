@@ -580,9 +580,7 @@ impl LzmaDecoder {
                 Seq::IsRep1 => {
                     let b = bit!(IS_REP1 + state as usize, Seq::IsRep1);
                     if !b {
-                        let distance = rep1;
-                        rep1 = rep0;
-                        rep0 = distance;
+                        std::mem::swap(&mut rep1, &mut rep0);
                         state = update_long_rep(state);
                         seq = Seq::RepLenChoice;
                     } else {

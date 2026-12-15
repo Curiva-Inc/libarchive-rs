@@ -1,11 +1,25 @@
-//! >= 2,000 fixed-seed mutations per sample, compared call-by-call (ret, consumed, produced) and byte-for-byte
-//! against liblzma 5.4.5 under tiny/odd buffer sizes.
+//! At least 2,000 fixed-seed mutations per sample, compared call-by-call (ret, consumed, produced) and byte-for-byte
+//! with liblzma 5.4.5 under tiny/odd buffer sizes.
 mod common;
 use common::*;
 use lzma_oracle as o;
 
 const UNLIMITED: u64 = u64::MAX;
-const MUTATIONS: usize = 2000;
+const DEFAULT_MUTATIONS: usize = 2000;
+
+/// `LZMA_MUTATIONS` raises the per-sample count and `LZMA_SEED` perturbs every sample's seed (soak runs).
+fn mutations() -> usize {
+    std::env::var("LZMA_MUTATIONS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(DEFAULT_MUTATIONS)
+}
+fn seed_xor() -> u64 {
+    std::env::var("LZMA_SEED")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0)
+}
 const XZ_FLAGS: [u32; 8] = [
     0,
     0x08,        // CONCATENATED
@@ -37,14 +51,14 @@ fn xz_focus(xz: &[u8]) -> Option<(usize, usize)> {
 }
 
 fn run_sample(name: &str, kind: &Kind, base: &[u8], seed: u64) {
-    let mut r = Rng(seed);
+    let mut r = Rng(seed ^ seed_xor().wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let focus = match kind {
         Kind::Xz => xz_focus(base),
         Kind::Alone => Some((13.min(base.len()), base.len())),
         _ => None,
     };
     // the unmutated sample first, every schedule
-    for i in 0..=MUTATIONS {
+    for i in 0..=mutations() {
         let input = if i == 0 {
             base.to_vec()
         } else {
@@ -52,7 +66,7 @@ fn run_sample(name: &str, kind: &Kind, base: &[u8], seed: u64) {
         };
         let (ic, oc) = SCHEDULES[r.below(SCHEDULES.len())];
         let label = format!("{name}-{i}");
-        let max_out = 1 << 23;
+        let max_out = 1 << 20;
         match kind {
             Kind::Xz | Kind::Garbage => {
                 let flags = XZ_FLAGS[r.below(XZ_FLAGS.len())];
@@ -321,5 +335,93 @@ fn mutate_lzip() {
             &cat,
             0x1220 + ver as u64,
         );
+    }
+}
+
+#[test]
+fn mutate_small_dictionaries_and_preset_dicts() {
+    let data = wrap_payload(14_000, 9);
+    for (name, spec) in [
+        (
+            "lzma1-d4096",
+            o::Spec::Lzma {
+                id: 0x4000000000000001,
+                preset: 5,
+                dict_size: Some(4096),
+                lc_lp_pb: None,
+            },
+        ),
+        (
+            "lzma2-d4096",
+            o::Spec::Lzma {
+                id: 0x21,
+                preset: 5,
+                dict_size: Some(4096),
+                lc_lp_pb: None,
+            },
+        ),
+        (
+            "lzma1-d5000-lp1",
+            o::Spec::Lzma {
+                id: 0x4000000000000001,
+                preset: 2,
+                dict_size: Some(5000),
+                lc_lp_pb: Some((1, 1, 1)),
+            },
+        ),
+        (
+            "lzma2-d4111",
+            o::Spec::Lzma {
+                id: 0x21,
+                preset: 1,
+                dict_size: Some(4111),
+                lc_lp_pb: None,
+            },
+        ),
+        (
+            "lzma1-presetdict",
+            o::Spec::LzmaDict {
+                id: 0x4000000000000001,
+                preset: 3,
+                dict_size: Some(8192),
+                dict: text_sample(3000, 4),
+            },
+        ),
+        (
+            "lzma2-presetdict",
+            o::Spec::LzmaDict {
+                id: 0x21,
+                preset: 3,
+                dict_size: Some(8192),
+                dict: text_sample(3000, 4),
+            },
+        ),
+    ] {
+        let chain = vec![spec];
+        let raw = o::raw_encode(&o::Chain::new(&chain), &data);
+        run_sample(
+            &format!("small-{name}"),
+            &Kind::Raw(chain),
+            &raw,
+            0x4400 + raw.len() as u64,
+        );
+    }
+}
+
+#[test]
+fn garbage_alone_with_huge_dictionaries() {
+    for dict in [0xFFFF_FFFFu32, 0xF000_0000, 0x4000_0000, 0x0100_0000, 0] {
+        for usize_ in [u64::MAX, 0u64, 1, 100, 1 << 37, (1 << 38) + 5] {
+            let mut h = vec![0x5Du8];
+            h.extend_from_slice(&dict.to_le_bytes());
+            h.extend_from_slice(&usize_.to_le_bytes());
+            h.extend_from_slice(&random_sample(300, dict as u64 ^ usize_));
+            run_sample(
+                &format!("alone-huge-{dict:x}-{usize_:x}"),
+                &Kind::Alone,
+                &h,
+                0x7000 + dict as u64,
+            );
+        }
     }
 }
