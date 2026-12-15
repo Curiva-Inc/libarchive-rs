@@ -16,6 +16,15 @@
 //!   (`perm` table entries) see zeros here.
 
 #![forbid(unsafe_code)]
+// The port keeps the C loop shapes (index loops, explicit swaps, `x - 1 >= y`) so it can be
+// diffed against bzip2 1.0.8 line by line; these style lints would obscure that.
+#![allow(
+    clippy::needless_range_loop,
+    clippy::manual_swap,
+    clippy::int_plus_one,
+    clippy::manual_rotate,
+    clippy::manual_clamp
+)]
 
 mod blocksort;
 mod bzlib;

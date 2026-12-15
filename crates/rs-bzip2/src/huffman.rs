@@ -119,7 +119,13 @@ pub fn hb_make_code_lengths(len: &mut [u8], freq: &[i32], alpha_size: usize, max
 }
 
 /// C: bzip2-1.0.8/huffman.c:131 `BZ2_hbAssignCodes`.
-pub fn hb_assign_codes(code: &mut [i32], length: &[u8], min_len: i32, max_len: i32, alpha_size: usize) {
+pub fn hb_assign_codes(
+    code: &mut [i32],
+    length: &[u8],
+    min_len: i32,
+    max_len: i32,
+    alpha_size: usize,
+) {
     let mut vec = 0i32;
     for n in min_len..=max_len {
         for i in 0..alpha_size {
