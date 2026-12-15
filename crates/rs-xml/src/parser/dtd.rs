@@ -183,7 +183,12 @@ impl Parser {
     /// Parse one complete `<!DOCTYPE ...>` token.
     pub(super) fn parse_doctype(&mut self, tok: &[u8]) -> Result<(), ErrorKind> {
         let mut c = Dc { d: tok, p: 9 };
-        c.req_ws()?;
+        if self.mode == Mode::Libxml2 {
+            // libxml2 2.9 (xmlParseDocTypeDecl) uses SKIP_BLANKS here: `<!DOCTYPEa>` is accepted.
+            c.ws();
+        } else {
+            c.req_ws()?;
+        }
         self.name(&mut c)?;
         let had_ws = c.ws();
         if matches!(c.peek(), Some(b'S') | Some(b'P')) {
