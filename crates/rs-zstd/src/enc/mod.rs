@@ -5,19 +5,10 @@ pub mod fse;
 pub mod hist;
 pub mod huf;
 pub mod literals;
+pub mod sequences;
 pub mod util;
 
-/// Encoder error codes (names follow `ZSTD_ErrorCode`).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum ZErr {
-    Generic,
-    DstSizeTooSmall,
-    SrcSizeWrong,
-    TableLogTooLarge,
-    MaxSymbolValueTooLarge,
-    MaxSymbolValueTooSmall,
-    CorruptionDetected,
-}
+pub use crate::common::error::ErrorCode as ZErr;
 
 pub type Res<T> = Result<T, ZErr>;
 
