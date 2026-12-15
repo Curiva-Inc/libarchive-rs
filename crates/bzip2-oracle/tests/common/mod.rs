@@ -1,4 +1,10 @@
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    clippy::collapsible_if,
+    clippy::too_many_arguments,
+    clippy::vec_init_then_push,
+    clippy::manual_is_multiple_of
+)]
 //! Shared helpers for the differential tests: deterministic corpus, and
 //! lock-step wrappers that run libbz2 and rs-bzip2 side by side and assert
 //! that every single call returns identical results.
@@ -518,7 +524,7 @@ pub fn drive_decode(
     let mut p = DPair::new(small, ctx);
     let mut pos = 0usize;
     let mut guard = 0usize;
-    let mut last = rs_bzip2::BZ_OK;
+    let mut last;
     loop {
         let end = (pos + in_chunk).min(data.len());
         let window = &data[pos..end];

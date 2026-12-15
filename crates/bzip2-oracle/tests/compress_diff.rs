@@ -104,10 +104,8 @@ fn block_boundary_sizes() {
     for k in 1..=9usize {
         for (name, data) in boundary_corpus(k) {
             for bs in [k as i32, 9, 1] {
-                if bs == 9 && k == 9 || bs == 1 && k == 1 {
-                    if bs != k as i32 {
-                        continue;
-                    }
+                if (bs == 9 && k == 9 || bs == 1 && k == 1) && bs != k as i32 {
+                    continue;
                 }
                 for wf in WFS {
                     jobs.push((bs, wf, name.clone(), data.clone()));
