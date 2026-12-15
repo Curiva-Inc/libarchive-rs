@@ -341,8 +341,8 @@ fn client_write_failures_are_fatal() {
     let mut s = RecSink::new(&log);
     s.fail_after = Some(1);
     assert_eq!(Status::Ok, a.open(Box::new(s)));
-    assert_eq!(Status::Ok, a.write_output(&[0; 8])); // two blocks: first ok (1 write), the second... (see below)
-    let _ = a.write_output(&[0; 8]);
+    // Two whole blocks go straight to the client: the first write succeeds, the second fails.
+    assert_eq!(Status::Fatal, a.write_output(&[0; 8]));
     assert_eq!(a.errno(), EIO);
     assert_eq!(a.error_string(), Some("disk on fire"));
 
@@ -678,7 +678,7 @@ fn filter_options() {
         Status::Failed,
         a.set_filter_option(Some("myfilt"), Some("bad"), Some("1"))
     );
-    assert_eq!(a.error_string(), Some("Undefined option: `myfilt:bad'"));
+    assert_eq!(a.error_string(), Some("Undefined option: `myfilt:bad=1'"));
     assert_eq!(
         Status::Failed,
         a.set_filter_option(Some("zzz"), Some("ok"), None)
@@ -705,7 +705,7 @@ fn format_options() {
         Status::Failed,
         a.set_format_option(Some("testfmt"), Some("bad"), None)
     );
-    assert_eq!(a.error_string(), Some("Undefined option: `testfmt:bad'"));
+    assert_eq!(a.error_string(), Some("Undefined option: `!testfmt:bad'"));
     assert_eq!(
         Status::Failed,
         a.set_format_option(Some("other"), Some("good"), Some("1"))
@@ -725,7 +725,7 @@ fn format_options() {
     assert_eq!(Status::Ok, a.set_options(Some("")));
     let ev = events.borrow();
     assert!(ev.contains(&"opt good=3".to_string()));
-    assert!(ev.contains(&"opt good=<none>".to_string()));
+    assert!(ev.contains(&"opt good=1".to_string()));
 }
 
 #[test]

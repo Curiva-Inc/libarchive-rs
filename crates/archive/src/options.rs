@@ -171,8 +171,7 @@ pub fn archive_set_options<T: DerefMut<Target = Archive>>(
         let ((module, opt, val), rest) = parse_option(cur);
         s = rest;
 
-        let ignore_wrong_module =
-            module.is_none() && (opt == Some("__ignore_wrong_module_name__"));
+        let ignore_wrong_module = module.is_none() && (opt == Some("__ignore_wrong_module_name__"));
         if ignore_wrong_module {
             // Ignore module name error.
             if val.is_some() {

@@ -551,12 +551,10 @@ impl ArchiveWrite {
     pub fn free_format(&mut self) -> Status {
         match self.format.take() {
             None => Status::Ok,
-            Some(mut f) => {
-                match f.imp.take() {
-                    Some(mut imp) => imp.free(self),
-                    None => Status::Ok,
-                }
-            }
+            Some(mut f) => match f.imp.take() {
+                Some(mut imp) => imp.free(self),
+                None => Status::Ok,
+            },
         }
     }
 
