@@ -1,0 +1,13 @@
+[package]
+name = "charset-oracle"
+description = "Dev-only oracle: glibc iconv(3) externs plus the pinned libarchive archive_string.c compiled as C."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+
+[dependencies]
+
+[dev-dependencies]
+rs-charset = { path = "../rs-charset" }
