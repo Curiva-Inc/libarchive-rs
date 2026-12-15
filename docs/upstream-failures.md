@@ -1,0 +1,106 @@
+# Upstream `libarchive_test` failures, by owning module
+
+Headline metric: `cargo xtask upstream-tests --lib rust --suite libarchive` (the unchanged upstream C runner linked
+against `crates/archive-capi`) versus the C oracle baseline of 642 pass / 689 (`docs/oracle.md`).
+
+Measured on `port/capi` at its merge with `main` (c3531f4 + disk, tar, rfilters, wfilters, sevenzip merged):
+
+    TOTAL libarchive/rust: 689 tests: 333 pass, 295 fail, 49 skip, 12 timeout
+
+Measured on a scratch integration branch that additionally merged every `port/*` branch that had work at the time
+(cpio, zip, iso, iso-read, xarmtree, rar, bzip2, charset, zstd-enc) plus the capi disk/match wiring below:
+
+    TOTAL libarchive/rust: 689 tests: 429 pass, 211 fail, 45 skip, 4 timeout     (before the AE_SET fix: +1)
+
+The 4 skips more/less than C (47) are `xar` (reader reports "unsupported on this platform"), and
+`read_format_rar_unicode_CP932` (needs the charset locale model below).
+
+## What `archive-capi` owns and has done
+
+* all 453 public symbols (`tests/symbols.rs` compares `nm -D` of the cdylib with `symbols.txt`);
+* `archive_read_disk_*`, `archive_write_disk_*`, `archive_read_extract2`, `archive_match_*` are wired to
+  `archive::disk` / `archive::match_`;
+* the ~35 private symbols the upstream runner links (`--features test-internals`, enabled by xtask).
+
+Known capi-side gaps (small):
+
+| Gap | Tests |
+| --- | --- |
+| `struct archive_mstring` is opaque (a hidden pointer in word 0); tests poking `aes_set` / `aes_utf8.s` need the C layout | `archive_string_update_utf8_utf8`, `archive_string_update_utf8_koi8` |
+| non-UTF-8 file names given to `archive_read_open_filename` are converted lossily | none observed |
+
+## Failures owned by format / filter / charset workers
+
+Counts are tests that FAIL or TIME OUT in the main-only run (`307` rows; a test is listed once, under the first
+matching owner; the split is by test name and first error line, so treat it as a work list, not a proof).
+
+### zip (reader+writer): 111
+
+Owner: `archive::read::format::zip`, `archive::write::format::zip` (+ `7zip` for `read_format_7zip_encryption_header`). Also `read_format_zip_*`, `compat_zip_*`, `write_format_zip*`, `zip_filename_encoding_*`.
+
+`archive_write_set_format_by_name_zip`, `archive_write_set_format_filter_by_ext_jar`, `archive_write_set_format_filter_by_ext_zip`, `archive_write_set_format_filter_by_no_ext_def_zip`, `compat_zip_1`, `compat_zip_2`, `compat_zip_3`, `compat_zip_4`, `compat_zip_5`, `compat_zip_6`, `compat_zip_7`, `compat_zip_8`, `read_format_7zip_encryption_header`, `read_format_zip`, `read_format_zip_7z_deflate`, `read_format_zip_7z_lzma`, `read_format_zip_bz2_hang_on_invalid`, `read_format_zip_bzip2_multi`, `read_format_zip_bzip2_multi_blockread`, `read_format_zip_bzip2_one_file`, `read_format_zip_bzip2_one_file_blockread`, `read_format_zip_comment_stored`, `read_format_zip_encryption_data`, `read_format_zip_encryption_header`, `read_format_zip_encryption_partially`, `read_format_zip_extra_padding`, `read_format_zip_filename_CP866_CP1251`, `read_format_zip_filename_CP866_KOI8R`, `read_format_zip_filename_CP866_UTF8`, `read_format_zip_filename_CP932_CP932`, `read_format_zip_filename_CP932_UTF8`, `read_format_zip_filename_CP932_eucJP`, `read_format_zip_filename_KOI8R_CP1251`, `read_format_zip_filename_KOI8R_CP866`, `read_format_zip_filename_KOI8R_UTF8`, `read_format_zip_filename_KOI8R_UTF8_2`, `read_format_zip_filename_UTF8_CP1251`, `read_format_zip_filename_UTF8_CP866`, `read_format_zip_filename_UTF8_CP932`, `read_format_zip_filename_UTF8_KOI8R`, `read_format_zip_filename_UTF8_UTF8`, `read_format_zip_filename_UTF8_UTF8_ru`, `read_format_zip_filename_UTF8_eucJP`, `read_format_zip_high_compression`, `read_format_zip_high_compression2`, `read_format_zip_jar`, `read_format_zip_lzma_alone_leak`, `read_format_zip_lzma_multi`, `read_format_zip_lzma_multi_blockread`, `read_format_zip_lzma_one_file`, `read_format_zip_lzma_one_file_blockread`, `read_format_zip_lzma_stream_end`, `read_format_zip_lzma_stream_end_blockread`, `read_format_zip_mac_metadata`, `read_format_zip_malformed`, `read_format_zip_msdos`, `read_format_zip_nested`, `read_format_zip_nofiletype`, `read_format_zip_padded1`, `read_format_zip_padded2`, `read_format_zip_padded3`, `read_format_zip_ppmd8_crash_1`, `read_format_zip_ppmd8_crash_2`, `read_format_zip_ppmd_multi`, `read_format_zip_ppmd_multi_blockread`, `read_format_zip_ppmd_one_file`, `read_format_zip_ppmd_one_file_blockread`, `read_format_zip_sfx`, `read_format_zip_traditional_encryption_data`, `read_format_zip_utf8_paths`, `read_format_zip_winzip_aes128`, `read_format_zip_winzip_aes256`, `read_format_zip_winzip_aes256_large`, `read_format_zip_winzip_aes256_stored`, `read_format_zip_with_invalid_traditional_eocd`, `read_format_zip_xz_multi`, `read_format_zip_xz_multi_blockread`, `read_format_zip_zip64a`, `read_format_zip_zip64b`, `read_format_zip_zstd_multi`, `read_format_zip_zstd_multi_blockread`, `read_format_zip_zstd_one_file`, `read_format_zip_zstd_one_file_blockread`, `write_format_zip`, `write_format_zip64`, `write_format_zip64_stream`, `write_format_zip_compression_bzip2`, `write_format_zip_compression_lzmaxz`, `write_format_zip_compression_store`, `write_format_zip_compression_zstd`, `write_format_zip_empty`, `write_format_zip_empty_zip64`, `write_format_zip_file`, `write_format_zip_file_zip64`, `write_format_zip_large`, `write_format_zip_size_unset`, `write_format_zip_stream`, `write_format_zip_traditional_pkware_encryption`, `write_format_zip_windows_path`, `write_format_zip_winzip_aes128_encryption`, `write_format_zip_winzip_aes256_encryption`, `write_format_zip_zip64_oversize`, `write_read_format_zip`, `write_read_format_zip64`, `write_read_format_zip64_improved_streaming`, `write_read_format_zip_improved_streaming`, `zip_filename_encoding_CP932`, `zip_filename_encoding_EUCJP`, `zip_filename_encoding_KOI8R`, `zip_filename_encoding_UTF8`, `zip_filename_encoding_ru_RU_CP1251`
+
+### rar: 88
+
+Owner: `archive::read::format::rar` / `rar5` (`read_format_rar*`, `read_set_format`, `read_set_wrong_format`, `archive_read_multiple_data_objects` use RAR as the second format).
+
+`read_format_rar4_encrypted`, `read_format_rar4_encrypted_filenames`, `read_format_rar4_solid_encrypted_filenames`, `read_format_rar5_arm_filter`, `read_format_rar5_arm_filter_on_window_boundary`, `read_format_rar5_bad_window_size_in_multiarchive_file`, `read_format_rar5_blake2`, `read_format_rar5_block_by_block`, `read_format_rar5_block_size_is_too_small`, `read_format_rar5_compressed`, `read_format_rar5_data_ready_pointer_leak`, `read_format_rar5_decode_number_out_of_bounds_read`, `read_format_rar5_different_solid_window_size`, `read_format_rar5_different_window_size`, `read_format_rar5_different_winsize_on_merge`, `read_format_rar5_distance_overflow`, `read_format_rar5_encrypted`, `read_format_rar5_encrypted_filenames`, `read_format_rar5_extra_field_version`, `read_format_rar5_extract_win32`, `read_format_rar5_fileattr`, `read_format_rar5_hardlink`, `read_format_rar5_invalid_dict_reference`, `read_format_rar5_invalidhash_and_validhtime_exfld`, `read_format_rar5_leftshift1`, `read_format_rar5_leftshift2`, `read_format_rar5_multiarchive_skip_all`, `read_format_rar5_multiarchive_skip_all_but_first`, `read_format_rar5_multiarchive_skip_all_but_second`, `read_format_rar5_multiarchive_solid_extr_all`, `read_format_rar5_multiarchive_solid_skip_all`, `read_format_rar5_multiarchive_solid_skip_all_but_first`, `read_format_rar5_multiarchive_solid_skip_all_but_last`, `read_format_rar5_multiarchive_solid_skip_all_but_scnd`, `read_format_rar5_multiarchive_solid_skip_all_but_third`, `read_format_rar5_multiple_files`, `read_format_rar5_multiple_files_solid`, `read_format_rar5_nonempty_dir_data`, `read_format_rar5_nonempty_dir_stream`, `read_format_rar5_only_crypt_exfld`, `read_format_rar5_only_unsupported_exfld`, `read_format_rar5_owner`, `read_format_rar5_read_data_block_uninitialized_offset`, `read_format_rar5_readtables_overflow`, `read_format_rar5_set_format`, `read_format_rar5_sfx`, `read_format_rar5_solid_encrypted`, `read_format_rar5_solid_encrypted_filenames`, `read_format_rar5_solid_skip_all`, `read_format_rar5_solid_skip_all_but_first`, `read_format_rar5_solid_skip_all_but_last`, `read_format_rar5_solid_skip_all_but_second`, `read_format_rar5_stored`, `read_format_rar5_stored_skip_all`, `read_format_rar5_stored_skip_all_but_first`, `read_format_rar5_stored_skip_all_in_part`, `read_format_rar5_stored_skip_in_part`, `read_format_rar5_symlink`, `read_format_rar5_truncated_huff`, `read_format_rar5_window_buf_and_size_desync`, `read_format_rar_basic`, `read_format_rar_binary`, `read_format_rar_compress_best`, `read_format_rar_compress_normal`, `read_format_rar_encryption_data`, `read_format_rar_encryption_header`, `read_format_rar_encryption_partially`, `read_format_rar_endarc_huge`, `read_format_rar_filter`, `read_format_rar_invalid1`, `read_format_rar_multi_lzss_blocks`, `read_format_rar_multivolume`, `read_format_rar_multivolume_seek_data`, `read_format_rar_multivolume_seek_multiple_files`, `read_format_rar_multivolume_skip`, `read_format_rar_multivolume_stored_file`, `read_format_rar_multivolume_stored_file_skip`, `read_format_rar_multivolume_uncompressed_files`, `read_format_rar_noeof`, `read_format_rar_overflow`, `read_format_rar_ppmd_lzss_conversion`, `read_format_rar_ppmd_use_after_free`, `read_format_rar_ppmd_use_after_free2`, `read_format_rar_set_format`, `read_format_rar_sfx`, `read_format_rar_subblock`, `read_format_rar_unicode_UTF8`, `read_format_rar_windows`
+
+### mtree (reader+writer): 40
+
+Owner: `read::format::mtree`, `write::format::mtree` (+ `archive_write_set_format_by_name_mtree*`, `write_format_mtree*`).
+
+`archive_write_set_format_by_name_mtree`, `archive_write_set_format_by_name_mtree_classic`, `read_format_mtree`, `read_format_mtree_crash747`, `read_format_mtree_filenames_only`, `read_format_mtree_nochange`, `read_format_mtree_nomagic_v1_form`, `read_format_mtree_nomagic_v2_form`, `read_format_mtree_nomagic_v2_netbsd_form`, `read_format_mtree_nonexistent_contents_file`, `read_format_mtree_noprint`, `read_format_mtree_tab`, `write_format_mtree`, `write_format_mtree_absolute_path`, `write_format_mtree_classic`, `write_format_mtree_classic_indent`, `write_format_mtree_digests_md5_digest_set_empty_data`, `write_format_mtree_digests_md5_digest_set_no_data`, `write_format_mtree_digests_md5_digest_set_non_empty_data`, `write_format_mtree_digests_no_digests_set_empty_data`, `write_format_mtree_digests_no_digests_set_no_data`, `write_format_mtree_digests_no_digests_set_non_empty_data`, `write_format_mtree_digests_rmd160_digest_set_empty_data`, `write_format_mtree_digests_rmd160_digest_set_no_data`, `write_format_mtree_digests_rmd160_digest_set_non_empty_data`, `write_format_mtree_digests_sha1_digest_set_empty_data`, `write_format_mtree_digests_sha1_digest_set_no_data`, `write_format_mtree_digests_sha1_digest_set_non_empty_data`, `write_format_mtree_digests_sha256_digest_set_empty_data`, `write_format_mtree_digests_sha256_digest_set_no_data`, `write_format_mtree_digests_sha256_digest_set_non_empty_data`, `write_format_mtree_digests_sha384_digest_set_empty_data`, `write_format_mtree_digests_sha384_digest_set_no_data`, `write_format_mtree_digests_sha384_digest_set_non_empty_data`, `write_format_mtree_digests_sha512_digest_set_empty_data`, `write_format_mtree_digests_sha512_digest_set_no_data`, `write_format_mtree_digests_sha512_digest_set_non_empty_data`, `write_format_mtree_no_leading_dotslash`, `write_format_mtree_no_separator`, `write_format_mtree_quoted_filename`
+
+### charset: locale model (see below): 34
+
+Owner: `archive::string` locale model (`Locale::{Utf8,C}` only) and `sconv`; writers pass once the locale charset is honoured.
+
+`gnutar_filename_encoding_CP1251_UTF8`, `gnutar_filename_encoding_CP932_UTF8`, `gnutar_filename_encoding_EUCJP_CP932`, `gnutar_filename_encoding_EUCJP_UTF8`, `gnutar_filename_encoding_KOI8R_CP866`, `gnutar_filename_encoding_KOI8R_UTF8`, `pax_filename_encoding_CP1251`, `pax_filename_encoding_CP932`, `pax_filename_encoding_EUCJP`, `pax_filename_encoding_KOI8R`, `read_format_cpio_filename_CP866_CP1251`, `read_format_cpio_filename_CP866_KOI8R`, `read_format_cpio_filename_KOI8R_CP1251`, `read_format_cpio_filename_KOI8R_CP866`, `read_format_cpio_filename_UTF8_CP1251`, `read_format_cpio_filename_UTF8_CP866`, `read_format_cpio_filename_UTF8_CP932`, `read_format_cpio_filename_UTF8_KOI8R`, `read_format_cpio_filename_UTF8_eucJP`, `read_format_cpio_filename_eucJP_CP932`, `read_format_gtar_filename_CP866_CP1251`, `read_format_gtar_filename_CP866_KOI8R`, `read_format_gtar_filename_KOI8R_CP1251`, `read_format_gtar_filename_KOI8R_CP866`, `read_format_gtar_filename_eucJP_CP932`, `read_format_lha_filename`, `read_format_tar_filename`, `read_format_ustar_filename`, `ustar_filename_encoding_CP1251_UTF8`, `ustar_filename_encoding_CP932_UTF8`, `ustar_filename_encoding_EUCJP_CP932`, `ustar_filename_encoding_EUCJP_UTF8`, `ustar_filename_encoding_KOI8R_CP866`, `ustar_filename_encoding_KOI8R_UTF8`
+
+### iso9660 (reader+writer): 21
+
+Owner: `read::format::iso9660`, `write::format::iso9660`, plus the `iso9660:*` option handling.
+
+`archive_write_set_format_by_name_cd9660`, `archive_write_set_format_by_name_iso`, `archive_write_set_format_by_name_iso9660`, `archive_write_set_format_filter_by_ext_iso`, `read_format_iso_Z`, `read_format_iso_multi_extent`, `read_format_iso_xorriso`, `read_format_isojoliet_bz2`, `read_format_isojoliet_long`, `read_format_isojoliet_rr`, `read_format_isojoliet_versioned`, `read_format_isorr_bz2`, `read_format_isorr_ce`, `read_format_isorr_new_bz2`, `read_format_isorr_rr_moved`, `read_format_isozisofs_bz2`, `write_format_iso9660`, `write_format_iso9660_boot`, `write_format_iso9660_empty`, `write_format_iso9660_filename`, `write_format_iso9660_zisofs`
+
+### iso9660 options: 6
+
+Owner: `archive_{read,write}_set_{format_,}option(s)` expect "iso9660" to be a known module name (iso9660 reader/writer options).
+
+`archive_read_set_format_option`, `archive_read_set_option`, `archive_read_set_options`, `archive_write_set_format_option`, `archive_write_set_option`, `archive_write_set_options`
+
+### other: 3
+
+Owner: see the names below; all three need the RAR reader.
+
+`archive_read_multiple_data_objects`, `read_set_format`, `read_set_wrong_format`
+
+### archive-capi internals (mstring layout): 2
+
+Owner: `archive-capi` (above).
+
+`archive_string_update_utf8_koi8`, `archive_string_update_utf8_utf8`
+
+### xar writer: 1
+
+Owner: `write::format::xar`.
+
+`archive_write_set_format_by_name_xar`
+
+### cab: 1
+
+Owner: `read::format::cab` file-name conversion (locale model).
+
+`read_format_cab_filename`
+
+## Locale model (cross-cutting, owner: string/sconv)
+
+About 40 tests (`*_filename_encoding_*`, `read_format_{cpio,gtar,zip,tar,ustar,lha,cab}_filename*`,
+`read_format_rar_unicode_CP932`) `setlocale()` to `ru_RU.KOI8-R`, `ru_RU.CP1251`, `ru_RU.CP866`, `ja_JP.eucJP`,
+`ja_JP.SJIS` (compiled by xtask into `out-upstream/locales`) and expect conversions between the archive charset
+and that locale charset. `archive-capi` mirrors the process `LC_CTYPE` into `archive::string::set_locale` before
+every entry point (`handle::sync_locale`), but `archive::string::Locale` only has `Utf8` and `C`, so every
+non-UTF-8 locale is treated as UTF-8. Needed: a `Locale` carrying a charset name (`nl_langinfo(CODESET)`), used by
+`locale_charset()` and by the MBS<->WCS helpers (`mbrtowc` of a single-byte / eucJP / SJIS locale). capi will map
+`setlocale`'s name to that charset as soon as the variant exists (one function: `sync_locale`).
