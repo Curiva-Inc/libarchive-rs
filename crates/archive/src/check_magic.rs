@@ -129,9 +129,13 @@ mod tests {
             "header/data"
         );
         assert_eq!(
-            write_all_states(ARCHIVE_STATE_ANY | ARCHIVE_STATE_FATAL),
-            "new/header/data/eof/closed/fatal"
+            write_all_states(
+                ARCHIVE_STATE_NEW | ARCHIVE_STATE_EOF | ARCHIVE_STATE_CLOSED | ARCHIVE_STATE_FATAL
+            ),
+            "new/eof/closed/fatal"
         );
+        // Unnamed bits render as "??", exactly as state_name() does in C.
+        assert_eq!(write_all_states(0x40 | ARCHIVE_STATE_DATA), "data/??");
     }
 
     #[test]
