@@ -1,5 +1,6 @@
 //! Dev-only oracle: system libexpat (2.6.x) through hand-declared externs.
 //! Returns the same `rs_xml::Event` shapes the port produces, un-coalesced (one event per expat callback).
+#![allow(clippy::unnecessary_cast)] // c_char is i8 on some targets, u8 on this one
 use rs_xml::Event;
 use std::ffi::{c_char, c_int, c_void, CStr};
 
@@ -50,7 +51,11 @@ extern "C" fn on_start(ud: *mut c_void, name: *const c_char, atts: *mut *const c
         attrs.push((s(n), s(v)));
         i += 2;
     }
-    ev.push(Event::Start { name: s(name), attrs, empty: false });
+    ev.push(Event::Start {
+        name: s(name),
+        attrs,
+        empty: false,
+    });
 }
 extern "C" fn on_end(ud: *mut c_void, name: *const c_char) {
     // SAFETY: see on_start.
@@ -95,7 +100,11 @@ pub fn parse_chunks(chunks: &[&[u8]], max_amp: Option<f32>, threshold: Option<u6
         }
         XML_ParserFree(p);
     }
-    Outcome { events, error, error_byte }
+    Outcome {
+        events,
+        error,
+        error_byte,
+    }
 }
 
 /// Whole document in one `XML_Parse(.., isFinal=1)` call.

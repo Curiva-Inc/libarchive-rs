@@ -186,6 +186,11 @@ cargo xtask upstream-tests [--lib c-oracle|rust] [--suite libarchive|tar|cpio|ca
   libarchive suite against `target/release/libarchive_capi.a` (else `.so`), and for tool suites runs the Rust binaries
   `target/release/{bsdtar,bsdcpio,bsdcat,bsdunzip}`. It fails with a clear message when `crates/archive-capi` does not
   exist yet, and a tool suite is reported as unavailable (and counted as failure) when its binary is missing.
+  The libarchive runner also references ~35 private (non-header) symbols (`archive_string_*`, `archive_mstring_*`,
+  `__archive_pathmatch`, `__archive_cmdline_*`, `__archive_digest`, `__archive_read_ahead`, ...); xtask therefore builds
+  `archive-capi` with `--features archive-capi/test-internals`, which exports them. A normal build exports exactly the
+  453 functions of `archive.h` / `archive_entry.h` (`crates/archive-capi/tests/symbols.rs` checks the set against
+  `crates/archive-capi/symbols.txt`). Per-module triage of the remaining failures: `docs/upstream-failures.md`.
 
 ## 6. Baseline: the C oracle on this host
 

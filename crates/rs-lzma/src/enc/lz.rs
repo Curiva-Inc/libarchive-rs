@@ -26,7 +26,11 @@ const fn gen_hash_table() -> [u32; 256] {
         let mut r = i as u32;
         let mut j = 0;
         while j < 8 {
-            r = if r & 1 != 0 { (r >> 1) ^ 0xEDB8_8320 } else { r >> 1 };
+            r = if r & 1 != 0 {
+                (r >> 1) ^ 0xEDB8_8320
+            } else {
+                r >> 1
+            };
             j += 1;
         }
         t[i] = r;
@@ -263,7 +267,11 @@ impl Mf {
             self.move_pending();
             return None;
         }
-        Some((len_limit, self.read_pos as usize, self.read_pos.wrapping_add(self.offset)))
+        Some((
+            len_limit,
+            self.read_pos as usize,
+            self.read_pos.wrapping_add(self.offset),
+        ))
     }
 
     #[inline(always)]
@@ -306,7 +314,10 @@ impl Mf {
                 let len = memcmplen(buf, pb, cur, 1, len_limit);
                 if len_best < len {
                     len_best = len;
-                    matches[n] = Match { len, dist: delta - 1 };
+                    matches[n] = Match {
+                        len,
+                        dist: delta - 1,
+                    };
                     n += 1;
                     if len == len_limit {
                         return n as u32;
@@ -316,9 +327,28 @@ impl Mf {
         }
     }
 
-    fn call_hc_find(&mut self, len_limit: u32, pos: u32, cur: usize, cur_match: u32, matches: &mut [Match], mc: u32, len_best: u32) -> u32 {
+    #[allow(clippy::too_many_arguments)]
+    fn call_hc_find(
+        &mut self,
+        len_limit: u32,
+        pos: u32,
+        cur: usize,
+        cur_match: u32,
+        matches: &mut [Match],
+        mc: u32,
+        len_best: u32,
+    ) -> u32 {
         let mut son = std::mem::take(&mut self.son);
-        let added = self.hc_find_func(len_limit, pos, cur, cur_match, self.depth, &mut son, &mut matches[mc as usize..], len_best);
+        let added = self.hc_find_func(
+            len_limit,
+            pos,
+            cur,
+            cur_match,
+            self.depth,
+            &mut son,
+            &mut matches[mc as usize..],
+            len_best,
+        );
         self.son = son;
         self.move_pos();
         mc + added
@@ -357,7 +387,8 @@ impl Mf {
             }
             let pair = ((cyclic_pos
                 .wrapping_sub(delta)
-                .wrapping_add(if delta > cyclic_pos { cyclic_size } else { 0 })) as usize)
+                .wrapping_add(if delta > cyclic_pos { cyclic_size } else { 0 }))
+                as usize)
                 << 1;
             let pb = cur - delta as usize;
             let mut len = len0.min(len1);
@@ -365,7 +396,10 @@ impl Mf {
                 len = memcmplen(buf, pb, cur, len + 1, len_limit);
                 if len_best < len {
                     len_best = len;
-                    matches[n] = Match { len, dist: delta - 1 };
+                    matches[n] = Match {
+                        len,
+                        dist: delta - 1,
+                    };
                     n += 1;
                     if len == len_limit {
                         son[ptr1] = son[pair];
@@ -389,7 +423,15 @@ impl Mf {
     }
 
     // C: lz_encoder_mf.c:bt_skip_func
-    fn bt_skip_func(&self, len_limit: u32, pos: u32, cur: usize, mut cur_match: u32, mut depth: u32, son: &mut [u32]) {
+    fn bt_skip_func(
+        &self,
+        len_limit: u32,
+        pos: u32,
+        cur: usize,
+        mut cur_match: u32,
+        mut depth: u32,
+        son: &mut [u32],
+    ) {
         let cyclic_pos = self.cyclic_pos;
         let cyclic_size = self.cyclic_size;
         let buf = &self.buffer;
@@ -408,7 +450,8 @@ impl Mf {
             }
             let pair = ((cyclic_pos
                 .wrapping_sub(delta)
-                .wrapping_add(if delta > cyclic_pos { cyclic_size } else { 0 })) as usize)
+                .wrapping_add(if delta > cyclic_pos { cyclic_size } else { 0 }))
+                as usize)
                 << 1;
             let pb = cur - delta as usize;
             let mut len = len0.min(len1);
@@ -434,9 +477,28 @@ impl Mf {
         }
     }
 
-    fn call_bt_find(&mut self, len_limit: u32, pos: u32, cur: usize, cur_match: u32, matches: &mut [Match], mc: u32, len_best: u32) -> u32 {
+    #[allow(clippy::too_many_arguments)]
+    fn call_bt_find(
+        &mut self,
+        len_limit: u32,
+        pos: u32,
+        cur: usize,
+        cur_match: u32,
+        matches: &mut [Match],
+        mc: u32,
+        len_best: u32,
+    ) -> u32 {
         let mut son = std::mem::take(&mut self.son);
-        let added = self.bt_find_func(len_limit, pos, cur, cur_match, self.depth, &mut son, &mut matches[mc as usize..], len_best);
+        let added = self.bt_find_func(
+            len_limit,
+            pos,
+            cur,
+            cur_match,
+            self.depth,
+            &mut son,
+            &mut matches[mc as usize..],
+            len_best,
+        );
         self.son = son;
         self.move_pos();
         mc + added
@@ -464,7 +526,9 @@ impl Mf {
         let temp = HASH_TABLE[b[cur] as usize] ^ b[cur + 1] as u32;
         let hash_2_value = temp & HASH_2_MASK;
         let hash_3_value = (temp ^ ((b[cur + 2] as u32) << 8)) & HASH_3_MASK;
-        let hash_value = (temp ^ ((b[cur + 2] as u32) << 8) ^ (HASH_TABLE[b[cur + 3] as usize] << 5)) & self.hash_mask;
+        let hash_value =
+            (temp ^ ((b[cur + 2] as u32) << 8) ^ (HASH_TABLE[b[cur + 3] as usize] << 5))
+                & self.hash_mask;
         (hash_2_value, hash_3_value, hash_value)
     }
 
@@ -472,7 +536,9 @@ impl Mf {
 
     // C: lz_encoder_mf.c:lzma_mf_hc3_find
     fn hc3_find(&mut self, matches: &mut [Match]) -> u32 {
-        let Some((len_limit, cur, pos)) = self.header(false, 3) else { return 0 };
+        let Some((len_limit, cur, pos)) = self.header(false, 3) else {
+            return 0;
+        };
         let mut matches_count = 0u32;
         let (hash_2_value, hash_value) = self.hash3(cur);
         let delta2 = pos.wrapping_sub(self.hash[hash_2_value as usize]);
@@ -481,15 +547,32 @@ impl Mf {
         self.hash[(FIX_3_HASH_SIZE + hash_value) as usize] = pos;
         let mut len_best = 2;
         if delta2 < self.cyclic_size && self.buffer[cur - delta2 as usize] == self.buffer[cur] {
-            len_best = memcmplen(&self.buffer, cur - delta2 as usize, cur, len_best, len_limit);
-            matches[0] = Match { len: len_best, dist: delta2 - 1 };
+            len_best = memcmplen(
+                &self.buffer,
+                cur - delta2 as usize,
+                cur,
+                len_best,
+                len_limit,
+            );
+            matches[0] = Match {
+                len: len_best,
+                dist: delta2 - 1,
+            };
             matches_count = 1;
             if len_best == len_limit {
                 self.hc_skip(cur_match);
                 return 1;
             }
         }
-        self.call_hc_find(len_limit, pos, cur, cur_match, matches, matches_count, len_best)
+        self.call_hc_find(
+            len_limit,
+            pos,
+            cur,
+            cur_match,
+            matches,
+            matches_count,
+            len_best,
+        )
     }
 
     // C: lz_encoder_mf.c:lzma_mf_hc3_skip
@@ -517,7 +600,9 @@ impl Mf {
 
     // C: lz_encoder_mf.c:lzma_mf_hc4_find
     fn hc4_find(&mut self, matches: &mut [Match]) -> u32 {
-        let Some((len_limit, cur, pos)) = self.header(false, 4) else { return 0 };
+        let Some((len_limit, cur, pos)) = self.header(false, 4) else {
+            return 0;
+        };
         let mut matches_count = 0u32;
         let (hash_2_value, hash_3_value, hash_value) = self.hash4(cur);
         let mut delta2 = pos.wrapping_sub(self.hash[hash_2_value as usize]);
@@ -533,14 +618,23 @@ impl Mf {
             matches[0].dist = delta2 - 1;
             matches_count = 1;
         }
-        if delta2 != delta3 && delta3 < self.cyclic_size && self.buffer[cur - delta3 as usize] == self.buffer[cur] {
+        if delta2 != delta3
+            && delta3 < self.cyclic_size
+            && self.buffer[cur - delta3 as usize] == self.buffer[cur]
+        {
             len_best = 3;
             matches[matches_count as usize].dist = delta3 - 1;
             matches_count += 1;
             delta2 = delta3;
         }
         if matches_count != 0 {
-            len_best = memcmplen(&self.buffer, cur - delta2 as usize, cur, len_best, len_limit);
+            len_best = memcmplen(
+                &self.buffer,
+                cur - delta2 as usize,
+                cur,
+                len_best,
+                len_limit,
+            );
             matches[matches_count as usize - 1].len = len_best;
             if len_best == len_limit {
                 self.hc_skip(cur_match);
@@ -550,7 +644,15 @@ impl Mf {
         if len_best < 3 {
             len_best = 3;
         }
-        self.call_hc_find(len_limit, pos, cur, cur_match, matches, matches_count, len_best)
+        self.call_hc_find(
+            len_limit,
+            pos,
+            cur,
+            cur_match,
+            matches,
+            matches_count,
+            len_best,
+        )
     }
 
     // C: lz_encoder_mf.c:lzma_mf_hc4_skip
@@ -579,7 +681,9 @@ impl Mf {
 
     // C: lz_encoder_mf.c:lzma_mf_bt2_find
     fn bt2_find(&mut self, matches: &mut [Match]) -> u32 {
-        let Some((len_limit, cur, pos)) = self.header(true, 2) else { return 0 };
+        let Some((len_limit, cur, pos)) = self.header(true, 2) else {
+            return 0;
+        };
         let hash_value = self.buffer[cur] as u32 | ((self.buffer[cur + 1] as u32) << 8);
         let cur_match = self.hash[hash_value as usize];
         self.hash[hash_value as usize] = pos;
@@ -606,7 +710,9 @@ impl Mf {
 
     // C: lz_encoder_mf.c:lzma_mf_bt3_find
     fn bt3_find(&mut self, matches: &mut [Match]) -> u32 {
-        let Some((len_limit, cur, pos)) = self.header(true, 3) else { return 0 };
+        let Some((len_limit, cur, pos)) = self.header(true, 3) else {
+            return 0;
+        };
         let mut matches_count = 0u32;
         let (hash_2_value, hash_value) = self.hash3(cur);
         let delta2 = pos.wrapping_sub(self.hash[hash_2_value as usize]);
@@ -615,15 +721,32 @@ impl Mf {
         self.hash[(FIX_3_HASH_SIZE + hash_value) as usize] = pos;
         let mut len_best = 2;
         if delta2 < self.cyclic_size && self.buffer[cur - delta2 as usize] == self.buffer[cur] {
-            len_best = memcmplen(&self.buffer, cur, cur - delta2 as usize, len_best, len_limit);
-            matches[0] = Match { len: len_best, dist: delta2 - 1 };
+            len_best = memcmplen(
+                &self.buffer,
+                cur,
+                cur - delta2 as usize,
+                len_best,
+                len_limit,
+            );
+            matches[0] = Match {
+                len: len_best,
+                dist: delta2 - 1,
+            };
             matches_count = 1;
             if len_best == len_limit {
                 self.bt_skip(len_limit, pos, cur, cur_match);
                 return 1;
             }
         }
-        self.call_bt_find(len_limit, pos, cur, cur_match, matches, matches_count, len_best)
+        self.call_bt_find(
+            len_limit,
+            pos,
+            cur,
+            cur_match,
+            matches,
+            matches_count,
+            len_best,
+        )
     }
 
     // C: lz_encoder_mf.c:lzma_mf_bt3_skip
@@ -647,7 +770,9 @@ impl Mf {
 
     // C: lz_encoder_mf.c:lzma_mf_bt4_find
     fn bt4_find(&mut self, matches: &mut [Match]) -> u32 {
-        let Some((len_limit, cur, pos)) = self.header(true, 4) else { return 0 };
+        let Some((len_limit, cur, pos)) = self.header(true, 4) else {
+            return 0;
+        };
         let mut matches_count = 0u32;
         let (hash_2_value, hash_3_value, hash_value) = self.hash4(cur);
         let mut delta2 = pos.wrapping_sub(self.hash[hash_2_value as usize]);
@@ -663,14 +788,23 @@ impl Mf {
             matches[0].dist = delta2 - 1;
             matches_count = 1;
         }
-        if delta2 != delta3 && delta3 < self.cyclic_size && self.buffer[cur - delta3 as usize] == self.buffer[cur] {
+        if delta2 != delta3
+            && delta3 < self.cyclic_size
+            && self.buffer[cur - delta3 as usize] == self.buffer[cur]
+        {
             len_best = 3;
             matches[matches_count as usize].dist = delta3 - 1;
             matches_count += 1;
             delta2 = delta3;
         }
         if matches_count != 0 {
-            len_best = memcmplen(&self.buffer, cur, cur - delta2 as usize, len_best, len_limit);
+            len_best = memcmplen(
+                &self.buffer,
+                cur,
+                cur - delta2 as usize,
+                len_best,
+                len_limit,
+            );
             matches[matches_count as usize - 1].len = len_best;
             if len_best == len_limit {
                 self.bt_skip(len_limit, pos, cur, cur_match);
@@ -680,7 +814,15 @@ impl Mf {
         if len_best < 3 {
             len_best = 3;
         }
-        self.call_bt_find(len_limit, pos, cur, cur_match, matches, matches_count, len_best)
+        self.call_bt_find(
+            len_limit,
+            pos,
+            cur,
+            cur_match,
+            matches,
+            matches_count,
+            len_best,
+        )
     }
 
     // C: lz_encoder_mf.c:lzma_mf_bt4_skip
@@ -753,9 +895,13 @@ pub fn lz_encoder_prepare(mf: &mut Mf, lz_options: &LzOptions) -> bool {
         reserve /= 2;
     }
     reserve = reserve.wrapping_add(
-        ((lz_options.before_size + lz_options.match_len_max + lz_options.after_size) / 2) as u32 + (1u32 << 19),
+        ((lz_options.before_size + lz_options.match_len_max + lz_options.after_size) / 2) as u32
+            + (1u32 << 19),
     );
-    mf.size = mf.keep_size_before.wrapping_add(reserve).wrapping_add(mf.keep_size_after);
+    mf.size = mf
+        .keep_size_before
+        .wrapping_add(reserve)
+        .wrapping_add(mf.keep_size_after);
 
     mf.match_len_max = lz_options.match_len_max as u32;
     mf.nice_len = lz_options.nice_len as u32;
@@ -847,7 +993,11 @@ pub fn lzma_lz_encoder_memusage(lz_options: &LzOptions) -> u64 {
 
 impl LzEncoder {
     /// `lzma_lz_encoder_init` after the inner coder has been created and `lz_options` filled.
-    pub fn new(lz: Box<dyn LzCode>, lz_options: &LzOptions, next: Option<Box<dyn NextCoder>>) -> Result<LzEncoder, Ret> {
+    pub fn new(
+        lz: Box<dyn LzCode>,
+        lz_options: &LzOptions,
+        next: Option<Box<dyn NextCoder>>,
+    ) -> Result<LzEncoder, Ret> {
         let mut mf = Mf::empty();
         if lz_encoder_prepare(&mut mf, lz_options) {
             return Err(Ret::OptionsError);
@@ -866,7 +1016,8 @@ impl LzEncoder {
         debug_assert!(mf.write_pos > move_offset);
         let move_size = (mf.write_pos - move_offset) as usize;
         debug_assert!(move_offset as usize + move_size <= mf.size as usize);
-        mf.buffer.copy_within(move_offset as usize..move_offset as usize + move_size, 0);
+        mf.buffer
+            .copy_within(move_offset as usize..move_offset as usize + move_size, 0);
         mf.offset += move_offset;
         mf.read_pos -= move_offset;
         mf.read_limit -= move_offset;
@@ -885,10 +1036,20 @@ impl LzEncoder {
         match &mut self.next {
             None => {
                 bufcpy(input, in_pos, &mut self.mf.buffer[..size], &mut write_pos);
-                ret = if action != Action::Run && *in_pos == input.len() { Ret::StreamEnd } else { Ret::Ok };
+                ret = if action != Action::Run && *in_pos == input.len() {
+                    Ret::StreamEnd
+                } else {
+                    Ret::Ok
+                };
             }
             Some(next) => {
-                ret = next.code(input, in_pos, &mut self.mf.buffer[..size], &mut write_pos, action);
+                ret = next.code(
+                    input,
+                    in_pos,
+                    &mut self.mf.buffer[..size],
+                    &mut write_pos,
+                    action,
+                );
             }
         }
         self.mf.write_pos = write_pos as u32;
@@ -924,7 +1085,14 @@ impl LzEncoder {
 
 impl NextCoder for LzEncoder {
     // C: lz_encoder.c:lz_encode
-    fn code(&mut self, input: &[u8], in_pos: &mut usize, out: &mut [u8], out_pos: &mut usize, action: Action) -> Ret {
+    fn code(
+        &mut self,
+        input: &[u8],
+        in_pos: &mut usize,
+        out: &mut [u8],
+        out_pos: &mut usize,
+        action: Action,
+    ) -> Ret {
         let out_size = out.len();
         while *out_pos < out_size && (*in_pos < input.len() || action != Action::Run) {
             if self.mf.action == Action::Run && self.mf.read_pos >= self.mf.read_limit {

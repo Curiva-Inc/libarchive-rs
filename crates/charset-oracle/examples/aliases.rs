@@ -1,3 +1,4 @@
+#![allow(clippy::for_kv_map)]
 use charset_oracle::*;
 use std::collections::BTreeMap;
 // signature: decode of probes + encode of probes via UTF-32BE

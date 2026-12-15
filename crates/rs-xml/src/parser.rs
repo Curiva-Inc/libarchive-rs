@@ -2,9 +2,9 @@
 //! switched on by [`Mode`].
 
 use crate::chars::{decode, is_name_char, is_name_start, is_ws, Ch};
-use dtd::Dtd;
 use crate::error::{Error, ErrorKind};
 use crate::Event;
+use dtd::Dtd;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
@@ -163,7 +163,7 @@ pub struct Parser {
     pending: Vec<u8>,
     cdata_buf: Vec<u8>,
     has_cdata: bool,
-    pub(crate) dtd: Dtd,
+    dtd: Dtd,
     decl: Option<XmlDecl>,
     direct: u64,
     indirect: u64,
@@ -171,7 +171,6 @@ pub struct Parser {
     restart: bool,
     cdata: bool,
     amp_charref: bool,
-    more_len: usize,
     /// Model of expat's input buffer (capacity, consumed offset, end offset) and its re-parse deferral heuristic.
     eb: ExpatBuf,
 }
@@ -273,7 +272,6 @@ impl Parser {
             restart: false,
             cdata: false,
             amp_charref: false,
-            more_len: 0,
             eb: ExpatBuf::default(),
         }
     }
@@ -300,7 +298,10 @@ impl Parser {
             return Err(e);
         }
         if self.fin {
-            return Err(Error { kind: ErrorKind::Finished, offset: self.base + self.bpos as u64 });
+            return Err(Error {
+                kind: ErrorKind::Finished,
+                offset: self.base + self.bpos as u64,
+            });
         }
         self.total_in += data.len() as u64;
         if self.total_in > self.limits.max_input {
@@ -309,7 +310,9 @@ impl Parser {
         match self.enc {
             Enc::Utf8 => self.buf.extend_from_slice(data),
             Enc::Latin1 => latin1_to_utf8(data, &mut self.buf),
-            Enc::Ascii => self.buf.extend(data.iter().map(|&b| if b >= 0x80 { 0xFF } else { b })),
+            Enc::Ascii => self
+                .buf
+                .extend(data.iter().map(|&b| if b >= 0x80 { 0xFF } else { b })),
         }
         if data.is_empty() && !is_final {
             return Ok(());
@@ -317,8 +320,12 @@ impl Parser {
         self.fin = is_final;
         let model = self.mode == Mode::Expat && !data.is_empty();
         if model && self.eb.defer(data.len(), is_final) {
-            // expat would not even try to tokenize yet
+            // expat would not even try to tokenize yet; the deferral never lets the backlog exceed ~2x the last
+            // parse, so a backlog beyond twice `max_token` can only be an oversized token
             self.fin = false;
+            if self.buf.len() - self.bpos > self.limits.max_token.saturating_mul(2) {
+                return Err(self.fail(ErrorKind::TooLarge));
+            }
             return Ok(());
         }
         let start_pos = self.bpos;
@@ -355,7 +362,10 @@ impl Parser {
     }
 
     fn fail(&mut self, kind: ErrorKind) -> Error {
-        let e = Error { kind, offset: self.base + self.bpos as u64 };
+        let e = Error {
+            kind,
+            offset: self.base + self.bpos as u64,
+        };
         self.failed = Some(e);
         e
     }
@@ -427,7 +437,11 @@ impl Parser {
             Mode::Expat => {
                 let total = self.direct + self.indirect;
                 if total > self.limits.amp_threshold {
-                    let f = if self.direct == 0 { f32::INFINITY } else { total as f32 / self.direct as f32 };
+                    let f = if self.direct == 0 {
+                        f32::INFINITY
+                    } else {
+                        total as f32 / self.direct as f32
+                    };
                     if f > self.limits.amp_factor {
                         return Err(ErrorKind::Amplification);
                     }
@@ -435,7 +449,9 @@ impl Parser {
             }
             Mode::Libxml2 => {
                 let x = self.x2_expanded;
-                if x > self.limits.amp_threshold && x as f64 > self.limits.amp_factor as f64 * self.direct as f64 {
+                if x > self.limits.amp_threshold
+                    && x as f64 > self.limits.amp_factor as f64 * self.direct as f64
+                {
                     return Err(ErrorKind::Amplification);
                 }
             }
@@ -504,7 +520,11 @@ impl Parser {
         let t = std::mem::take(&mut self.pending);
         let blank = t.iter().all(|&b| is_ws(b));
         let s = lossy(&t);
-        self.events.push_back(if blank { Event::Whitespace(s) } else { Event::Text(s) });
+        self.events.push_back(if blank {
+            Event::Whitespace(s)
+        } else {
+            Event::Text(s)
+        });
     }
 
     /// End the current libxml2 text / CDATA node.
@@ -671,7 +691,11 @@ impl Parser {
         // p at "<!-"; the second dash decides
         let a = &d[p..];
         if a.len() < 4 {
-            return if b"<!--".starts_with(a) { Err(Fail::More) } else { Err(ErrorKind::InvalidToken.into()) };
+            return if b"<!--".starts_with(a) {
+                Err(Fail::More)
+            } else {
+                Err(ErrorKind::InvalidToken.into())
+            };
         }
         if &a[..4] != b"<!--" {
             return Err(ErrorKind::InvalidToken.into());

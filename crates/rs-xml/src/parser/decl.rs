@@ -82,7 +82,6 @@ fn decl_expat(body: &[u8]) -> Option<DeclParts> {
     }
     let version = lossy(val);
     let mut encoding = None;
-    let standalone;
     let Some((mut name, mut val)) = pseudo(body, &mut p)? else {
         return Some((version, None, None));
     };
@@ -102,7 +101,7 @@ fn decl_expat(body: &[u8]) -> Option<DeclParts> {
     if name != b"standalone" {
         return None;
     }
-    standalone = Some(match val {
+    let standalone = Some(match val {
         b"yes" => true,
         b"no" => false,
         _ => return None,
@@ -260,9 +259,8 @@ impl Parser {
                 },
                 Mode::Libxml2 => match up.as_str() {
                     "UTF-8" | "UTF8" => Enc::Utf8,
-                    "ISO-8859-1" | "ISO8859-1" | "ISO_8859-1" | "ISO88591" | "ISO-LATIN-1" | "LATIN1" | "LATIN-1" | "L1" => {
-                        Enc::Latin1
-                    }
+                    "ISO-8859-1" | "ISO8859-1" | "ISO_8859-1" | "ISO88591" | "ISO-LATIN-1"
+                    | "LATIN1" | "LATIN-1" | "L1" => Enc::Latin1,
                     "US-ASCII" | "ASCII" => Enc::Ascii,
                     _ => return Err(ErrorKind::UnknownEncoding),
                 },
@@ -270,7 +268,11 @@ impl Parser {
             self.enc = enc;
         }
         self.dtd.standalone = standalone == Some(true);
-        self.decl = Some(XmlDecl { version, encoding, standalone });
+        self.decl = Some(XmlDecl {
+            version,
+            encoding,
+            standalone,
+        });
         Ok(())
     }
 }

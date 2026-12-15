@@ -102,7 +102,11 @@ impl Parser {
         const KW: &[u8] = b"<!DOCTYPE";
         let a = &d[p..];
         if a.len() < KW.len() {
-            return if KW.starts_with(a) { Err(Fail::More) } else { Err(ErrorKind::InvalidToken.into()) };
+            return if KW.starts_with(a) {
+                Err(Fail::More)
+            } else {
+                Err(ErrorKind::InvalidToken.into())
+            };
         }
         if &a[..KW.len()] != KW {
             return Err(ErrorKind::InvalidToken.into());
@@ -237,7 +241,10 @@ impl Parser {
 
     /// A quoted literal: range of its content.
     fn quoted(&self, c: &mut Dc) -> Result<(usize, usize), ErrorKind> {
-        let q = c.peek().filter(|&b| b == b'"' || b == b'\'').ok_or(ErrorKind::Dtd)?;
+        let q = c
+            .peek()
+            .filter(|&b| b == b'"' || b == b'\'')
+            .ok_or(ErrorKind::Dtd)?;
         c.p += 1;
         let s = c.p;
         loop {
@@ -260,7 +267,31 @@ impl Parser {
     fn pubid(&self, c: &mut Dc) -> Result<(), ErrorKind> {
         let (s, e) = self.quoted(c)?;
         let ok = c.d[s..e].iter().all(|&b| {
-            b.is_ascii_alphanumeric() || matches!(b, b' ' | b'\r' | b'\n' | b'-' | b'\'' | b'(' | b')' | b'+' | b',' | b'.' | b'/' | b':' | b'=' | b'?' | b';' | b'!' | b'*' | b'#' | b'@' | b'$' | b'_' | b'%')
+            b.is_ascii_alphanumeric()
+                || matches!(
+                    b,
+                    b' ' | b'\r'
+                        | b'\n'
+                        | b'-'
+                        | b'\''
+                        | b'('
+                        | b')'
+                        | b'+'
+                        | b','
+                        | b'.'
+                        | b'/'
+                        | b':'
+                        | b'='
+                        | b'?'
+                        | b';'
+                        | b'!'
+                        | b'*'
+                        | b'#'
+                        | b'@'
+                        | b'$'
+                        | b'_'
+                        | b'%'
+                )
         });
         if ok {
             Ok(())
@@ -271,7 +302,13 @@ impl Parser {
 
     /// The markup declarations of an internal subset (or of an internal parameter entity's text). Returns the
     /// index of the closing `]` (or the end of the text for a parameter entity).
-    fn parse_subset(&mut self, d: &[u8], start: usize, in_pe: bool, depth: usize) -> Result<usize, ErrorKind> {
+    fn parse_subset(
+        &mut self,
+        d: &[u8],
+        start: usize,
+        in_pe: bool,
+        depth: usize,
+    ) -> Result<usize, ErrorKind> {
         let mut c = Dc { d, p: start };
         loop {
             c.ws();
@@ -471,9 +508,19 @@ impl Parser {
         }
         let text = text.map(Rc::new);
         if is_param {
-            self.dtd.param.entry(name).or_insert(ParamEntity { text, open: false });
+            self.dtd
+                .param
+                .entry(name)
+                .or_insert(ParamEntity { text, open: false });
         } else if !matches!(name.as_str(), "lt" | "gt" | "amp" | "quot" | "apos") {
-            self.dtd.general.entry(name).or_insert(Entity { text, ndata, in_pe, open: false, checked: false, size: 0 });
+            self.dtd.general.entry(name).or_insert(Entity {
+                text,
+                ndata,
+                in_pe,
+                open: false,
+                checked: false,
+                size: 0,
+            });
         }
         Ok(())
     }
@@ -507,12 +554,20 @@ impl Parser {
                 Some((s, e)) => Some(self.attr_value(&c.d[s..e], cdata)?),
                 None => None,
             };
-            defs.push(AttDef { name: aname, cdata, default });
+            defs.push(AttDef {
+                name: aname,
+                cdata,
+                default,
+            });
         }
         if self.dtd.skip_decls {
             return Ok(());
         }
-        let slot = self.dtd.attlists.entry(elem).or_insert_with(|| Rc::new(Vec::new()));
+        let slot = self
+            .dtd
+            .attlists
+            .entry(elem)
+            .or_insert_with(|| Rc::new(Vec::new()));
         let v = Rc::make_mut(slot);
         for d in defs {
             if !v.iter().any(|x| x.name == d.name) {
@@ -527,7 +582,15 @@ impl Parser {
         if c.kw(b"CDATA") {
             return Ok(true);
         }
-        for k in [&b"IDREFS"[..], b"IDREF", b"ID", b"ENTITIES", b"ENTITY", b"NMTOKENS", b"NMTOKEN"] {
+        for k in [
+            &b"IDREFS"[..],
+            b"IDREF",
+            b"ID",
+            b"ENTITIES",
+            b"ENTITY",
+            b"NMTOKENS",
+            b"NMTOKEN",
+        ] {
             if c.kw(k) {
                 return Ok(false);
             }

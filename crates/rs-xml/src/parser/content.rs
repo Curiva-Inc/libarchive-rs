@@ -44,7 +44,10 @@ pub(super) fn scan_char_ref(d: &[u8], p: usize) -> R<(u32, usize)> {
         if dv == 99 {
             break;
         }
-        v = v.saturating_mul(if hex { 16 } else { 10 }).saturating_add(dv).min(0x11_0000);
+        v = v
+            .saturating_mul(if hex { 16 } else { 10 })
+            .saturating_add(dv)
+            .min(0x11_0000);
         n += 1;
         q += 1;
     }
@@ -69,7 +72,13 @@ fn predefined(name: &[u8]) -> Option<u8> {
 }
 
 impl Parser {
-    pub(super) fn step_content(&mut self, d: &[u8], pos: &mut usize, fin: bool, in_frame: bool) -> R<Step> {
+    pub(super) fn step_content(
+        &mut self,
+        d: &[u8],
+        pos: &mut usize,
+        fin: bool,
+        in_frame: bool,
+    ) -> R<Step> {
         if *pos >= d.len() {
             return Ok(Step::Eof);
         }
@@ -128,15 +137,16 @@ impl Parser {
             match decode(d, q) {
                 Ch::C(_, n) => q += n,
                 Ch::Partial => {
-                    return if fin { Err(ErrorKind::PartialChar.into()) } else { Ok(Step::More) };
+                    return if fin {
+                        Err(ErrorKind::PartialChar.into())
+                    } else {
+                        Ok(Step::More)
+                    };
                 }
                 _ => return Err(ErrorKind::InvalidToken.into()),
             }
         }
-        loop {
-            let Some(&b) = d.get(q) else {
-                break;
-            };
+        while let Some(&b) = d.get(q) {
             match b {
                 b'&' | b'<' | b'\r' | b'\n' => break,
                 b']' => {
@@ -264,10 +274,7 @@ impl Parser {
                 _ => return Err(ErrorKind::InvalidToken.into()),
             },
         }
-        loop {
-            let Some(&b) = d.get(q) else {
-                break;
-            };
+        while let Some(&b) = d.get(q) {
             match b {
                 b']' | b'\r' | b'\n' => break,
                 0x20..=0x7F | 9 => q += 1,
@@ -303,7 +310,11 @@ impl Parser {
                     b'[' => {
                         const OPEN: &[u8] = b"<![CDATA[";
                         if rest.len() < OPEN.len() {
-                            return if OPEN.starts_with(rest) { Err(Fail::More) } else { Err(ErrorKind::InvalidToken.into()) };
+                            return if OPEN.starts_with(rest) {
+                                Err(Fail::More)
+                            } else {
+                                Err(ErrorKind::InvalidToken.into())
+                            };
                         }
                         if &rest[..OPEN.len()] != OPEN {
                             return Err(ErrorKind::InvalidToken.into());
@@ -354,10 +365,24 @@ impl Parser {
                 }
             }
             match c {
-                b'>' => return Ok(RawStart { name: (p + 1, name_end), attrs, empty: false, end: q + 1 }),
+                b'>' => {
+                    return Ok(RawStart {
+                        name: (p + 1, name_end),
+                        attrs,
+                        empty: false,
+                        end: q + 1,
+                    })
+                }
                 b'/' => match d.get(q + 1) {
                     None => return Err(Fail::More),
-                    Some(b'>') => return Ok(RawStart { name: (p + 1, name_end), attrs, empty: true, end: q + 2 }),
+                    Some(b'>') => {
+                        return Ok(RawStart {
+                            name: (p + 1, name_end),
+                            attrs,
+                            empty: true,
+                            end: q + 2,
+                        })
+                    }
                     Some(_) => return Err(ErrorKind::InvalidToken.into()),
                 },
                 _ => {
@@ -436,7 +461,12 @@ impl Parser {
         Ok(Step::Progress)
     }
 
-    fn apply_start_expat(&mut self, d: &[u8], name: &[u8], raw: &RawStart) -> Result<(), ErrorKind> {
+    fn apply_start_expat(
+        &mut self,
+        d: &[u8],
+        name: &[u8],
+        raw: &RawStart,
+    ) -> Result<(), ErrorKind> {
         let ename = lossy(name);
         let decls = self.dtd.attlist(&ename);
         let mut attrs: Vec<(String, String)> = Vec::with_capacity(raw.attrs.len());
@@ -444,14 +474,21 @@ impl Parser {
         for &((ns, ne), (vs, ve)) in &raw.attrs {
             let an = &d[ns..ne];
             if raw.attrs.len() <= 8 {
-                if raw.attrs.iter().take_while(|a| a.0 != (ns, ne)).any(|a| &d[a.0 .0..a.0 .1] == an) {
+                if raw
+                    .attrs
+                    .iter()
+                    .take_while(|a| a.0 != (ns, ne))
+                    .any(|a| &d[a.0 .0..a.0 .1] == an)
+                {
                     return Err(ErrorKind::DuplicateAttribute);
                 }
             } else if !seen.insert(an) {
                 return Err(ErrorKind::DuplicateAttribute);
             }
             let aname = lossy(an);
-            let cdata = decls.as_ref().map_or(true, |v| v.iter().find(|a| a.name == aname).map_or(true, |a| a.cdata));
+            let cdata = decls
+                .as_ref()
+                .is_none_or(|v| v.iter().find(|a| a.name == aname).is_none_or(|a| a.cdata));
             let val = self.attr_value(&d[vs..ve], cdata)?;
             attrs.push((aname, val));
         }
@@ -465,14 +502,22 @@ impl Parser {
             }
         }
         // expat reports no "empty element" flag: `<a/>` is just a start followed by an end
-        self.emit(Event::Start { name: ename.clone(), attrs, empty: false });
+        self.emit(Event::Start {
+            name: ename.clone(),
+            attrs,
+            empty: false,
+        });
         if raw.empty {
             self.emit(Event::End { name: ename });
             if self.stack.is_empty() {
                 self.phase = Phase::Epilog;
             }
         } else {
-            self.stack.push(Open { raw: name.to_vec(), ev: ename, ns_mark: 0 });
+            self.stack.push(Open {
+                raw: name.to_vec(),
+                ev: ename,
+                ns_mark: 0,
+            });
         }
         Ok(())
     }
@@ -503,7 +548,9 @@ impl Parser {
                 let after = &rest[j + 1..];
                 match after.chars().next() {
                     None => Ok((Some(p.to_owned()), format!("{l}:"))),
-                    Some(c) if is_name_start(self.mode, c as u32) => Ok((Some(p.to_owned()), format!("{l}:{after}"))),
+                    Some(c) if is_name_start(self.mode, c as u32) => {
+                        Ok((Some(p.to_owned()), format!("{l}:{after}")))
+                    }
                     // the name stops after the second colon and the rest is stray text in the tag
                     Some(_) => Err(ErrorKind::InvalidToken),
                 }
@@ -511,7 +558,12 @@ impl Parser {
         }
     }
 
-    fn apply_start_libxml2(&mut self, d: &[u8], name: &[u8], raw: &RawStart) -> Result<(), ErrorKind> {
+    fn apply_start_libxml2(
+        &mut self,
+        d: &[u8],
+        name: &[u8],
+        raw: &RawStart,
+    ) -> Result<(), ErrorKind> {
         let ename_raw = lossy(name);
         let (eprefix, elocal) = self.qname(&ename_raw)?;
         let decls = self.dtd.attlist(&ename_raw);
@@ -521,7 +573,11 @@ impl Parser {
         for &((ns, ne), (vs, ve)) in &raw.attrs {
             let aname_raw = lossy(&d[ns..ne]);
             let (aprefix, alocal) = self.qname(&aname_raw)?;
-            let cdata = decls.as_ref().map_or(true, |v| v.iter().find(|a| a.name == aname_raw).map_or(true, |a| a.cdata));
+            let cdata = decls.as_ref().is_none_or(|v| {
+                v.iter()
+                    .find(|a| a.name == aname_raw)
+                    .is_none_or(|a| a.cdata)
+            });
             let is_ns = aname_raw == "xmlns" || aname_raw.starts_with("xmlns:");
             self.amp_charref = is_ns;
             let val = self.attr_value(&d[vs..ve], cdata);
@@ -539,7 +595,12 @@ impl Parser {
                     nsdecls.push((String::new(), val));
                 }
                 (Some("xmlns"), l) => {
-                    if l == "xml" || val == XML_NS || l == "xmlns" || val == XMLNS_NS || val.is_empty() {
+                    if l == "xml"
+                        || val == XML_NS
+                        || l == "xmlns"
+                        || val == XMLNS_NS
+                        || val.is_empty()
+                    {
                         continue;
                     }
                     if nsdecls.iter().any(|(p, _)| p == l) {
@@ -552,7 +613,10 @@ impl Parser {
             }
         }
         for i in 1..plain.len() {
-            if plain[..i].iter().any(|p| p.0 == plain[i].0 && p.1 == plain[i].1) {
+            if plain[..i]
+                .iter()
+                .any(|p| p.0 == plain[i].0 && p.1 == plain[i].1)
+            {
                 return Err(ErrorKind::DuplicateAttribute);
             }
         }
@@ -571,14 +635,22 @@ impl Parser {
             };
             attrs.push((n, v));
         }
-        self.emit(Event::Start { name: name_ev.clone(), attrs, empty: raw.empty });
+        self.emit(Event::Start {
+            name: name_ev.clone(),
+            attrs,
+            empty: raw.empty,
+        });
         if raw.empty {
             self.ns.truncate(ns_mark);
             if self.stack.is_empty() {
                 self.phase = Phase::Epilog;
             }
         } else {
-            self.stack.push(Open { raw: name.to_vec(), ev: name_ev, ns_mark });
+            self.stack.push(Open {
+                raw: name.to_vec(),
+                ev: name_ev,
+                ns_mark,
+            });
         }
         Ok(())
     }
@@ -608,7 +680,11 @@ impl Parser {
         }
         *pos = q + 1;
         self.flush_text()?;
-        let top = self.stack.pop().unwrap_or(Open { raw: Vec::new(), ev: String::new(), ns_mark: 0 });
+        let top = self.stack.pop().unwrap_or(Open {
+            raw: Vec::new(),
+            ev: String::new(),
+            ns_mark: 0,
+        });
         self.ns.truncate(top.ns_mark);
         self.emit(Event::End { name: top.ev });
         if self.stack.is_empty() {
@@ -630,7 +706,9 @@ impl Parser {
                     !(self.dtd.has_ext_subset || self.dtd.has_pe_refs)
                 }
             }
-            Mode::Libxml2 => self.dtd.standalone || (!self.dtd.has_ext_subset && !self.dtd.has_pe_refs),
+            Mode::Libxml2 => {
+                self.dtd.standalone || (!self.dtd.has_ext_subset && !self.dtd.has_pe_refs)
+            }
         }
     }
 
@@ -675,14 +753,26 @@ impl Parser {
             }
             return Ok(());
         };
-        let (open, ndata, in_pe, has_text, checked, size) = (e.open, e.ndata, e.in_pe, e.text.is_some(), e.checked, e.size);
+        let (open, ndata, in_pe, has_text, checked, size) = (
+            e.open,
+            e.ndata,
+            e.in_pe,
+            e.text.is_some(),
+            e.checked,
+            e.size,
+        );
         if open {
             return Err(ErrorKind::RecursiveEntity);
         }
         if ndata {
             return Err(ErrorKind::BinaryEntityRef);
         }
-        if self.mode == Mode::Expat && in_pe && !self.dtd.has_pe_refs && !self.dtd.has_ext_subset && !self.dtd.standalone {
+        if self.mode == Mode::Expat
+            && in_pe
+            && !self.dtd.has_pe_refs
+            && !self.dtd.has_ext_subset
+            && !self.dtd.standalone
+        {
             return Err(ErrorKind::UndefinedEntity);
         }
         match self.mode {

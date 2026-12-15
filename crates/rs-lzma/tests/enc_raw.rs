@@ -45,7 +45,10 @@ fn first_diff(a: &[u8], b: &[u8]) -> Option<usize> {
 }
 
 fn check(id: u64, opts: &LzmaOptions, name: &str, data: &[u8], label: &str) {
-    let chain = [Filter { id, options: FilterOptions::Lzma(opts.clone()) }];
+    let chain = [Filter {
+        id,
+        options: FilterOptions::Lzma(opts.clone()),
+    }];
     let want = oracle::raw_buffer_encode(&chain, data, data.len() * 2 + 4096).unwrap();
     let got = rust_encode(id, opts, data);
     if got != want {
@@ -80,7 +83,7 @@ macro_rules! preset_tests {
 preset_tests! {
     preset0: 0, preset1: 1, preset2: 2, preset3: 3, preset4: 4,
     preset5: 5, preset6: 6, preset7: 7, preset8: 8, preset9: 9,
-    preset0e: 0 | LZMA_PRESET_EXTREME, preset1e: 1 | LZMA_PRESET_EXTREME,
+    preset0e: LZMA_PRESET_EXTREME, preset1e: 1 | LZMA_PRESET_EXTREME,
     preset2e: 2 | LZMA_PRESET_EXTREME, preset3e: 3 | LZMA_PRESET_EXTREME,
     preset4e: 4 | LZMA_PRESET_EXTREME, preset5e: 5 | LZMA_PRESET_EXTREME,
     preset6e: 6 | LZMA_PRESET_EXTREME, preset7e: 7 | LZMA_PRESET_EXTREME,
@@ -93,7 +96,13 @@ fn big_10mb_all_presets() {
     for p in 0..=9u32 {
         for ext in [0, LZMA_PRESET_EXTREME] {
             let o = preset(p | ext);
-            check(LZMA_FILTER_LZMA2, &o, "mixed-10m", &data, &format!("preset {p} ext={}", ext != 0));
+            check(
+                LZMA_FILTER_LZMA2,
+                &o,
+                "mixed-10m",
+                &data,
+                &format!("preset {p} ext={}", ext != 0),
+            );
         }
     }
 }
@@ -101,14 +110,35 @@ fn big_10mb_all_presets() {
 #[test]
 fn explicit_options_grid() {
     // lc/lp/pb/dict_size/nice_len/depth/mode/mf combinations
-    let mfs = [MatchFinder::Hc3, MatchFinder::Hc4, MatchFinder::Bt2, MatchFinder::Bt3, MatchFinder::Bt4];
+    let mfs = [
+        MatchFinder::Hc3,
+        MatchFinder::Hc4,
+        MatchFinder::Bt2,
+        MatchFinder::Bt3,
+        MatchFinder::Bt4,
+    ];
     let data = corpus::mixed(300_000, 5);
     let small = corpus::text(70_000, 6);
     let mut n = 0;
     for &mf in &mfs {
         for &mode in &[Mode::Fast, Mode::Normal] {
-            for &(lc, lp, pb) in &[(3, 0, 2), (0, 0, 0), (4, 0, 4), (0, 4, 0), (1, 3, 1), (2, 2, 3), (8 - 4, 0, 1)] {
-                for &(dict, nice, depth) in &[(4096u32, 2u32, 0u32), (4096, 273, 1), (65536, 8, 4), (1 << 20, 32, 0), (1 << 22, 273, 100), (100_000, 17, 7)] {
+            for &(lc, lp, pb) in &[
+                (3, 0, 2),
+                (0, 0, 0),
+                (4, 0, 4),
+                (0, 4, 0),
+                (1, 3, 1),
+                (2, 2, 3),
+                (8 - 4, 0, 1),
+            ] {
+                for &(dict, nice, depth) in &[
+                    (4096u32, 2u32, 0u32),
+                    (4096, 273, 1),
+                    (65536, 8, 4),
+                    (1 << 20, 32, 0),
+                    (1 << 22, 273, 100),
+                    (100_000, 17, 7),
+                ] {
                     let o = LzmaOptions {
                         dict_size: dict,
                         preset_dict: vec![],
@@ -138,7 +168,19 @@ fn preset_dictionary() {
     for p in [1u32, 4, 6] {
         let mut o = preset(p);
         o.preset_dict = dict.clone();
-        check(LZMA_FILTER_LZMA2, &o, "presetdict", &data, &format!("preset {p}"));
-        check(LZMA_FILTER_LZMA1, &o, "presetdict", &data, &format!("preset {p}"));
+        check(
+            LZMA_FILTER_LZMA2,
+            &o,
+            "presetdict",
+            &data,
+            &format!("preset {p}"),
+        );
+        check(
+            LZMA_FILTER_LZMA1,
+            &o,
+            "presetdict",
+            &data,
+            &format!("preset {p}"),
+        );
     }
 }

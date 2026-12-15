@@ -24,7 +24,12 @@ struct BzStream {
 }
 
 extern "C" {
-    fn BZ2_bzCompressInit(strm: *mut BzStream, block_size_100k: c_int, verbosity: c_int, work_factor: c_int) -> c_int;
+    fn BZ2_bzCompressInit(
+        strm: *mut BzStream,
+        block_size_100k: c_int,
+        verbosity: c_int,
+        work_factor: c_int,
+    ) -> c_int;
     fn BZ2_bzCompress(strm: *mut BzStream, action: c_int) -> c_int;
     fn BZ2_bzCompressEnd(strm: *mut BzStream) -> c_int;
     fn BZ2_bzDecompressInit(strm: *mut BzStream, verbosity: c_int, small: c_int) -> c_int;
@@ -68,7 +73,12 @@ fn new_stream() -> Box<BzStream> {
 }
 
 /// Run one call on `strm` with the given in/out windows.
-fn run(strm: &mut BzStream, input: &[u8], output: &mut [u8], call: impl FnOnce(*mut BzStream) -> c_int) -> StreamResult {
+fn run(
+    strm: &mut BzStream,
+    input: &[u8],
+    output: &mut [u8],
+    call: impl FnOnce(*mut BzStream) -> c_int,
+) -> StreamResult {
     strm.next_in = input.as_ptr() as *mut c_char;
     strm.avail_in = input.len() as c_uint;
     strm.next_out = output.as_mut_ptr() as *mut c_char;
@@ -101,7 +111,9 @@ impl CCompressor {
 
     pub fn compress(&mut self, input: &[u8], output: &mut [u8], action: i32) -> StreamResult {
         // SAFETY: stream initialised by BZ2_bzCompressInit; see `run`.
-        run(&mut self.strm, input, output, |p| unsafe { BZ2_bzCompress(p, action) })
+        run(&mut self.strm, input, output, |p| unsafe {
+            BZ2_bzCompress(p, action)
+        })
     }
 
     pub fn total_in(&self) -> u64 {
@@ -140,7 +152,9 @@ impl CDecompressor {
 
     pub fn decompress(&mut self, input: &[u8], output: &mut [u8]) -> StreamResult {
         // SAFETY: stream initialised by BZ2_bzDecompressInit; see `run`.
-        run(&mut self.strm, input, output, |p| unsafe { BZ2_bzDecompress(p) })
+        run(&mut self.strm, input, output, |p| unsafe {
+            BZ2_bzDecompress(p)
+        })
     }
 
     pub fn total_in(&self) -> u64 {
@@ -190,7 +204,12 @@ pub fn c_buff_to_buff_compress(
 }
 
 /// `BZ2_bzBuffToBuffDecompress`; `Ok(len)` or `Err(status)`.
-pub fn c_buff_to_buff_decompress(dest: &mut [u8], source: &[u8], small: i32, verbosity: i32) -> Result<usize, i32> {
+pub fn c_buff_to_buff_decompress(
+    dest: &mut [u8],
+    source: &[u8],
+    small: i32,
+    verbosity: i32,
+) -> Result<usize, i32> {
     let mut dest_len = dest.len() as c_uint;
     // SAFETY: pointers are valid for the given lengths; libbz2 does not write to `source`.
     let r = unsafe {
@@ -213,5 +232,7 @@ pub fn c_buff_to_buff_decompress(dest: &mut [u8], source: &[u8], small: i32, ver
 /// `BZ2_bzlibVersion()`.
 pub fn c_version() -> String {
     // SAFETY: returns a pointer to a static NUL-terminated string.
-    unsafe { std::ffi::CStr::from_ptr(BZ2_bzlibVersion()) }.to_string_lossy().into_owned()
+    unsafe { std::ffi::CStr::from_ptr(BZ2_bzlibVersion()) }
+        .to_string_lossy()
+        .into_owned()
 }

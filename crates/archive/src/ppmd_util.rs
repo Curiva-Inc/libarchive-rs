@@ -31,7 +31,8 @@ pub fn ppmd_get_mean(summ: u32) -> u32 {
 /// `PPMD_UPDATE_PROB_0`
 #[inline]
 pub fn ppmd_update_prob_0(prob: u32) -> u32 {
-    prob.wrapping_add(1 << PPMD_INT_BITS).wrapping_sub(ppmd_get_mean(prob))
+    prob.wrapping_add(1 << PPMD_INT_BITS)
+        .wrapping_sub(ppmd_get_mean(prob))
 }
 
 /// `PPMD_UPDATE_PROB_1`
@@ -142,7 +143,12 @@ impl Arena {
     #[inline]
     pub fn r32(&self, o: u32) -> u32 {
         let o = o as usize;
-        u32::from_le_bytes([self.mem[o], self.mem[o + 1], self.mem[o + 2], self.mem[o + 3]])
+        u32::from_le_bytes([
+            self.mem[o],
+            self.mem[o + 1],
+            self.mem[o + 2],
+            self.mem[o + 3],
+        ])
     }
     #[inline]
     pub fn w32(&mut self, o: u32, v: u32) {

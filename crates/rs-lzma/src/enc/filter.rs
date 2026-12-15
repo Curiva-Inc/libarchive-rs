@@ -1,13 +1,14 @@
 //! Filter chains: C: liblzma/common/filter_common.c, filter_encoder.c
 use super::delta::{lzma_delta_coder_memusage, lzma_delta_props_encode, DeltaCoder};
 use super::lz::LzEncoder;
-pub use crate::common::filter_common::lzma_validate_chain;
-use crate::common::filter_common::LZMA_MEMUSAGE_BASE;
 use super::lzma::{lzma_lzma_encoder_init, lzma_lzma_encoder_memusage, lzma_lzma_props_encode};
 use super::lzma2::{
-    lzma_lzma2_block_size, lzma_lzma2_encoder_init, lzma_lzma2_encoder_memusage, lzma_lzma2_props_encode,
+    lzma_lzma2_block_size, lzma_lzma2_encoder_init, lzma_lzma2_encoder_memusage,
+    lzma_lzma2_props_encode,
 };
 use super::simple::SimpleCoder;
+pub use crate::common::filter_common::lzma_validate_chain;
+use crate::common::filter_common::LZMA_MEMUSAGE_BASE;
 use crate::common::types::*;
 use crate::common::NextCoder;
 
@@ -109,12 +110,18 @@ pub fn lzma_properties_size(filter: &Filter) -> Result<u32, Ret> {
         LZMA_FILTER_LZMA1 => Ok(5),
         LZMA_FILTER_LZMA2 => Ok(1),
         LZMA_FILTER_DELTA => Ok(1),
-        LZMA_FILTER_X86 | LZMA_FILTER_POWERPC | LZMA_FILTER_IA64 | LZMA_FILTER_ARM | LZMA_FILTER_ARMTHUMB
-        | LZMA_FILTER_ARM64 | LZMA_FILTER_SPARC => Ok(match &filter.options {
-            FilterOptions::Bcj(o) if o.start_offset != 0 => 4,
-            _ => 0,
+        LZMA_FILTER_X86 | LZMA_FILTER_POWERPC | LZMA_FILTER_IA64 | LZMA_FILTER_ARM
+        | LZMA_FILTER_ARMTHUMB | LZMA_FILTER_ARM64 | LZMA_FILTER_SPARC => {
+            Ok(match &filter.options {
+                FilterOptions::Bcj(o) if o.start_offset != 0 => 4,
+                _ => 0,
+            })
+        }
+        id => Err(if id <= VLI_MAX {
+            Ret::OptionsError
+        } else {
+            Ret::ProgError
         }),
-        id => Err(if id <= VLI_MAX { Ret::OptionsError } else { Ret::ProgError }),
     }
 }
 
@@ -130,8 +137,8 @@ pub fn lzma_properties_encode(filter: &Filter, props: &mut [u8]) -> Ret {
             None => Ret::ProgError,
         },
         LZMA_FILTER_DELTA => lzma_delta_props_encode(&filter.options, props),
-        LZMA_FILTER_X86 | LZMA_FILTER_POWERPC | LZMA_FILTER_IA64 | LZMA_FILTER_ARM | LZMA_FILTER_ARMTHUMB
-        | LZMA_FILTER_ARM64 | LZMA_FILTER_SPARC => {
+        LZMA_FILTER_X86 | LZMA_FILTER_POWERPC | LZMA_FILTER_IA64 | LZMA_FILTER_ARM
+        | LZMA_FILTER_ARMTHUMB | LZMA_FILTER_ARM64 | LZMA_FILTER_SPARC => {
             if let FilterOptions::Bcj(o) = &filter.options {
                 if o.start_offset != 0 {
                     props[..4].copy_from_slice(&o.start_offset.to_le_bytes());
@@ -155,8 +162,10 @@ fn init_one(f: &Filter) -> Result<Box<dyn ChainEncoder>, Ret> {
             Ok(Box::new(lzma_lzma2_encoder_init(o, None)?))
         }
         LZMA_FILTER_DELTA => Ok(Box::new(DeltaCoder::new(&f.options)?)),
-        LZMA_FILTER_X86 | LZMA_FILTER_POWERPC | LZMA_FILTER_IA64 | LZMA_FILTER_ARM | LZMA_FILTER_ARMTHUMB
-        | LZMA_FILTER_ARM64 | LZMA_FILTER_SPARC => Ok(Box::new(SimpleCoder::new(f.id, &f.options, true)?)),
+        LZMA_FILTER_X86 | LZMA_FILTER_POWERPC | LZMA_FILTER_IA64 | LZMA_FILTER_ARM
+        | LZMA_FILTER_ARMTHUMB | LZMA_FILTER_ARM64 | LZMA_FILTER_SPARC => {
+            Ok(Box::new(SimpleCoder::new(f.id, &f.options, true)?))
+        }
         _ => Err(Ret::OptionsError),
     }
 }

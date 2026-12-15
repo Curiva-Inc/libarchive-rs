@@ -6,17 +6,18 @@ use crate::common::stream::Stream;
 use crate::common::types::*;
 
 pub use super::block::{
-    lzma_block_buffer_bound, lzma_block_buffer_bound64, lzma_block_buffer_encode, lzma_block_header_encode,
-    lzma_block_header_size, lzma_block_uncomp_encode, lzma_filter_flags_encode, lzma_filter_flags_size,
+    lzma_block_buffer_bound, lzma_block_buffer_bound64, lzma_block_buffer_encode,
+    lzma_block_header_encode, lzma_block_header_size, lzma_block_uncomp_encode,
+    lzma_filter_flags_encode, lzma_filter_flags_size,
 };
 pub use super::filter::{
-    lzma_filter_encoder_is_supported, lzma_mt_block_size, lzma_properties_encode, lzma_properties_size,
-    lzma_raw_encoder_memusage,
+    lzma_filter_encoder_is_supported, lzma_mt_block_size, lzma_properties_encode,
+    lzma_properties_size, lzma_raw_encoder_memusage,
 };
 pub use super::stream::{
     lzma_easy_buffer_encode, lzma_easy_encoder_memusage, lzma_easy_preset as easy_preset_filters,
-    lzma_raw_buffer_encode, lzma_stream_buffer_bound, lzma_stream_buffer_encode, lzma_stream_footer_encode,
-    lzma_stream_header_encode,
+    lzma_raw_buffer_encode, lzma_stream_buffer_bound, lzma_stream_buffer_encode,
+    lzma_stream_footer_encode, lzma_stream_header_encode,
 };
 
 const ENC_ACTIONS: [Action; 5] = [

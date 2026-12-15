@@ -64,7 +64,13 @@ const B64_LINELEN: usize = 72;
 impl Writer {
     /// `xmlNewTextWriterMemory`.
     pub fn new() -> Writer {
-        Writer { out: Vec::new(), stack: Vec::new(), indent: false, doindent: true, encoder: false }
+        Writer {
+            out: Vec::new(),
+            stack: Vec::new(),
+            indent: false,
+            doindent: true,
+            encoder: false,
+        }
     }
 
     /// Bytes produced so far (`xmlBufferContent` / `xmlBufferLength`).
@@ -81,7 +87,12 @@ impl Writer {
     }
 
     /// `xmlTextWriterStartDocument`.
-    pub fn start_document(&mut self, version: Option<&str>, encoding: Option<&str>, standalone: Option<&str>) -> R {
+    pub fn start_document(
+        &mut self,
+        version: Option<&str>,
+        encoding: Option<&str>,
+        standalone: Option<&str>,
+    ) -> R {
         if !self.stack.is_empty() {
             return Err(WriterError);
         }
@@ -159,7 +170,10 @@ impl Writer {
                 State::Text => {}
             }
         }
-        self.stack.push(Entry { name: name.to_string(), state: State::Name });
+        self.stack.push(Entry {
+            name: name.to_string(),
+            state: State::Name,
+        });
         if self.indent {
             self.write_indent();
         }
@@ -186,7 +200,11 @@ impl Writer {
                     self.write_indent();
                 }
                 self.doindent = true;
-                let name = self.stack.last().map(|p| p.name.clone()).unwrap_or_default();
+                let name = self
+                    .stack
+                    .last()
+                    .map(|p| p.name.clone())
+                    .unwrap_or_default();
                 self.put("</");
                 self.put(&name);
                 self.put(">");
@@ -281,7 +299,9 @@ impl Writer {
                         '\r' => esc.push_str("&#13;"),
                         '\n' => esc.push_str("&#10;"),
                         '\t' => esc.push_str("&#9;"),
-                        c if !self.encoder && !c.is_ascii() => esc.push_str(&format!("&#x{:X};", c as u32)),
+                        c if !self.encoder && !c.is_ascii() => {
+                            esc.push_str(&format!("&#x{:X};", c as u32))
+                        }
                         c => esc.push(c),
                     }
                 }
@@ -295,7 +315,10 @@ impl Writer {
 
     /// `xmlTextWriterWriteBase64`: `data[start..start+len]`, 72 characters per line, lines joined by CRLF.
     pub fn write_base64(&mut self, data: &[u8], start: usize, len: usize) -> R {
-        let end = start.checked_add(len).filter(|&e| e <= data.len()).ok_or(WriterError)?;
+        let end = start
+            .checked_add(len)
+            .filter(|&e| e <= data.len())
+            .ok_or(WriterError)?;
         self.state_deps();
         if self.indent {
             self.doindent = false;
@@ -311,8 +334,13 @@ impl Writer {
             let b2 = chunk.get(2).copied().unwrap_or(0) as usize;
             self.out.push(B64[b0 >> 2]);
             self.out.push(B64[((b0 & 3) << 4) | (b1 >> 4)]);
-            self.out.push(if chunk.len() > 1 { B64[((b1 & 15) << 2) | (b2 >> 6)] } else { b'=' });
-            self.out.push(if chunk.len() > 2 { B64[b2 & 63] } else { b'=' });
+            self.out.push(if chunk.len() > 1 {
+                B64[((b1 & 15) << 2) | (b2 >> 6)]
+            } else {
+                b'='
+            });
+            self.out
+                .push(if chunk.len() > 2 { B64[b2 & 63] } else { b'=' });
             linelen += 4;
         }
         Ok(())
@@ -333,7 +361,10 @@ impl Writer {
             }
             Some(_) => return Err(WriterError),
         }
-        self.stack.push(Entry { name: String::new(), state: State::Comment });
+        self.stack.push(Entry {
+            name: String::new(),
+            state: State::Comment,
+        });
         if self.indent {
             self.write_indent();
         }
@@ -359,7 +390,10 @@ impl Writer {
             }
             Some(_) => return Err(WriterError),
         }
-        self.stack.push(Entry { name: String::new(), state: State::CData });
+        self.stack.push(Entry {
+            name: String::new(),
+            state: State::CData,
+        });
         self.put("<![CDATA[");
         self.write_string(content)?;
         self.put("]]>");

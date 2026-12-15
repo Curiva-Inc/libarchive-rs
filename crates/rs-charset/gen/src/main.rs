@@ -1,3 +1,4 @@
+#![allow(clippy::needless_range_loop, clippy::for_kv_map, clippy::precedence)]
 //! Generator for the checked-in `rs-charset` tables.
 //!
 //! Usage (from the workspace root):

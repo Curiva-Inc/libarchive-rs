@@ -89,9 +89,10 @@ impl LinkResolver {
                 _ => LIKE_OLD_CPIO,
             },
             ARCHIVE_FORMAT_MTREE => LIKE_MTREE,
-            ARCHIVE_FORMAT_ISO9660 | ARCHIVE_FORMAT_SHAR | ARCHIVE_FORMAT_TAR | ARCHIVE_FORMAT_XAR => {
-                LIKE_TAR
-            }
+            ARCHIVE_FORMAT_ISO9660
+            | ARCHIVE_FORMAT_SHAR
+            | ARCHIVE_FORMAT_TAR
+            | ARCHIVE_FORMAT_XAR => LIKE_TAR,
             _ => LIKE_OLD_CPIO,
         };
     }
@@ -218,7 +219,7 @@ impl LinkResolver {
                 && le
                     .canonical
                     .as_ref()
-                    .map_or(false, |c| dev == c.dev() && ino == c.ino64());
+                    .is_some_and(|c| dev == c.dev() && ino == c.ino64());
             if !matches {
                 continue;
             }

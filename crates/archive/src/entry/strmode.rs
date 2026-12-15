@@ -11,7 +11,9 @@ const S_ISVTX: u32 = 0o1000;
 impl Entry {
     /// `archive_entry_strmode` computed into a fresh buffer (11 characters, no NUL).
     pub fn to_strmode(&self) -> [u8; 11] {
-        const PERMBITS: [u32; 9] = [0o400, 0o200, 0o100, 0o040, 0o020, 0o010, 0o004, 0o002, 0o001];
+        const PERMBITS: [u32; 9] = [
+            0o400, 0o200, 0o100, 0o040, 0o020, 0o010, 0o004, 0o002, 0o001,
+        ];
         // Fill in a default string, then selectively override.
         let mut bp = *b"?rwxrwxrwx ";
         let mode = self.mode();

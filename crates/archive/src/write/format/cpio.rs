@@ -1,11 +1,9 @@
 //! C: libarchive/archive_write_set_format_cpio.c
-//!
-//! STUB: replaced by the wave-2 worker who owns this file.
 
 use crate::error::Status;
 use crate::write::ArchiveWrite;
 
-/// C: `archive_write_set_format_cpio`
+/// C: `archive_write_set_format_cpio` (= `archive_write_set_format_cpio_odc`)
 pub fn set_format(ar: &mut ArchiveWrite) -> Status {
-    crate::write::format::unavailable(ar, "cpio")
+    super::cpio_odc::set_format(ar)
 }

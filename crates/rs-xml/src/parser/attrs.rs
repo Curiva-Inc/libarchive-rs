@@ -14,7 +14,13 @@ impl Parser {
         Ok(lossy(&out))
     }
 
-    pub(super) fn append_attr(&mut self, raw: &[u8], cdata: bool, out: &mut Vec<u8>, depth: usize) -> Result<(), ErrorKind> {
+    pub(super) fn append_attr(
+        &mut self,
+        raw: &[u8],
+        cdata: bool,
+        out: &mut Vec<u8>,
+        depth: usize,
+    ) -> Result<(), ErrorKind> {
         let mut i = 0;
         while i < raw.len() {
             let b = raw[i];
@@ -83,7 +89,13 @@ impl Parser {
         Ok(())
     }
 
-    fn entity_in_attr(&mut self, name: &str, cdata: bool, out: &mut Vec<u8>, depth: usize) -> Result<(), ErrorKind> {
+    fn entity_in_attr(
+        &mut self,
+        name: &str,
+        cdata: bool,
+        out: &mut Vec<u8>,
+        depth: usize,
+    ) -> Result<(), ErrorKind> {
         let Some(e) = self.dtd.general.get(name) else {
             if self.undefined_is_error(depth) {
                 return Err(ErrorKind::UndefinedEntity);

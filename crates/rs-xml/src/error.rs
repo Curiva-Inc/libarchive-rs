@@ -44,7 +44,11 @@ pub struct Error {
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "XML parsing failed: {:?} at byte {}", self.kind, self.offset)
+        write!(
+            f,
+            "XML parsing failed: {:?} at byte {}",
+            self.kind, self.offset
+        )
     }
 }
 

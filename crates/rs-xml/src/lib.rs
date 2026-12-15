@@ -32,8 +32,14 @@ pub use writer::{Writer, WriterError};
 ///   reader ignores all three.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
-    Start { name: String, attrs: Vec<(String, String)>, empty: bool },
-    End { name: String },
+    Start {
+        name: String,
+        attrs: Vec<(String, String)>,
+        empty: bool,
+    },
+    End {
+        name: String,
+    },
     Text(String),
     Whitespace(String),
     CData(String),

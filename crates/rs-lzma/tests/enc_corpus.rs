@@ -1,5 +1,5 @@
 //! Deterministic test corpus for the encoder differential tests (included via `#[path]`).
-#![allow(dead_code)]
+#![allow(dead_code, clippy::should_implement_trait)]
 
 pub struct Rng(pub u64);
 impl Rng {
@@ -21,10 +21,46 @@ pub fn random_bytes(n: usize, seed: u64) -> Vec<u8> {
 }
 
 const WORDS: [&str; 40] = [
-    "the", "of", "and", "compression", "archive", "library", "stream", "block", "match", "literal", "distance", "length",
-    "range", "coder", "probability", "state", "dictionary", "window", "buffer", "output", "input", "encoder", "decoder",
-    "check", "index", "header", "footer", "filter", "delta", "branch", "call", "jump", "kernel", "test", "data", "byte",
-    "word", "line", "text", "end",
+    "the",
+    "of",
+    "and",
+    "compression",
+    "archive",
+    "library",
+    "stream",
+    "block",
+    "match",
+    "literal",
+    "distance",
+    "length",
+    "range",
+    "coder",
+    "probability",
+    "state",
+    "dictionary",
+    "window",
+    "buffer",
+    "output",
+    "input",
+    "encoder",
+    "decoder",
+    "check",
+    "index",
+    "header",
+    "footer",
+    "filter",
+    "delta",
+    "branch",
+    "call",
+    "jump",
+    "kernel",
+    "test",
+    "data",
+    "byte",
+    "word",
+    "line",
+    "text",
+    "end",
 ];
 
 pub fn text(n: usize, seed: u64) -> Vec<u8> {
@@ -45,7 +81,7 @@ pub fn runs(n: usize, seed: u64) -> Vec<u8> {
     while v.len() < n {
         let b = (r.next() >> 30) as u8;
         let l = 1 + r.below(600) as usize;
-        v.extend(std::iter::repeat(b).take(l));
+        v.extend(std::iter::repeat_n(b, l));
     }
     v.truncate(n);
     v
@@ -67,7 +103,11 @@ pub fn exe_like(n: usize, seed: u64) -> Vec<u8> {
                 // x86 call/jmp rel32
                 v.push(if r.below(2) == 0 { 0xE8 } else { 0xE9 });
                 let off = r.below(0x4000) as u32;
-                let off = if r.below(4) == 0 { off.wrapping_neg() } else { off };
+                let off = if r.below(4) == 0 {
+                    off.wrapping_neg()
+                } else {
+                    off
+                };
                 v.extend_from_slice(&off.to_le_bytes());
             }
             2 => {
@@ -82,7 +122,9 @@ pub fn exe_like(n: usize, seed: u64) -> Vec<u8> {
             }
             4 => {
                 let off = r.below(0x40000) as u32;
-                v.extend_from_slice(&(0x9000_0000u32 | ((off & 3) << 29) | ((off >> 2) << 5) | 3).to_le_bytes());
+                v.extend_from_slice(
+                    &(0x9000_0000u32 | ((off & 3) << 29) | ((off >> 2) << 5) | 3).to_le_bytes(),
+                );
             }
             5 => {
                 // PowerPC bl
@@ -173,7 +215,18 @@ pub fn corpus(big: bool) -> Vec<(String, Vec<u8>)> {
         ("exe-400k".into(), exe_like(400_000, 16)),
         ("mixed-1m".into(), mixed(1 << 20, 17)),
     ];
-    for n in [4095usize, 4096, 4097, 65535, 65536, 65537, 65536 * 2 + 3, (1 << 21) - 1, 1 << 21, (1 << 21) + 1] {
+    for n in [
+        4095usize,
+        4096,
+        4097,
+        65535,
+        65536,
+        65537,
+        65536 * 2 + 3,
+        (1 << 21) - 1,
+        1 << 21,
+        (1 << 21) + 1,
+    ] {
         c.push((format!("text-{n}"), text(n, 20 + n as u64)));
         if n >= 65535 {
             c.push((format!("mixed-{n}"), mixed(n, 40 + n as u64)));

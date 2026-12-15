@@ -1,0 +1,19 @@
+[package]
+name = "bsdunzip"
+description = "Rust port of libarchive's bsdunzip tool."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "bsdunzip"
+path = "src/main.rs"
+
+[dependencies]
+archive = { path = "../archive" }
+libarchive-fe = { path = "../libarchive-fe" }
+libc = "0.2"
+
+[dev-dependencies]
+tools-difftest = { path = "../tools-difftest" }

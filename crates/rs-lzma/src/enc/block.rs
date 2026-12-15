@@ -12,7 +12,8 @@ use crate::dec::block_decoder::{lzma_block_unpadded_size, LZMA_FILTER_RESERVED_S
 const LZMA2_CHUNK_MAX: u64 = 1 << 16;
 const CHECK_SIZE_MAX: u64 = 64;
 /// `COMPRESSED_SIZE_MAX` (block_encoder.h).
-pub const COMPRESSED_SIZE_MAX: u64 = (VLI_MAX - LZMA_BLOCK_HEADER_SIZE_MAX as u64 - CHECK_SIZE_MAX) & !3u64;
+pub const COMPRESSED_SIZE_MAX: u64 =
+    (VLI_MAX - LZMA_BLOCK_HEADER_SIZE_MAX as u64 - CHECK_SIZE_MAX) & !3u64;
 
 // C: filter_flags_encoder.c:lzma_filter_flags_size
 pub fn lzma_filter_flags_size(filter: &Filter) -> Result<u32, Ret> {
@@ -129,7 +130,8 @@ pub fn lzma_block_header_encode(block: &Block, out: &mut [u8]) -> Ret {
                 return r;
             }
             filter_count += 1;
-            if filter_count >= block.filters.len() || block.filters[filter_count].id == VLI_UNKNOWN {
+            if filter_count >= block.filters.len() || block.filters[filter_count].id == VLI_UNKNOWN
+            {
                 break;
             }
         }
@@ -189,7 +191,14 @@ impl BlockEncoder {
 
 impl NextCoder for BlockEncoder {
     // C: block_encoder.c:block_encode
-    fn code(&mut self, input: &[u8], in_pos: &mut usize, out: &mut [u8], out_pos: &mut usize, action: Action) -> Ret {
+    fn code(
+        &mut self,
+        input: &[u8],
+        in_pos: &mut usize,
+        out: &mut [u8],
+        out_pos: &mut usize,
+        action: Action,
+    ) -> Ret {
         if VLI_MAX - self.uncompressed_size < (input.len() - *in_pos) as u64 {
             return Ret::DataError;
         }
@@ -205,7 +214,8 @@ impl NextCoder for BlockEncoder {
             self.compressed_size += out_used;
             self.uncompressed_size += in_used as u64;
             if in_used > 0 {
-                self.check.update(self.block.check, &input[in_start..in_start + in_used]);
+                self.check
+                    .update(self.block.check, &input[in_start..in_start + in_used]);
             }
             if ret != Ret::StreamEnd || action == Action::SyncFlush {
                 return ret;
@@ -246,14 +256,16 @@ impl NextCoder for BlockEncoder {
 }
 
 // C: block_buffer_encoder.c:HEADERS_BOUND
-const BLOCK_HEADERS_BOUND: u64 = (1 + 1 + 2 * VLI_BYTES_MAX as u64 + 3 + 4 + CHECK_SIZE_MAX + 3) & !3u64;
+const BLOCK_HEADERS_BOUND: u64 =
+    (1 + 1 + 2 * VLI_BYTES_MAX as u64 + 3 + 4 + CHECK_SIZE_MAX + 3) & !3u64;
 
 // C: block_buffer_encoder.c:lzma2_bound
 fn lzma2_bound(uncompressed_size: u64) -> u64 {
     if uncompressed_size > COMPRESSED_SIZE_MAX {
         return 0;
     }
-    let overhead = uncompressed_size.div_ceil(LZMA2_CHUNK_MAX) * LZMA2_HEADER_UNCOMPRESSED as u64 + 1;
+    let overhead =
+        uncompressed_size.div_ceil(LZMA2_CHUNK_MAX) * LZMA2_HEADER_UNCOMPRESSED as u64 + 1;
     if COMPRESSED_SIZE_MAX - overhead < uncompressed_size {
         return 0;
     }
@@ -276,7 +288,12 @@ pub fn lzma_block_buffer_bound(uncompressed_size: usize) -> usize {
 }
 
 // C: block_buffer_encoder.c:block_encode_uncompressed. `out.len()` is `out_size`.
-fn block_encode_uncompressed(block: &mut Block, input: &[u8], out: &mut [u8], out_pos: &mut usize) -> Ret {
+fn block_encode_uncompressed(
+    block: &mut Block,
+    input: &[u8],
+    out: &mut [u8],
+    out_pos: &mut usize,
+) -> Ret {
     let lzma2 = LzmaOptions {
         dict_size: LZMA_DICT_SIZE_MIN,
         preset_dict: Vec::new(),
@@ -331,7 +348,12 @@ fn block_encode_uncompressed(block: &mut Block, input: &[u8], out: &mut [u8], ou
 }
 
 // C: block_buffer_encoder.c:block_encode_normal. `out.len()` is `out_size`.
-fn block_encode_normal(block: &mut Block, input: &[u8], out: &mut [u8], out_pos: &mut usize) -> Ret {
+fn block_encode_normal(
+    block: &mut Block,
+    input: &[u8],
+    out: &mut [u8],
+    out_pos: &mut usize,
+) -> Ret {
     let r = lzma_block_header_size(block);
     if r != Ret::Ok {
         return r;
@@ -352,7 +374,13 @@ fn block_encode_normal(block: &mut Block, input: &[u8], out: &mut [u8], out_pos:
     match lzma_raw_encoder_init(&block.filters) {
         Ok(mut raw) => {
             let mut in_pos = 0usize;
-            ret = raw.code(input, &mut in_pos, &mut out[..out_size], out_pos, Action::Finish);
+            ret = raw.code(
+                input,
+                &mut in_pos,
+                &mut out[..out_size],
+                out_pos,
+                Action::Finish,
+            );
         }
         Err(r) => ret = r,
     }
@@ -441,11 +469,21 @@ fn block_buffer_encode(
 }
 
 /// `lzma_block_buffer_encode`.
-pub fn lzma_block_buffer_encode(block: &mut Block, input: &[u8], out: &mut [u8], out_pos: &mut usize) -> Ret {
+pub fn lzma_block_buffer_encode(
+    block: &mut Block,
+    input: &[u8],
+    out: &mut [u8],
+    out_pos: &mut usize,
+) -> Ret {
     block_buffer_encode(block, input, out, out_pos, true)
 }
 
 /// `lzma_block_uncomp_encode`.
-pub fn lzma_block_uncomp_encode(block: &mut Block, input: &[u8], out: &mut [u8], out_pos: &mut usize) -> Ret {
+pub fn lzma_block_uncomp_encode(
+    block: &mut Block,
+    input: &[u8],
+    out: &mut [u8],
+    out_pos: &mut usize,
+) -> Ret {
     block_buffer_encode(block, input, out, out_pos, false)
 }

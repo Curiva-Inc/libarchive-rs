@@ -41,7 +41,10 @@ impl SimpleCoder {
             end_was_reached: false,
             is_encoder,
             kind,
-            x86: X86State { prev_mask: 0, prev_pos: 0u32.wrapping_sub(5) },
+            x86: X86State {
+                prev_mask: 0,
+                prev_pos: 0u32.wrapping_sub(5),
+            },
             now_pos,
             allocated: 2 * unfiltered_max,
             pos: 0,
@@ -109,7 +112,14 @@ impl SimpleCoder {
 
 impl NextCoder for SimpleCoder {
     // C: simple_coder.c:simple_code
-    fn code(&mut self, input: &[u8], in_pos: &mut usize, out: &mut [u8], out_pos: &mut usize, action: Action) -> Ret {
+    fn code(
+        &mut self,
+        input: &[u8],
+        in_pos: &mut usize,
+        out: &mut [u8],
+        out_pos: &mut usize,
+        action: Action,
+    ) -> Ret {
         let out_size = out.len();
         if action == Action::SyncFlush {
             return Ret::OptionsError;
@@ -137,7 +147,8 @@ impl NextCoder for SimpleCoder {
         if out_avail > buf_avail || buf_avail == 0 {
             let out_start = *out_pos;
             if buf_avail > 0 {
-                out[*out_pos..*out_pos + buf_avail].copy_from_slice(&self.buffer[self.pos..self.pos + buf_avail]);
+                out[*out_pos..*out_pos + buf_avail]
+                    .copy_from_slice(&self.buffer[self.pos..self.pos + buf_avail]);
             }
             *out_pos += buf_avail;
 

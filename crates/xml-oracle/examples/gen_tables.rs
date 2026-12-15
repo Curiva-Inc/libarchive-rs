@@ -19,8 +19,12 @@ fn main() {
     let mut ascii_s = String::new();
     let mut ascii_c = String::new();
     for b in 0u8..0x80 {
-        if acc(format!("<{}/>", b as char)) { ascii_s.push_str(&format!("{b},")); }
-        if acc(format!("<a{}/>", b as char)) { ascii_c.push_str(&format!("{b},")); }
+        if acc(format!("<{}/>", b as char)) {
+            ascii_s.push_str(&format!("{b},"));
+        }
+        if acc(format!("<a{}/>", b as char)) {
+            ascii_c.push_str(&format!("{b},"));
+        }
     }
     println!("// ASCII name-start: {ascii_s}\n// ASCII name-char: {ascii_c}");
     println!("pub const EXPAT_NAME_START: &[(u32, u32)] = &{:?};", start);

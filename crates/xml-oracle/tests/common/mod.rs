@@ -22,20 +22,94 @@ impl Rng {
 }
 
 pub const NAMES: &[&str] = &[
-    "a", "b", "xar", "toc", "file", "name", "data", "type", "length", "offset", "size", "x1", "x-y", "x.y", "_u", "é", "名前", "A",
-    "creation-time", "checksum", "ea", "link", "mode", "uid", "gid", "user", "group", "mtime", "atime", "ctime", "inode", "deviceno",
-    "encoding", "archived-checksum", "extracted-checksum", "FinderCreateTime", "com.apple.quarantine",
+    "a",
+    "b",
+    "xar",
+    "toc",
+    "file",
+    "name",
+    "data",
+    "type",
+    "length",
+    "offset",
+    "size",
+    "x1",
+    "x-y",
+    "x.y",
+    "_u",
+    "é",
+    "名前",
+    "A",
+    "creation-time",
+    "checksum",
+    "ea",
+    "link",
+    "mode",
+    "uid",
+    "gid",
+    "user",
+    "group",
+    "mtime",
+    "atime",
+    "ctime",
+    "inode",
+    "deviceno",
+    "encoding",
+    "archived-checksum",
+    "extracted-checksum",
+    "FinderCreateTime",
+    "com.apple.quarantine",
 ];
 
 pub const TEXTS: &[&str] = &[
-    "", "x", "hello world", "1234", "0755", "2024-01-02T03:04:05Z", "a&amp;b", "&lt;tag&gt;", "&#65;&#x42;&#x1F600;", "é日本語",
-    "line1\nline2", "crlf\r\nx", "cr\rx", "tab\there", "  padded  ", "&apos;&quot;", "]]&gt;", "a]b]]c", "\u{FFFD}\u{10000}",
-    "sha1", "directory", "file", "symlink", "ZGF0YQ==",
+    "",
+    "x",
+    "hello world",
+    "1234",
+    "0755",
+    "2024-01-02T03:04:05Z",
+    "a&amp;b",
+    "&lt;tag&gt;",
+    "&#65;&#x42;&#x1F600;",
+    "é日本語",
+    "line1\nline2",
+    "crlf\r\nx",
+    "cr\rx",
+    "tab\there",
+    "  padded  ",
+    "&apos;&quot;",
+    "]]&gt;",
+    "a]b]]c",
+    "\u{FFFD}\u{10000}",
+    "sha1",
+    "directory",
+    "file",
+    "symlink",
+    "ZGF0YQ==",
 ];
 
 pub const ATTR_VALUES: &[&str] = &[
-    "", "1", "sha1", "base64", "a b", "a  b", " lead", "trail ", "x&amp;y", "&lt;&gt;", "&quot;q&quot;", "&#10;nl", "&#9;tab", "tab\there",
-    "nl\nhere", "crlf\r\nhere", "é", "名前", "&#x20;sp", "'single'", "a/b/c.txt",
+    "",
+    "1",
+    "sha1",
+    "base64",
+    "a b",
+    "a  b",
+    " lead",
+    "trail ",
+    "x&amp;y",
+    "&lt;&gt;",
+    "&quot;q&quot;",
+    "&#10;nl",
+    "&#9;tab",
+    "tab\there",
+    "nl\nhere",
+    "crlf\r\nhere",
+    "é",
+    "名前",
+    "&#x20;sp",
+    "'single'",
+    "a/b/c.txt",
 ];
 
 fn name(r: &mut Rng) -> String {
@@ -43,7 +117,7 @@ fn name(r: &mut Rng) -> String {
 }
 
 fn ws(r: &mut Rng) -> &'static str {
-    *r.pick(&["", "", "", " ", "\n", "\n  ", "\t", "\r\n"])
+    r.pick(&["", "", "", " ", "\n", "\n  ", "\t", "\r\n"])
 }
 
 fn attrs(r: &mut Rng, ns: bool) -> String {
@@ -51,7 +125,11 @@ fn attrs(r: &mut Rng, ns: bool) -> String {
     let mut used = Vec::new();
     for _ in 0..r.below(4) {
         let n = if ns && r.chance(1, 4) {
-            format!("{}:{}", r.pick(&["p", "q", "xml", "xmlns"]), r.pick(&["a", "lang", "b"]))
+            format!(
+                "{}:{}",
+                r.pick(&["p", "q", "xml", "xmlns"]),
+                r.pick(&["a", "lang", "b"])
+            )
         } else {
             name(r)
         };
@@ -60,9 +138,25 @@ fn attrs(r: &mut Rng, ns: bool) -> String {
         }
         used.push(n.clone());
         let v = r.pick(ATTR_VALUES);
-        let q = if v.contains('\'') { '"' } else { *r.pick(&['"', '\'']) };
-        let v = if q == '\'' { v.replace('\'', "&apos;") } else { v.to_string() };
-        s.push_str(&format!(" {}{}={}{}{}{}", ws(r), n, ws(r).trim_start_matches('\n'), q, v, q));
+        let q = if v.contains('\'') {
+            '"'
+        } else {
+            *r.pick(&['"', '\''])
+        };
+        let v = if q == '\'' {
+            v.replace('\'', "&apos;")
+        } else {
+            v.to_string()
+        };
+        s.push_str(&format!(
+            " {}{}={}{}{}{}",
+            ws(r),
+            n,
+            ws(r).trim_start_matches('\n'),
+            q,
+            v,
+            q
+        ));
     }
     s
 }
@@ -71,7 +165,10 @@ fn element(r: &mut Rng, depth: usize, out: &mut String, ns: bool, ents: &[&str])
     let n = name(r);
     let a = attrs(r, ns);
     if depth > 4 || r.chance(1, 5) {
-        out.push_str(&format!("<{n}{a}{}/>", if r.chance(1, 4) { " " } else { "" }));
+        out.push_str(&format!(
+            "<{n}{a}{}/>",
+            if r.chance(1, 4) { " " } else { "" }
+        ));
         return;
     }
     out.push_str(&format!("<{n}{a}>"));
@@ -80,8 +177,11 @@ fn element(r: &mut Rng, depth: usize, out: &mut String, ns: bool, ents: &[&str])
             0..=3 => element(r, depth + 1, out, ns, ents),
             4..=5 => out.push_str(r.pick(TEXTS)),
             6 => out.push_str(ws(r)),
-            7 => out.push_str(&format!("<![CDATA[{}]]>", r.pick(&["", "x", "a\r\nb", "<>&", "]]", "]", "a]b"]))),
-            8 => out.push_str(*r.pick(&["<!-- c -->", "<!---->", "<?pi data?>", "<?pi?>"])),
+            7 => out.push_str(&format!(
+                "<![CDATA[{}]]>",
+                r.pick(&["", "x", "a\r\nb", "<>&", "]]", "]", "a]b"])
+            )),
+            8 => out.push_str(r.pick(&["<!-- c -->", "<!---->", "<?pi data?>", "<?pi?>"])),
             _ => {
                 if ents.is_empty() {
                     out.push_str("&amp;")
@@ -98,7 +198,7 @@ fn element(r: &mut Rng, depth: usize, out: &mut String, ns: bool, ents: &[&str])
 pub fn gen_valid(r: &mut Rng, dtd: bool, ns: bool) -> Vec<u8> {
     let mut s = String::new();
     if r.chance(1, 2) {
-        s.push_str(*r.pick(&[
+        s.push_str(r.pick(&[
             "<?xml version=\"1.0\"?>",
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
             "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>",
@@ -128,7 +228,7 @@ pub fn gen_valid(r: &mut Rng, dtd: bool, ns: bool) -> Vec<u8> {
     }
     s.push_str(&body);
     if r.chance(1, 3) {
-        s.push_str(*r.pick(&["\n", "<!-- tail -->", "<?pi?>", " \r\n"]));
+        s.push_str(r.pick(&["\n", "<!-- tail -->", "<?pi?>", " \r\n"]));
     }
     s.into_bytes()
 }
@@ -156,10 +256,66 @@ pub fn gen_toc(r: &mut Rng) -> Vec<u8> {
 }
 
 const SPECIAL: &[&[u8]] = &[
-    b"<", b">", b"&", b";", b"\"", b"'", b"/", b"</", b"/>", b"<!--", b"-->", b"--", b"<![CDATA[", b"]]>", b"]]", b"<?", b"?>", b"&#", b"&#x",
-    b"&amp;", b"&lt;", b"&e1;", b"&nope;", b"=", b" ", b"\n", b"\r", b"\t", b"\0", b"\x01", b"\x0b", b"\x7f", b"\xc3", b"\xc3\xa9", b"\xe2\x82",
-    b"\xff", b"\xfe", b"\xed\xa0\x80", b"\xef\xbf\xbe", b"\xef\xbf\xbf", b"\xf4\x90\x80\x80", b"\xc0\x80", b"\xf0\x9f\x98\x80", b":", b"xmlns", b"xmlns:p=\"u\"",
-    b"<!DOCTYPE", b"<!ENTITY", b"%", b"[", b"]", b"#", b"x", b"1", b"-", b".", b"<a>", b"</a>", b"<a/>", b"<?xml version=\"1.0\"?>",
+    b"<",
+    b">",
+    b"&",
+    b";",
+    b"\"",
+    b"'",
+    b"/",
+    b"</",
+    b"/>",
+    b"<!--",
+    b"-->",
+    b"--",
+    b"<![CDATA[",
+    b"]]>",
+    b"]]",
+    b"<?",
+    b"?>",
+    b"&#",
+    b"&#x",
+    b"&amp;",
+    b"&lt;",
+    b"&e1;",
+    b"&nope;",
+    b"=",
+    b" ",
+    b"\n",
+    b"\r",
+    b"\t",
+    b"\0",
+    b"\x01",
+    b"\x0b",
+    b"\x7f",
+    b"\xc3",
+    b"\xc3\xa9",
+    b"\xe2\x82",
+    b"\xff",
+    b"\xfe",
+    b"\xed\xa0\x80",
+    b"\xef\xbf\xbe",
+    b"\xef\xbf\xbf",
+    b"\xf4\x90\x80\x80",
+    b"\xc0\x80",
+    b"\xf0\x9f\x98\x80",
+    b":",
+    b"xmlns",
+    b"xmlns:p=\"u\"",
+    b"<!DOCTYPE",
+    b"<!ENTITY",
+    b"%",
+    b"[",
+    b"]",
+    b"#",
+    b"x",
+    b"1",
+    b"-",
+    b".",
+    b"<a>",
+    b"</a>",
+    b"<a/>",
+    b"<?xml version=\"1.0\"?>",
 ];
 
 pub fn mutate(r: &mut Rng, doc: &[u8]) -> Vec<u8> {

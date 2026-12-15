@@ -36,8 +36,8 @@ pub static LZMA_RC_PRICES: [u8; RC_PRICE_TABLE_SIZE] = init_price_table();
 // C: liblzma/rangecoder/price.h:rc_bit_price
 #[inline(always)]
 pub fn rc_bit_price(prob: u16, bit: u32) -> u32 {
-    LZMA_RC_PRICES[((prob as u32 ^ (0u32.wrapping_sub(bit) & (RC_BIT_MODEL_TOTAL - 1))) >> RC_MOVE_REDUCING_BITS) as usize]
-        as u32
+    LZMA_RC_PRICES[((prob as u32 ^ (0u32.wrapping_sub(bit) & (RC_BIT_MODEL_TOTAL - 1)))
+        >> RC_MOVE_REDUCING_BITS) as usize] as u32
 }
 
 #[inline(always)]
@@ -47,7 +47,8 @@ pub fn rc_bit_0_price(prob: u16) -> u32 {
 
 #[inline(always)]
 pub fn rc_bit_1_price(prob: u16) -> u32 {
-    LZMA_RC_PRICES[((prob as u32 ^ (RC_BIT_MODEL_TOTAL - 1)) >> RC_MOVE_REDUCING_BITS) as usize] as u32
+    LZMA_RC_PRICES[((prob as u32 ^ (RC_BIT_MODEL_TOTAL - 1)) >> RC_MOVE_REDUCING_BITS) as usize]
+        as u32
 }
 
 /// `probs` is the bit tree (index 0 unused); C: rc_bittree_price.
@@ -70,7 +71,12 @@ pub fn rc_bittree_price(probs: &[u16], bit_levels: u32, mut symbol: u32) -> u32 
 /// logical element 0 is one before the slice start (see `dist_special` use); callers pass `base`
 /// so that `probs[base + model_index]` is the probability.
 #[inline]
-pub fn rc_bittree_reverse_price(probs: &[u16], base: isize, mut bit_levels: u32, mut symbol: u32) -> u32 {
+pub fn rc_bittree_reverse_price(
+    probs: &[u16],
+    base: isize,
+    mut bit_levels: u32,
+    mut symbol: u32,
+) -> u32 {
     let mut price = 0;
     let mut model_index: u32 = 1;
     loop {

@@ -16,7 +16,9 @@ const FOOTER_MAGIC: [u8; 2] = [0x59, 0x5A];
 const STREAM_FLAGS_SIZE: usize = 2;
 
 fn is_backward_size_valid(f: &StreamFlags) -> bool {
-    f.backward_size >= LZMA_BACKWARD_SIZE_MIN && f.backward_size <= LZMA_BACKWARD_SIZE_MAX && (f.backward_size & 3) == 0
+    f.backward_size >= LZMA_BACKWARD_SIZE_MIN
+        && f.backward_size <= LZMA_BACKWARD_SIZE_MAX
+        && (f.backward_size & 3) == 0
 }
 
 // C: stream_flags_encoder.c:stream_flags_encode. Returns true on error.
@@ -147,7 +149,14 @@ impl StreamEncoder {
 
 impl NextCoder for StreamEncoder {
     // C: stream_encoder.c:stream_encode
-    fn code(&mut self, input: &[u8], in_pos: &mut usize, out: &mut [u8], out_pos: &mut usize, action: Action) -> Ret {
+    fn code(
+        &mut self,
+        input: &[u8],
+        in_pos: &mut usize,
+        out: &mut [u8],
+        out_pos: &mut usize,
+        action: Action,
+    ) -> Ret {
         while *out_pos < out.len() {
             match self.sequence {
                 Seq::StreamHeader | Seq::BlockHeader | Seq::StreamFooter => {
@@ -173,10 +182,15 @@ impl NextCoder for StreamEncoder {
                 Seq::BlockInit => {
                     if *in_pos == input.len() {
                         if action != Action::Finish {
-                            return if action == Action::Run { Ret::Ok } else { Ret::StreamEnd };
+                            return if action == Action::Run {
+                                Ret::Ok
+                            } else {
+                                Ret::StreamEnd
+                            };
                         }
                         self.index_size = self.index.size();
-                        self.index_encoder = Some(IndexEncoder::new(std::mem::take(&mut self.index)));
+                        self.index_encoder =
+                            Some(IndexEncoder::new(std::mem::take(&mut self.index)));
                         self.sequence = Seq::IndexEncode;
                         continue;
                     }
@@ -188,7 +202,9 @@ impl NextCoder for StreamEncoder {
                     }
                     self.block_encoder_is_initialized = false;
                     let hs = self.block_options.header_size as usize;
-                    if lzma_block_header_encode(&self.block_options, &mut self.buffer[..hs]) != Ret::Ok {
+                    if lzma_block_header_encode(&self.block_options, &mut self.buffer[..hs])
+                        != Ret::Ok
+                    {
                         return Ret::ProgError;
                     }
                     self.buffer_size = hs;
@@ -209,7 +225,9 @@ impl NextCoder for StreamEncoder {
                     self.block_options.uncompressed_size = enc.block.uncompressed_size;
                     self.block_options.raw_check = enc.block.raw_check;
                     let unpadded = lzma_block_unpadded_size(&self.block_options);
-                    let r = self.index.append(unpadded, self.block_options.uncompressed_size);
+                    let r = self
+                        .index
+                        .append(unpadded, self.block_options.uncompressed_size);
                     if r != Ret::Ok {
                         return r;
                     }
@@ -226,7 +244,11 @@ impl NextCoder for StreamEncoder {
                         backward_size: self.index_size,
                         check: self.block_options.check,
                     };
-                    if lzma_stream_footer_encode(&flags, &mut self.buffer[..LZMA_STREAM_HEADER_SIZE]) != Ret::Ok {
+                    if lzma_stream_footer_encode(
+                        &flags,
+                        &mut self.buffer[..LZMA_STREAM_HEADER_SIZE],
+                    ) != Ret::Ok
+                    {
                         return Ret::ProgError;
                     }
                     self.buffer_size = LZMA_STREAM_HEADER_SIZE;
@@ -265,7 +287,7 @@ impl AloneEncoder {
         d |= d >> 8;
         d |= d >> 16;
         if d != u32::MAX {
-            d += 1;
+            d = d.saturating_add(1);
         }
         header[1..5].copy_from_slice(&d.to_le_bytes());
         for b in &mut header[5..] {
@@ -283,7 +305,14 @@ impl AloneEncoder {
 
 impl NextCoder for AloneEncoder {
     // C: alone_encoder.c:alone_encode
-    fn code(&mut self, input: &[u8], in_pos: &mut usize, out: &mut [u8], out_pos: &mut usize, action: Action) -> Ret {
+    fn code(
+        &mut self,
+        input: &[u8],
+        in_pos: &mut usize,
+        out: &mut [u8],
+        out_pos: &mut usize,
+        action: Action,
+    ) -> Ret {
         while *out_pos < out.len() {
             if !self.in_code {
                 bufcpy(&self.header, &mut self.header_pos, out, out_pos);
@@ -309,7 +338,7 @@ pub fn lzma_stream_buffer_bound(uncompressed_size: usize) -> usize {
     if block_bound == 0 {
         return 0;
     }
-    if u64::MAX.min(VLI_MAX) - block_bound < STREAM_HEADERS_BOUND {
+    if VLI_MAX - block_bound < STREAM_HEADERS_BOUND {
         return 0;
     }
     (block_bound + STREAM_HEADERS_BOUND) as usize
@@ -341,7 +370,9 @@ pub fn lzma_stream_buffer_encode(
         backward_size: VLI_UNKNOWN,
         check,
     };
-    if lzma_stream_header_encode(&flags, &mut out[out_pos..out_pos + LZMA_STREAM_HEADER_SIZE]) != Ret::Ok {
+    if lzma_stream_header_encode(&flags, &mut out[out_pos..out_pos + LZMA_STREAM_HEADER_SIZE])
+        != Ret::Ok
+    {
         return Ret::ProgError;
     }
     out_pos += LZMA_STREAM_HEADER_SIZE;
@@ -386,7 +417,9 @@ pub fn lzma_stream_buffer_encode(
         }
     }
 
-    if lzma_stream_footer_encode(&flags, &mut out[out_pos..out_pos + LZMA_STREAM_HEADER_SIZE]) != Ret::Ok {
+    if lzma_stream_footer_encode(&flags, &mut out[out_pos..out_pos + LZMA_STREAM_HEADER_SIZE])
+        != Ret::Ok
+    {
         return Ret::ProgError;
     }
     out_pos += LZMA_STREAM_HEADER_SIZE;
@@ -405,7 +438,13 @@ pub fn lzma_easy_preset(preset: u32) -> Option<Vec<Filter>> {
 }
 
 /// `lzma_easy_buffer_encode`.
-pub fn lzma_easy_buffer_encode(preset: u32, check: Check, input: &[u8], out: &mut [u8], out_pos: &mut usize) -> Ret {
+pub fn lzma_easy_buffer_encode(
+    preset: u32,
+    check: Check,
+    input: &[u8],
+    out: &mut [u8],
+    out_pos: &mut usize,
+) -> Ret {
     match lzma_easy_preset(preset) {
         None => Ret::OptionsError,
         Some(f) => lzma_stream_buffer_encode(&f, check, input, out, out_pos),
@@ -421,7 +460,12 @@ pub fn lzma_easy_encoder_memusage(preset: u32) -> u64 {
 }
 
 /// `lzma_raw_buffer_encode`.
-pub fn lzma_raw_buffer_encode(filters: &[Filter], input: &[u8], out: &mut [u8], out_pos: &mut usize) -> Ret {
+pub fn lzma_raw_buffer_encode(
+    filters: &[Filter],
+    input: &[u8],
+    out: &mut [u8],
+    out_pos: &mut usize,
+) -> Ret {
     if *out_pos > out.len() {
         return Ret::ProgError;
     }
