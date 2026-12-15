@@ -129,13 +129,28 @@ pub mod ffi {
 
 use ffi::*;
 
+/// A real, non-trivial address for empty slices: `Vec::new().as_ptr()` is 0x1 and the C
+/// optimal parser computes `iend - MFLIMIT` on it, which wraps; no real C caller passes that.
+fn dummy_ptr() -> *mut c_char {
+    static ADDR: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *ADDR.get_or_init(|| Box::leak(vec![0u8; 4096].into_boxed_slice()).as_mut_ptr() as usize + 2048) as *mut c_char
+}
+
 #[inline]
-fn p(b: &[u8]) -> *const c_char {
-    b.as_ptr() as *const c_char
+pub fn p(b: &[u8]) -> *const c_char {
+    if b.is_empty() {
+        dummy_ptr()
+    } else {
+        b.as_ptr() as *const c_char
+    }
 }
 #[inline]
-fn pm(b: &mut [u8]) -> *mut c_char {
-    b.as_mut_ptr() as *mut c_char
+pub fn pm(b: &mut [u8]) -> *mut c_char {
+    if b.is_empty() {
+        dummy_ptr()
+    } else {
+        b.as_mut_ptr() as *mut c_char
+    }
 }
 
 pub fn version_number() -> i32 {
