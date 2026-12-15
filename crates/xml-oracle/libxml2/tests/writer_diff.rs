@@ -11,9 +11,15 @@ fn ours(ops: &[Op]) -> (Vec<bool>, Vec<u8>) {
     let mut ok = Vec::new();
     for op in ops {
         let r = match op {
-            Op::StartDocument { version, encoding, standalone } => {
-                w.start_document(version.as_deref(), encoding.as_deref(), standalone.as_deref())
-            }
+            Op::StartDocument {
+                version,
+                encoding,
+                standalone,
+            } => w.start_document(
+                version.as_deref(),
+                encoding.as_deref(),
+                standalone.as_deref(),
+            ),
             Op::SetIndent(i) => w.set_indent(*i),
             Op::StartElement(n) => w.start_element(n),
             Op::EndElement => w.end_element(),
@@ -59,12 +65,29 @@ fn report(what: &str, bad: Vec<String>, total: usize) {
 }
 
 fn doc_start() -> Op {
-    Op::StartDocument { version: Some("1.0".into()), encoding: Some("UTF-8".into()), standalone: None }
+    Op::StartDocument {
+        version: Some("1.0".into()),
+        encoding: Some("UTF-8".into()),
+        standalone: None,
+    }
 }
 
 const WEIRD: &[&str] = &[
-    "", "x", "<>&\"'", "\r\n\t", "a\rb\nc\td", "é日本😀", "]]>", "--", "<!-- -->", "&amp;", "&#13;", "\u{7f}\u{1}\u{1f}", "  lead and trail  ",
-    "\u{feff}", "\u{2028}\u{85}",
+    "",
+    "x",
+    "<>&\"'",
+    "\r\n\t",
+    "a\rb\nc\td",
+    "é日本😀",
+    "]]>",
+    "--",
+    "<!-- -->",
+    "&amp;",
+    "&#13;",
+    "\u{7f}\u{1}\u{1f}",
+    "  lead and trail  ",
+    "\u{feff}",
+    "\u{2028}\u{85}",
 ];
 
 fn text(r: &mut Rng) -> String {
@@ -73,7 +96,14 @@ fn text(r: &mut Rng) -> String {
         1 => (*r.pick(TEXTS)).to_string(),
         _ => {
             let n = r.below(30);
-            (0..n).map(|_| *r.pick(&['a', 'Z', '0', ' ', '<', '>', '&', '"', '\'', '\r', '\n', '\t', 'é', '😀', '/'])).collect()
+            (0..n)
+                .map(|_| {
+                    *r.pick(&[
+                        'a', 'Z', '0', ' ', '<', '>', '&', '"', '\'', '\r', '\n', '\t', 'é', '😀',
+                        '/',
+                    ])
+                })
+                .collect()
         }
     }
 }
@@ -113,21 +143,105 @@ fn hand_written() {
     use Op::*;
     let s = |x: &str| StartElement(x.into());
     let cases: Vec<Vec<Op>> = vec![
-        vec![doc_start(), s("a"), Str("<>&\"'\r\n\t é日😀 \u{7f}".into()), EndElement, EndDocument],
-        vec![doc_start(), s("a"), Attribute("x".into(), "<>&\"'\r\n\t é日😀".into()), EndElement, EndDocument],
-        vec![doc_start(), SetIndent(4), s("a"), s("b"), Str("t".into()), EndElement, s("c"), s("d"), EndElement, EndElement, EndElement, EndDocument],
-        vec![doc_start(), SetIndent(1), s("a"), Attribute("k".into(), "v".into()), s("b"), Attribute("k".into(), "v".into()), EndElement, EndElement, EndDocument],
+        vec![
+            doc_start(),
+            s("a"),
+            Str("<>&\"'\r\n\t é日😀 \u{7f}".into()),
+            EndElement,
+            EndDocument,
+        ],
+        vec![
+            doc_start(),
+            s("a"),
+            Attribute("x".into(), "<>&\"'\r\n\t é日😀".into()),
+            EndElement,
+            EndDocument,
+        ],
+        vec![
+            doc_start(),
+            SetIndent(4),
+            s("a"),
+            s("b"),
+            Str("t".into()),
+            EndElement,
+            s("c"),
+            s("d"),
+            EndElement,
+            EndElement,
+            EndElement,
+            EndDocument,
+        ],
+        vec![
+            doc_start(),
+            SetIndent(1),
+            s("a"),
+            Attribute("k".into(), "v".into()),
+            s("b"),
+            Attribute("k".into(), "v".into()),
+            EndElement,
+            EndElement,
+            EndDocument,
+        ],
         vec![doc_start(), s("a"), EndDocument],
         vec![s("a"), s("b"), EndElement, EndElement],
-        vec![doc_start(), s("a"), Raw("<x/>".into()), Comment("c".into()), CData("d]]>e".into()), Element("e".into(), "v&".into()), EndElement],
-        vec![StartDocument { version: None, encoding: None, standalone: None }, s("a"), EndDocument],
-        vec![StartDocument { version: Some("1.1".into()), encoding: Some("utf-8".into()), standalone: Some("yes".into()) }, s("a"), EndDocument],
-        vec![StartDocument { version: Some("1.0".into()), encoding: Some("UTF8".into()), standalone: Some("no".into()) }, s("a"), EndDocument],
+        vec![
+            doc_start(),
+            s("a"),
+            Raw("<x/>".into()),
+            Comment("c".into()),
+            CData("d]]>e".into()),
+            Element("e".into(), "v&".into()),
+            EndElement,
+        ],
+        vec![
+            StartDocument {
+                version: None,
+                encoding: None,
+                standalone: None,
+            },
+            s("a"),
+            EndDocument,
+        ],
+        vec![
+            StartDocument {
+                version: Some("1.1".into()),
+                encoding: Some("utf-8".into()),
+                standalone: Some("yes".into()),
+            },
+            s("a"),
+            EndDocument,
+        ],
+        vec![
+            StartDocument {
+                version: Some("1.0".into()),
+                encoding: Some("UTF8".into()),
+                standalone: Some("no".into()),
+            },
+            s("a"),
+            EndDocument,
+        ],
         vec![doc_start(), doc_start(), s("a")],
         vec![doc_start(), s("a"), doc_start()],
-        vec![EndElement], vec![EndDocument], vec![Str("x".into())], vec![Str("<&\"\r".into())], vec![s("a"), EndElement, Str("<&".into())], vec![Raw("x".into())], vec![Attribute("a".into(), "b".into())],
+        vec![EndElement],
+        vec![EndDocument],
+        vec![Str("x".into())],
+        vec![Str("<&\"\r".into())],
+        vec![s("a"), EndElement, Str("<&".into())],
+        vec![Raw("x".into())],
+        vec![Attribute("a".into(), "b".into())],
         vec![s(""), s("a"), Attribute("".into(), "x".into()), EndElement],
-        vec![doc_start(), SetIndent(-1), SetIndent(0), SetIndent(7), s("a"), Comment("c".into()), CData("x".into()), s("b"), EndElement, EndDocument],
+        vec![
+            doc_start(),
+            SetIndent(-1),
+            SetIndent(0),
+            SetIndent(7),
+            s("a"),
+            Comment("c".into()),
+            CData("x".into()),
+            s("b"),
+            EndElement,
+            EndDocument,
+        ],
     ];
     let bad: Vec<String> = cases.iter().filter_map(|c| compare(c)).collect();
     report("hand-written", bad, cases.len());
@@ -143,7 +257,13 @@ fn base64_all_lengths() {
         let start = r.below(6);
         let l = len.min(d.len() - start);
         n += 1;
-        if let Some(m) = compare(&[doc_start(), Op::StartElement("a".into()), Op::Base64(d.clone(), start, l), Op::EndElement, Op::EndDocument]) {
+        if let Some(m) = compare(&[
+            doc_start(),
+            Op::StartElement("a".into()),
+            Op::Base64(d.clone(), start, l),
+            Op::EndElement,
+            Op::EndDocument,
+        ]) {
             bad.push(m);
         }
     }
@@ -184,9 +304,13 @@ fn random_arbitrary_call_sequences() {
         }
         for _ in 0..r.below(14) {
             let t = text(&mut r);
-            let name = if r.chance(1, 12) { String::new() } else { (*r.pick(NAMES)).to_string() };
+            let name = if r.chance(1, 12) {
+                String::new()
+            } else {
+                (*r.pick(NAMES)).to_string()
+            };
             ops.push(match r.below(13) {
-                0 | 1 | 2 => Op::StartElement(name),
+                0..=2 => Op::StartElement(name),
                 3 | 4 => Op::EndElement,
                 5 => Op::Attribute(name, t),
                 6 | 7 => Op::Str(t),
@@ -197,8 +321,20 @@ fn random_arbitrary_call_sequences() {
                     Op::Base64(d, 0, l)
                 }
                 10 => Op::Comment(t),
-                11 => if r.chance(1, 2) { Op::CData(t) } else { Op::Element(name, t) },
-                _ => if r.chance(1, 3) { Op::SetIndent([0, 1, 4, -1][r.below(4)]) } else { Op::EndDocument },
+                11 => {
+                    if r.chance(1, 2) {
+                        Op::CData(t)
+                    } else {
+                        Op::Element(name, t)
+                    }
+                }
+                _ => {
+                    if r.chance(1, 3) {
+                        Op::SetIndent([0, 1, 4, -1][r.below(4)])
+                    } else {
+                        Op::EndDocument
+                    }
+                }
             });
         }
         if let Some(m) = compare(&ops) {

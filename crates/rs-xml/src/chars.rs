@@ -33,7 +33,11 @@ pub(crate) fn decode(d: &[u8], p: usize) -> Ch {
         return Ch::Eof;
     };
     if b0 < 0x80 {
-        return if b0 >= 0x20 || b0 == 9 || b0 == 10 || b0 == 13 { Ch::C(b0 as u32, 1) } else { Ch::Bad };
+        return if b0 >= 0x20 || b0 == 9 || b0 == 10 || b0 == 13 {
+            Ch::C(b0 as u32, 1)
+        } else {
+            Ch::Bad
+        };
     }
     let (n, min, init) = match b0 {
         0xC2..=0xDF => (2, 0x80, (b0 & 0x1F) as u32),
@@ -97,8 +101,4 @@ pub(crate) fn is_name_char(mode: Mode, c: u32) -> bool {
         Mode::Expat => in_ranges(tables::EXPAT_NAME_CHAR, c),
         Mode::Libxml2 => in_ranges(tables::XML2_NAME_CHAR, c),
     }
-}
-
-pub(crate) fn is_hex(b: u8) -> bool {
-    b.is_ascii_hexdigit()
 }

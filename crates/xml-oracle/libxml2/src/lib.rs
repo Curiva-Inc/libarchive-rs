@@ -1,5 +1,6 @@
 //! Dev-only oracle: system libxml2 2.9.x (xmlreader as libarchive's XAR reader uses it, and xmlTextWriter as the XAR
 //! writer uses it) through hand-declared externs.
+#![allow(clippy::unnecessary_cast)] // c_char is i8 on some targets, u8 on this one
 use rs_xml::Event;
 use std::ffi::{c_char, c_int, c_void, CStr};
 
@@ -36,7 +37,12 @@ extern "C" {
     fn xmlBufferLength(b: Buffer) -> c_int;
     fn xmlNewTextWriterMemory(b: Buffer, compression: c_int) -> Writer;
     fn xmlFreeTextWriter(w: Writer);
-    fn xmlTextWriterStartDocument(w: Writer, v: *const c_char, e: *const c_char, s: *const c_char) -> c_int;
+    fn xmlTextWriterStartDocument(
+        w: Writer,
+        v: *const c_char,
+        e: *const c_char,
+        s: *const c_char,
+    ) -> c_int;
     fn xmlTextWriterEndDocument(w: Writer) -> c_int;
     fn xmlTextWriterSetIndent(w: Writer, indent: c_int) -> c_int;
     fn xmlTextWriterStartElement(w: Writer, name: *const u8) -> c_int;
@@ -97,12 +103,23 @@ fn cs(p: *const c_char) -> String {
 
 /// Parse `doc` (delivered in `chunks`; the reader pulls them through its I/O callback).
 pub fn parse_chunks(chunks: &[&[u8]]) -> Outcome {
-    let mut src = Src { chunks, idx: 0, off: 0 };
+    let mut src = Src {
+        chunks,
+        idx: 0,
+        off: 0,
+    };
     let mut events = Vec::new();
     let mut rc;
     // SAFETY: plain FFI use of the documented xmlreader API; `src` outlives the reader.
     unsafe {
-        let r = xmlReaderForIO(read_cb, close_cb, &mut src as *mut Src as *mut c_void, std::ptr::null(), std::ptr::null(), 0);
+        let r = xmlReaderForIO(
+            read_cb,
+            close_cb,
+            &mut src as *mut Src as *mut c_void,
+            std::ptr::null(),
+            std::ptr::null(),
+            0,
+        );
         assert!(!r.is_null());
         xmlTextReaderSetErrorHandler(r, err_cb, std::ptr::null_mut());
         loop {
@@ -118,7 +135,10 @@ pub fn parse_chunks(chunks: &[&[u8]]) -> Outcome {
                     let mut attrs = Vec::new();
                     let mut a = xmlTextReaderMoveToFirstAttribute(r);
                     while a == 1 {
-                        attrs.push((cs(xmlTextReaderConstLocalName(r)), cs(xmlTextReaderConstValue(r))));
+                        attrs.push((
+                            cs(xmlTextReaderConstLocalName(r)),
+                            cs(xmlTextReaderConstValue(r)),
+                        ));
                         a = xmlTextReaderMoveToNextAttribute(r);
                     }
                     events.push(Event::Start { name, attrs, empty });
@@ -144,7 +164,11 @@ pub fn parse(doc: &[u8]) -> Outcome {
 /// One recorded writer call. `r` results are libxml2's return values (negative = error).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Op {
-    StartDocument { version: Option<String>, encoding: Option<String>, standalone: Option<String> },
+    StartDocument {
+        version: Option<String>,
+        encoding: Option<String>,
+        standalone: Option<String>,
+    },
     SetIndent(i32),
     StartElement(String),
     EndElement,
@@ -172,36 +196,53 @@ pub fn write(ops: &[Op]) -> (Vec<i32>, Vec<u8>) {
         assert!(!w.is_null());
         for op in ops {
             let r = match op {
-                Op::StartDocument { version, encoding, standalone } => {
+                Op::StartDocument {
+                    version,
+                    encoding,
+                    standalone,
+                } => {
                     let v = version.as_deref().map(cstr);
                     let e = encoding.as_deref().map(cstr);
                     let s = standalone.as_deref().map(cstr);
-                    let p = |o: &Option<std::ffi::CString>| o.as_ref().map_or(std::ptr::null(), |c| c.as_ptr());
+                    let p = |o: &Option<std::ffi::CString>| {
+                        o.as_ref().map_or(std::ptr::null(), |c| c.as_ptr())
+                    };
                     xmlTextWriterStartDocument(w, p(&v), p(&e), p(&s))
                 }
                 Op::SetIndent(i) => xmlTextWriterSetIndent(w, *i),
                 Op::StartElement(n) => xmlTextWriterStartElement(w, cstr(n).as_ptr() as *const u8),
                 Op::EndElement => xmlTextWriterEndElement(w),
-                Op::Attribute(n, v) => {
-                    xmlTextWriterWriteAttribute(w, cstr(n).as_ptr() as *const u8, cstr(v).as_ptr() as *const u8)
-                }
+                Op::Attribute(n, v) => xmlTextWriterWriteAttribute(
+                    w,
+                    cstr(n).as_ptr() as *const u8,
+                    cstr(v).as_ptr() as *const u8,
+                ),
                 Op::Str(t) => xmlTextWriterWriteString(w, cstr(t).as_ptr() as *const u8),
                 Op::Raw(t) => xmlTextWriterWriteRaw(w, cstr(t).as_ptr() as *const u8),
-                Op::Base64(d, st, len) => {
-                    xmlTextWriterWriteBase64(w, d.as_ptr() as *const c_char, *st as c_int, *len as c_int)
-                }
+                Op::Base64(d, st, len) => xmlTextWriterWriteBase64(
+                    w,
+                    d.as_ptr() as *const c_char,
+                    *st as c_int,
+                    *len as c_int,
+                ),
                 Op::Comment(t) => xmlTextWriterWriteComment(w, cstr(t).as_ptr() as *const u8),
                 Op::CData(t) => xmlTextWriterWriteCDATA(w, cstr(t).as_ptr() as *const u8),
-                Op::Element(n, t) => {
-                    xmlTextWriterWriteElement(w, cstr(n).as_ptr() as *const u8, cstr(t).as_ptr() as *const u8)
-                }
+                Op::Element(n, t) => xmlTextWriterWriteElement(
+                    w,
+                    cstr(n).as_ptr() as *const u8,
+                    cstr(t).as_ptr() as *const u8,
+                ),
                 Op::EndDocument => xmlTextWriterEndDocument(w),
             };
             rets.push(r);
         }
         xmlTextWriterFlush(w);
         let n = xmlBufferLength(b) as usize;
-        let out = if n == 0 { Vec::new() } else { std::slice::from_raw_parts(xmlBufferContent(b), n).to_vec() };
+        let out = if n == 0 {
+            Vec::new()
+        } else {
+            std::slice::from_raw_parts(xmlBufferContent(b), n).to_vec()
+        };
         xmlFreeTextWriter(w);
         xmlBufferFree(b);
         (rets, out)
