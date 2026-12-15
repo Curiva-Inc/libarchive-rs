@@ -782,8 +782,15 @@ impl Pax {
                 add_pax_attr_int(&mut self.pax_header, "GNU.sparse.major", 1);
                 add_pax_attr_int(&mut self.pax_header, "GNU.sparse.minor", 0);
                 // Make sure to store the original path, since truncation to ustar limit
-                // happened already.
-                add_pax_attr(&mut self.pax_header, "GNU.sparse.name", &path_v);
+                // happened already.  (C quirk reproduced: with no header conversion `path` points into
+                // `entry_main`'s own pathname buffer, which `set_pathname` above already
+                // overwrote with the ustar-truncated name.)
+                let sparse_name = if sconv.is_none() {
+                    entry_main.pathname().unwrap_or(&[]).to_vec()
+                } else {
+                    path_v.clone()
+                };
+                add_pax_attr(&mut self.pax_header, "GNU.sparse.name", &sparse_name);
                 add_pax_attr_int(
                     &mut self.pax_header,
                     "GNU.sparse.realsize",

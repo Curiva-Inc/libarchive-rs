@@ -218,7 +218,15 @@ fn read_entry_data(
 
 /// Read a whole archive from memory with the Rust port; the twin of `archive_oracle::read_archive`.
 /// Only the tar formats (and no filters) are supported by this adapter.
+/// The C oracle never calls `setlocale`, so it runs in the "C" locale; the Rust port models the
+/// locale explicitly and must be told the same.
+fn init_locale() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| archive::string::set_locale(archive::string::Locale::C));
+}
+
 pub fn rust_read(bytes: &[u8], opts: &ReadOptions) -> ReadReport {
+    init_locale();
     let mut rep = ReadReport::default();
     let mut ar = ArchiveRead::new();
     macro_rules! chk {
@@ -405,6 +413,7 @@ pub fn build_entry(s: &EntrySpec) -> Entry {
 /// Write with the Rust port; the twin of `archive_oracle::write_archive` (`Blocks` mode writes the
 /// data in one piece, as the Rust framework has no `write_data_block`).
 pub fn rust_write(entries: &[EntrySpec], opts: &WriteOptions) -> WriteReport {
+    init_locale();
     let mut rep = WriteReport::default();
     let out = Rc::new(RefCell::new(Vec::new()));
     let mut ar = ArchiveWrite::new();
