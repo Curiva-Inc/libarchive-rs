@@ -40,6 +40,8 @@ pub enum Locale {
     Utf8,
     /// "C"/"POSIX": plain ASCII.
     Ascii,
+    /// A locale whose `nl_langinfo(CODESET)` is the given charset (KOI8-R, EUC-JP, ...).
+    Charset(&'static str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,6 +138,7 @@ impl Converter {
             let loc = match locale {
                 Locale::Utf8 => "UTF-8",
                 Locale::Ascii => "ANSI_X3.4-1968",
+                Locale::Charset(n) => n,
             };
             Ctx::open(
                 if tc.is_empty() { loc } else { tc },
@@ -442,6 +445,27 @@ impl Converter {
                 } else {
                     0
                 }
+            }
+            Locale::Charset(name) => {
+                // A codeset this crate cannot decode behaves like the C locale (ASCII only).
+                let mb = crate::mb::MbLocale::new(name);
+                let mut p = 0;
+                while p < s.len() {
+                    if s[p] == 0 {
+                        break;
+                    }
+                    let r = match &mb {
+                        Some(m) => m.mbrtowc(&s[p..]),
+                        None if s[p] < 0x80 => crate::mb::MbDecode::Ok(s[p] as u32, 1),
+                        None => crate::mb::MbDecode::Invalid,
+                    };
+                    match r {
+                        crate::mb::MbDecode::Ok(_, 0) => break,
+                        crate::mb::MbDecode::Ok(_, n) => p += n,
+                        crate::mb::MbDecode::Invalid => return -1,
+                    }
+                }
+                0
             }
             Locale::Utf8 => {
                 let mut p = 0;

@@ -80,7 +80,8 @@ differential test compares byte-for-byte including the return code, over persist
   converter without best-effort.
 * Win32 code pages (`MultiByteToWideChar`, `GetACP`, the `SCONV_*` code-page paths) are not ported; this platform is glibc.
   `SCONV_UTF8_LIBARCHIVE_2` handling is the no-op glibc takes (`__STDC_ISO_10646__`), and the Apple NFD default for UTF-8-MAC
-  is not applied. The locale is UTF-8 or C (`Locale`), as PORTING.md rule 8 allows.
+  is not applied. The process locale is modelled by `archive::string::Locale` (UTF-8, C, or `Charset(codeset)`; see the locale note
+  at the end of the entry/string section).
 * `Converter::convert` appends to a `Vec<u8>` and does not NUL-terminate; its only error is allocation failure.
 * The dead `CP932` -> `SJIS` retry after a failed `iconv_open` is not ported (CP932 is implemented).
 * C bugs deliberately not reproduced (the Rust side never reads or writes out of bounds):
@@ -111,4 +112,13 @@ differential test compares byte-for-byte including the return code, over persist
 * `archive_entry_acl_add_entry_w(NULL name)` segfaults in C (`wcslen(NULL)`); the port treats it as no name.
   `archive_acl_from_text*` dereferences a NULL field for an entry that is only `d`/`default`; the port reports
   `ARCHIVE_WARN` for the entry.
-* Locale: the port assumes a UTF-8 or C locale (`string::set_locale`); `archive_entry_copy_bhfi` (Windows) is not ported.
+* Locale: `string::set_locale(Locale)` selects the model of the process `LC_CTYPE`: `Utf8`, `C`, or `Charset(codeset)` for a
+  locale whose `nl_langinfo(CODESET)` is a single/multi-byte charset `rs-charset` implements (KOI8-R, CP1251, IBM866, EUC-JP,
+  SHIFT_JIS, GBK, ...). `mbrtowc`/`wcrtomb` of such a locale are the charset tables (`rs_charset::mb::MbLocale`), verified
+  exhaustively against glibc for every one- and two-byte sequence and the whole BMP (`tests/locale_oracle.rs`); the locale
+  charset name feeds `archive_string_conversion_{to,from}_charset` exactly like `nl_langinfo`. `archive-capi` re-reads
+  `nl_langinfo(CODESET)` at every entry point (so a `setlocale` by the C program takes effect); pure-Rust users call
+  `set_locale(locale_from_codeset(..))` / `locale_from_env()`. A codeset `rs-charset` lacks behaves like the C locale
+  (ASCII only). Not modelled: stateful locale charsets (ISO-2022-JP), a locale whose `mbrtowc` yields two wide characters
+  for one multibyte character (BIG5-HKSCS), `uselocale`/per-thread locales, and `LC_CTYPE` read by the Rust tools
+  (they stay UTF-8 unless they call `set_locale`). `archive_entry_copy_bhfi` (Windows) is not ported.

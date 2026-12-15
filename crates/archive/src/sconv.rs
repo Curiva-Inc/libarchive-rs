@@ -26,7 +26,9 @@
 #[path = "sconv/composition.rs"]
 mod composition;
 
-use crate::string::{locale, locale_charset, mbrtowc, wcrtomb, ArchiveString, Locale, Mbr};
+use crate::string::{
+    locale, locale_charset, mbrtowc, rs_locale, wcrtomb, ArchiveString, Locale, Mbr,
+};
 use composition::*;
 use std::sync::{Arc, Mutex};
 
@@ -155,10 +157,7 @@ impl StringConv {
             && (flag & (SCONV_FROM_UTF8 | SCONV_FROM_UTF16)) != 0)
             && (flag & SCONV_WIN_CP) == 0;
         let rs = if use_iconv {
-            let loc = match locale() {
-                Locale::Utf8 => rs_charset::Locale::Utf8,
-                Locale::C => rs_charset::Locale::Ascii,
-            };
+            let loc = rs_locale();
             let rflags = flag & (SCONV_TO_CHARSET | SCONV_FROM_CHARSET | SCONV_BEST_EFFORT);
             rs_charset::Converter::with_locale(fc, tc, rflags, loc).map(|c| Arc::new(Mutex::new(c)))
         } else {
