@@ -49,7 +49,12 @@ impl Parser {
                             _ => None,
                         };
                         if let Some(c) = pre {
-                            out.push(c);
+                            if c == b'&' && self.amp_charref {
+                                // libxml2 (replaceEntities off) keeps `&amp;` as `&#38;` in namespace declarations
+                                out.extend_from_slice(b"&#38;");
+                            } else {
+                                out.push(c);
+                            }
                         } else {
                             let name = lossy(name);
                             self.entity_in_attr(&name, cdata, out, depth)?;

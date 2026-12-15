@@ -216,9 +216,7 @@ impl Parser {
                     return Err(ErrorKind::TooLarge.into());
                 }
             }
-            self.flush_text()?;
-            let s = lossy(&d[start..q]);
-            self.emit(Event::CData(s));
+            self.cdata_text(&d[start..q])?;
             *pos = q + 3;
             self.cdata = false;
             return Ok(Step::Progress);
@@ -524,7 +522,11 @@ impl Parser {
             let aname_raw = lossy(&d[ns..ne]);
             let (aprefix, alocal) = self.qname(&aname_raw)?;
             let cdata = decls.as_ref().map_or(true, |v| v.iter().find(|a| a.name == aname_raw).map_or(true, |a| a.cdata));
-            let val = self.attr_value(&d[vs..ve], cdata)?;
+            let is_ns = aname_raw == "xmlns" || aname_raw.starts_with("xmlns:");
+            self.amp_charref = is_ns;
+            let val = self.attr_value(&d[vs..ve], cdata);
+            self.amp_charref = false;
+            let val = val?;
             match (aprefix.as_deref(), alocal.as_str()) {
                 (None, "xmlns") => {
                     if val == XML_NS || val == XMLNS_NS {

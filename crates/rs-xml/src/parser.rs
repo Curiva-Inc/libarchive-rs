@@ -161,6 +161,8 @@ pub struct Parser {
     frames: Vec<Frame>,
     silent: usize,
     pending: Vec<u8>,
+    cdata_buf: Vec<u8>,
+    has_cdata: bool,
     pub(crate) dtd: Dtd,
     decl: Option<XmlDecl>,
     direct: u64,
@@ -168,6 +170,7 @@ pub struct Parser {
     pub(crate) x2_expanded: u64,
     restart: bool,
     cdata: bool,
+    amp_charref: bool,
     more_len: usize,
     /// Model of expat's input buffer (capacity, consumed offset, end offset) and its re-parse deferral heuristic.
     eb: ExpatBuf,
@@ -260,6 +263,8 @@ impl Parser {
             frames: Vec::new(),
             silent: 0,
             pending: Vec::new(),
+            cdata_buf: Vec::new(),
+            has_cdata: false,
             dtd: Dtd::default(),
             decl: None,
             direct: 0,
@@ -267,6 +272,7 @@ impl Parser {
             x2_expanded: 0,
             restart: false,
             cdata: false,
+            amp_charref: false,
             more_len: 0,
             eb: ExpatBuf::default(),
         }
@@ -459,6 +465,7 @@ impl Parser {
         match self.mode {
             Mode::Expat => self.events.push_back(Event::Text(lossy(bytes))),
             Mode::Libxml2 => {
+                self.flush_cdata();
                 if self.pending.len() + bytes.len() > self.limits.max_text {
                     return Err(ErrorKind::TooLarge);
                 }
@@ -468,15 +475,42 @@ impl Parser {
         Ok(())
     }
 
-    /// End the current libxml2 text node.
-    fn flush_text(&mut self) -> Result<(), ErrorKind> {
-        if self.pending.is_empty() {
+    /// libxml2: add to the current CDATA node (adjacent CDATA sections merge into one node).
+    fn cdata_text(&mut self, bytes: &[u8]) -> Result<(), ErrorKind> {
+        if self.silent > 0 {
             return Ok(());
+        }
+        self.flush_text_part();
+        if self.cdata_buf.len() + bytes.len() > self.limits.max_text {
+            return Err(ErrorKind::TooLarge);
+        }
+        self.cdata_buf.extend_from_slice(bytes);
+        self.has_cdata = true;
+        Ok(())
+    }
+
+    fn flush_cdata(&mut self) {
+        if self.has_cdata {
+            let t = std::mem::take(&mut self.cdata_buf);
+            self.has_cdata = false;
+            self.events.push_back(Event::CData(lossy(&t)));
+        }
+    }
+
+    fn flush_text_part(&mut self) {
+        if self.pending.is_empty() {
+            return;
         }
         let t = std::mem::take(&mut self.pending);
         let blank = t.iter().all(|&b| is_ws(b));
         let s = lossy(&t);
         self.events.push_back(if blank { Event::Whitespace(s) } else { Event::Text(s) });
+    }
+
+    /// End the current libxml2 text / CDATA node.
+    fn flush_text(&mut self) -> Result<(), ErrorKind> {
+        self.flush_text_part();
+        self.flush_cdata();
         Ok(())
     }
 
