@@ -203,6 +203,7 @@ pub unsafe fn set_error_on(a: *mut Handle, errno: i32, msg: Option<String>) {
 
 /// Run an entry point body; a panic becomes `fatal` with a message on the handle.
 pub fn guard<R>(name: &'static str, a: *mut Handle, fatal: R, f: impl FnOnce() -> R) -> R {
+    sync_locale();
     match catch_unwind(AssertUnwindSafe(f)) {
         Ok(r) => r,
         Err(p) => {
@@ -244,5 +245,27 @@ pub unsafe fn error_cstr(a: *mut Handle) -> *const c_char {
     match ar.error_string() {
         Some(s) => crate::strings::fill_buf(&mut h.bufs.error, s.as_bytes()),
         None => std::ptr::null(),
+    }
+}
+
+/// Mirror the C program's `LC_CTYPE` (set with `setlocale`) into the port's locale model.
+fn sync_locale() {
+    use archive::string::{locale, set_locale, Locale};
+    // SAFETY: `setlocale(cat, NULL)` only queries; the returned string is read immediately.
+    let want = unsafe {
+        let p = libc::setlocale(libc::LC_CTYPE, std::ptr::null());
+        if p.is_null() {
+            return;
+        }
+        let name = std::ffi::CStr::from_ptr(p).to_bytes();
+        let up = name.to_ascii_uppercase();
+        if up == b"C" || up == b"POSIX" {
+            Locale::C
+        } else {
+            Locale::Utf8
+        }
+    };
+    if locale() != want {
+        set_locale(want);
     }
 }
