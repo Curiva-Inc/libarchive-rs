@@ -20,3 +20,4 @@ libc = "0.2"
 
 [dev-dependencies]
 archive-oracle = { path = "../archive-oracle" }
+rs-digest = { path = "../rs-digest" }

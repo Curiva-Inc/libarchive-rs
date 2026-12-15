@@ -1,0 +1,18 @@
+[package]
+name = "archive-zip-difftest"
+description = "Differential tests of the zip reader/writer of the archive crate against the C oracle."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+archive = { path = "../archive" }
+archive-oracle = { path = "../archive-oracle" }
+
+
+[lib]
+path = "src/lib.rs"
+
+[dev-dependencies]
+archive-difftest = { path = "../archive-difftest" }
