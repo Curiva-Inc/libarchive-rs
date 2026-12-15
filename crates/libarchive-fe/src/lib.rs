@@ -2,11 +2,11 @@
 //!
 //! Unsafe code is confined to `passphrase.rs` and `sys.rs` (libc calls), each block documented.
 
+pub mod api;
 pub mod err;
 pub mod line_reader;
 pub mod passphrase;
 pub mod pending;
-pub mod api;
 pub mod regex;
 pub mod sys;
 

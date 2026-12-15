@@ -18,13 +18,18 @@ use std::process::{Command, Stdio};
 pub fn c_tools_dir() -> PathBuf {
     match std::env::var_os("LA_C_TOOLS_DIR") {
         Some(d) => PathBuf::from(d),
-        None => PathBuf::from(std::env::var("HOME").unwrap()).join("curiva/libarchive-rs-worktrees/_c-tools"),
+        None => PathBuf::from(std::env::var("HOME").unwrap())
+            .join("curiva/libarchive-rs-worktrees/_c-tools"),
     }
 }
 
 pub fn c_tool(name: &str) -> PathBuf {
     let p = c_tools_dir().join(name);
-    assert!(p.exists(), "C oracle tool {} not found (set LA_C_TOOLS_DIR)", p.display());
+    assert!(
+        p.exists(),
+        "C oracle tool {} not found (set LA_C_TOOLS_DIR)",
+        p.display()
+    );
     p
 }
 
@@ -143,7 +148,9 @@ impl Case {
                 });
             }
         }
-        let mut child = cmd.spawn().unwrap_or_else(|e| panic!("spawn {}: {}", exe.display(), e));
+        let mut child = cmd
+            .spawn()
+            .unwrap_or_else(|e| panic!("spawn {}: {}", exe.display(), e));
         let mut stdin = child.stdin.take().unwrap();
         let data = self.stdin.clone();
         let w = std::thread::spawn(move || {
@@ -153,12 +160,20 @@ impl Case {
         let _ = w.join();
         let tree = snapshot(&dir, self.compare_mtime, self.compare_dirs_mtime);
         let _ = fs::remove_dir_all(&dir);
-        Outcome { code: out.status.code(), stdout: out.stdout, stderr: out.stderr, tree }
+        Outcome {
+            code: out.status.code(),
+            stdout: out.stdout,
+            stderr: out.stderr,
+            tree,
+        }
     }
 
     /// Run C and Rust; returns `(c, rust)`.
     pub fn run(&self) -> (Outcome, Outcome) {
-        (self.run_one(&c_tool(&self.tool)), self.run_one(&self.rust_bin))
+        (
+            self.run_one(&c_tool(&self.tool)),
+            self.run_one(&self.rust_bin),
+        )
     }
 
     /// Run both and panic with a readable diff unless identical.
@@ -168,7 +183,10 @@ impl Case {
             panic!(
                 "C and Rust {} differ for args {:?}\n{}",
                 self.tool,
-                self.args.iter().map(|a| String::from_utf8_lossy(a).into_owned()).collect::<Vec<_>>(),
+                self.args
+                    .iter()
+                    .map(|a| String::from_utf8_lossy(a).into_owned())
+                    .collect::<Vec<_>>(),
                 d
             );
         }
@@ -182,10 +200,22 @@ pub fn diff(c: &Outcome, r: &Outcome) -> Option<String> {
         let _ = writeln!(s, "exit code: C {:?} vs Rust {:?}", c.code, r.code);
     }
     if c.stdout != r.stdout {
-        let _ = writeln!(s, "stdout differs:\n--- C ({} bytes)\n{}\n--- Rust ({} bytes)\n{}", c.stdout.len(), show(&c.stdout), r.stdout.len(), show(&r.stdout));
+        let _ = writeln!(
+            s,
+            "stdout differs:\n--- C ({} bytes)\n{}\n--- Rust ({} bytes)\n{}",
+            c.stdout.len(),
+            show(&c.stdout),
+            r.stdout.len(),
+            show(&r.stdout)
+        );
     }
     if c.stderr != r.stderr {
-        let _ = writeln!(s, "stderr differs:\n--- C\n{}\n--- Rust\n{}", show(&c.stderr), show(&r.stderr));
+        let _ = writeln!(
+            s,
+            "stderr differs:\n--- C\n{}\n--- Rust\n{}",
+            show(&c.stderr),
+            show(&r.stderr)
+        );
     }
     if c.tree != r.tree {
         for (k, v) in &c.tree {
@@ -224,16 +254,31 @@ fn show(b: &[u8]) -> String {
 pub fn tempdir() -> PathBuf {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
-    let base = std::env::var_os("TOOLS_DIFFTEST_TMP").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    let d = base.join(format!("tdt-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
+    let base = std::env::var_os("TOOLS_DIFFTEST_TMP")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let d = base.join(format!(
+        "tdt-{}-{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::SeqCst)
+    ));
     fs::create_dir_all(&d).unwrap();
     d
 }
 
 /// Describe every entry below `root` (relative paths, type, permission bits, size, content, link target).
 pub fn snapshot(root: &Path, mtime: bool, dir_mtime: bool) -> BTreeMap<String, String> {
-    fn walk(root: &Path, p: &Path, out: &mut BTreeMap<String, String>, mtime: bool, dir_mtime: bool) {
-        let mut es: Vec<_> = fs::read_dir(p).unwrap().map(|e| e.unwrap().path()).collect();
+    fn walk(
+        root: &Path,
+        p: &Path,
+        out: &mut BTreeMap<String, String>,
+        mtime: bool,
+        dir_mtime: bool,
+    ) {
+        let mut es: Vec<_> = fs::read_dir(p)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
         es.sort();
         for e in es {
             let md = fs::symlink_metadata(&e).unwrap();
@@ -242,7 +287,11 @@ pub fn snapshot(root: &Path, mtime: bool, dir_mtime: bool) -> BTreeMap<String, S
             let mut d = String::new();
             let perm = md.permissions().mode() & 0o7777;
             if ft.is_symlink() {
-                let _ = write!(d, "symlink -> {}", fs::read_link(&e).unwrap().to_string_lossy());
+                let _ = write!(
+                    d,
+                    "symlink -> {}",
+                    fs::read_link(&e).unwrap().to_string_lossy()
+                );
             } else if ft.is_dir() {
                 let _ = write!(d, "dir {:o}", perm);
                 if dir_mtime {
@@ -250,7 +299,14 @@ pub fn snapshot(root: &Path, mtime: bool, dir_mtime: bool) -> BTreeMap<String, S
                 }
             } else if ft.is_file() {
                 let data = fs::read(&e).unwrap_or_default();
-                let _ = write!(d, "file {:o} size={} nlink={} data={:016x}", perm, md.len(), md.nlink(), fnv(&data));
+                let _ = write!(
+                    d,
+                    "file {:o} size={} nlink={} data={:016x}",
+                    perm,
+                    md.len(),
+                    md.nlink(),
+                    fnv(&data)
+                );
                 if mtime {
                     let _ = write!(d, " mtime={}", md.mtime());
                 }

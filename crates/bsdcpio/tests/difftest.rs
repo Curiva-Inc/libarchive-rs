@@ -173,7 +173,7 @@ fn case(args: &[&str]) -> Case {
 }
 
 fn tree_setup(c: Case) -> Case {
-    c.setup(|d| make_tree(d))
+    c.setup(make_tree)
 }
 
 const FORMATS: &[&str] = &[
