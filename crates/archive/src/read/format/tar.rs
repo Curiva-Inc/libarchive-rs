@@ -6,7 +6,10 @@
 //!
 //! DEVIATIONS (all unobservable on well-formed input):
 //! * The 512-byte header block is copied before use; in C it is a pointer into the
-//!   filter buffer that `header_gnutar` keeps using after consuming the block.
+//!   filter buffer that `header_gnutar` keeps using after consuming the block and reading the
+//!   extended sparse blocks. If the client delivers data in pieces that make the filter buffer
+//!   be compacted/refilled in between, the C reads the overwritten bytes through the stale
+//!   pointer (garbage); the port always uses the intact header.
 //! * `errno` side channels (`ENOMEM` after a failed conversion) do not exist.
 
 use std::borrow::Cow;
@@ -171,7 +174,7 @@ fn peek(ar: &mut ArchiveRead, n: usize) -> Option<Vec<u8>> {
     a.data.map(|d| d[..n].to_vec())
 }
 
-/// `__archive_read_ahead(a, 512, &bytes)`: the header block plus `bytes`.
+/// `__archive_read_ahead(a, 512, &bytes)`: the header block (copied) and `bytes`.
 fn peek_header(ar: &mut ArchiveRead) -> (Option<Header>, isize) {
     let a = ar.read_ahead(512);
     match a.data {
@@ -183,6 +186,7 @@ fn peek_header(ar: &mut ArchiveRead) -> (Option<Header>, isize) {
         None => (None, a.avail),
     }
 }
+
 
 fn err_combine(a: Status, b: Status) -> Status {
     a.min(b)
