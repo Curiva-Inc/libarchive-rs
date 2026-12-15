@@ -245,6 +245,8 @@ fn rust_link(env: &Env, suites: &[Suite]) -> Res<(LibLink, Option<PathBuf>)> {
     for p in &pkgs {
         c.args(["-p", p]);
     }
+    // The C test runner also links private libarchive symbols (archive_string_*, ...).
+    c.args(["--features", "archive-capi/test-internals"]);
     exec(&mut c)?;
     let rel = env.root.join("target/release");
     let mut args = Vec::new();
