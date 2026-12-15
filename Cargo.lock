@@ -37,6 +37,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "archive-zip-difftest"
+version = "0.1.0"
+dependencies = [
+ "archive",
+ "archive-difftest",
+ "archive-oracle",
+]
+
+[[package]]
 name = "bzip2-oracle"
 version = "0.1.0"
 dependencies = [
