@@ -329,22 +329,27 @@ pub unsafe fn error_cstr(a: *mut Handle) -> *const c_char {
 }
 
 /// Mirror the C program's `LC_CTYPE` (set with `setlocale`) into the port's locale model.
-fn sync_locale() {
-    use archive::string::{locale, set_locale, Locale};
-    // SAFETY: `setlocale(cat, NULL)` only queries; the returned string is read immediately.
-    let want = unsafe {
-        let p = libc::setlocale(libc::LC_CTYPE, std::ptr::null());
+///
+/// C libarchive asks libc for the locale charset with `nl_langinfo(CODESET)` (`archive_string.c`
+/// `default_iconv_charset`) and converts MBS<->WCS with `mbrtowc`/`wcrtomb`, which glibc
+/// implements as the locale charset's table conversion; the port models both with
+/// `archive::string::Locale::Charset(codeset)`.
+pub fn sync_locale() {
+    use archive::string::{locale, locale_charset, locale_from_codeset, set_locale};
+    // SAFETY: `nl_langinfo(CODESET)` only queries the calling process's current locale; the
+    // returned NUL-terminated string is copied immediately (before any further locale call).
+    let codeset = unsafe {
+        let p = libc::nl_langinfo(libc::CODESET);
         if p.is_null() {
             return;
         }
-        let name = std::ffi::CStr::from_ptr(p).to_bytes();
-        let up = name.to_ascii_uppercase();
-        if up == b"C" || up == b"POSIX" {
-            Locale::C
-        } else {
-            Locale::Utf8
-        }
+        std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned()
     };
+    // Cheap common case: the codeset did not change since the last entry point.
+    if codeset == locale_charset() {
+        return;
+    }
+    let want = locale_from_codeset(&codeset);
     if locale() != want {
         set_locale(want);
     }

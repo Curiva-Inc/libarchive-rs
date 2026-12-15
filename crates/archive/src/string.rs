@@ -27,39 +27,108 @@
 #[path = "sconv.rs"]
 pub mod sconv;
 use self::sconv::StringConv;
+use rs_charset::mb::{MbDecode, MbLocale};
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock, RwLock};
 
-/// Locale model for `mbrtowc`/`wcrtomb` emulation.
+/// Locale model for `mbrtowc`/`wcrtomb` emulation (the `LC_CTYPE` category of the process).
 ///
 /// `Utf8` mimics glibc in a `*.UTF-8` locale (the default for Rust programs); `C` mimics the
-/// glibc `C`/`POSIX` locale (7-bit ASCII only).  `archive-capi` should call [`set_locale`]
-/// whenever the C program's `LC_CTYPE` changes.
+/// glibc `C`/`POSIX` locale (7-bit ASCII only); `Charset(name)` mimics a locale whose
+/// `nl_langinfo(CODESET)` is the single- or multi-byte charset `name` (`KOI8-R`, `CP1251`,
+/// `IBM866`, `EUC-JP`, `SHIFT_JIS`, ...): glibc's `mbrtowc`/`wcrtomb` are then the table
+/// conversion between that charset and Unicode (`rs-charset`).  `archive-capi` mirrors the
+/// process locale with [`set_locale`] on every entry point; use [`locale_from_codeset`] to turn an
+/// `nl_langinfo(CODESET)` string into a `Locale`.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Locale {
     Utf8,
     C,
+    /// The locale charset, spelled as `nl_langinfo(CODESET)` returns it (see [`intern_codeset`]).
+    Charset(&'static str),
 }
 
-static LOCALE: AtomicU8 = AtomicU8::new(0);
+const KIND_UTF8: u8 = 0;
+const KIND_C: u8 = 1;
+const KIND_CHARSET: u8 = 2;
+
+static LOCALE: AtomicU8 = AtomicU8::new(KIND_UTF8);
+
+/// The state behind `Locale::Charset`: the codeset name and its multibyte tables (`None` when
+/// `rs-charset` does not implement the charset; it then behaves like the C locale).
+static CHARSET: RwLock<(&'static str, Option<MbLocale>)> = RwLock::new(("UTF-8", None));
+
+/// Distinct codeset names seen so far (they are kept for the life of the process).
+static CODESETS: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+
+/// A `'static` copy of a codeset name (each distinct name is allocated once).
+pub fn intern_codeset(name: &str) -> &'static str {
+    let mut g = CODESETS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(&s) = g.iter().find(|&&s| s == name) {
+        return s;
+    }
+    let s: &'static str = Box::leak(name.to_string().into_boxed_str());
+    g.push(s);
+    s
+}
+
+/// The `Locale` of a process whose `nl_langinfo(CODESET)` is `codeset`.
+pub fn locale_from_codeset(codeset: &str) -> Locale {
+    let up = codeset.to_ascii_uppercase();
+    match up.as_str() {
+        "UTF-8" | "UTF8" => Locale::Utf8,
+        "ANSI_X3.4-1968" | "ANSI_X3.4-1986" | "US-ASCII" | "ASCII" | "646" | "" => Locale::C,
+        _ => Locale::Charset(intern_codeset(codeset)),
+    }
+}
+
+/// The `Locale` selected by a `setlocale` name such as `ru_RU.KOI8-R`, `ja_JP.eucJP@modifier`,
+/// `C` or `POSIX`.  The codeset is the part after the first `.` (up to `@`); names without one
+/// are taken as UTF-8.  This is a name-based approximation for pure-Rust users; the C ABI layer
+/// asks libc for the real codeset instead.
+pub fn locale_from_name(name: &str) -> Locale {
+    if name.is_empty() || name == "C" || name == "POSIX" {
+        return Locale::C;
+    }
+    let base = name.split('@').next().unwrap_or(name);
+    match base.split_once('.') {
+        Some((_, cs)) if !cs.is_empty() => locale_from_codeset(cs),
+        _ => Locale::Utf8,
+    }
+}
+
+/// The locale named by the environment, resolved like `setlocale(LC_CTYPE, "")`
+/// (`LC_ALL`, then `LC_CTYPE`, then `LANG`; see [`locale_from_name`]).
+pub fn locale_from_env() -> Locale {
+    for var in ["LC_ALL", "LC_CTYPE", "LANG"] {
+        if let Ok(v) = std::env::var(var) {
+            if !v.is_empty() {
+                return locale_from_name(&v);
+            }
+        }
+    }
+    Locale::C
+}
 
 /// Select the locale model used by the MBS/WCS conversion helpers.
 pub fn set_locale(l: Locale) {
-    LOCALE.store(
-        match l {
-            Locale::Utf8 => 0,
-            Locale::C => 1,
-        },
-        Ordering::Relaxed,
-    );
+    match l {
+        Locale::Utf8 => LOCALE.store(KIND_UTF8, Ordering::Relaxed),
+        Locale::C => LOCALE.store(KIND_C, Ordering::Relaxed),
+        Locale::Charset(name) => {
+            let mb = MbLocale::new(name);
+            *CHARSET.write().unwrap_or_else(|e| e.into_inner()) = (name, mb);
+            LOCALE.store(KIND_CHARSET, Ordering::Relaxed);
+        }
+    }
 }
 
 /// Currently selected locale model.
 pub fn locale() -> Locale {
-    if LOCALE.load(Ordering::Relaxed) == 1 {
-        Locale::C
-    } else {
-        Locale::Utf8
+    match LOCALE.load(Ordering::Relaxed) {
+        KIND_C => Locale::C,
+        KIND_CHARSET => Locale::Charset(CHARSET.read().unwrap_or_else(|e| e.into_inner()).0),
+        _ => Locale::Utf8,
     }
 }
 
@@ -68,6 +137,16 @@ pub fn locale_charset() -> &'static str {
     match locale() {
         Locale::Utf8 => "UTF-8",
         Locale::C => "ANSI_X3.4-1968",
+        Locale::Charset(n) => n,
+    }
+}
+
+/// `rs-charset`'s view of the current locale (for `Converter::with_locale`).
+pub(crate) fn rs_locale() -> rs_charset::Locale {
+    match locale() {
+        Locale::Utf8 => rs_charset::Locale::Utf8,
+        Locale::C => rs_charset::Locale::Ascii,
+        Locale::Charset(n) => rs_charset::Locale::Charset(n),
     }
 }
 
@@ -88,10 +167,14 @@ pub(crate) fn mbrtowc(s: &[u8]) -> Mbr {
     if b0 == 0 {
         return Mbr::Ok(0, 0);
     }
+    let kind = LOCALE.load(Ordering::Relaxed);
+    if kind == KIND_CHARSET {
+        return mbrtowc_charset(s);
+    }
     if b0 < 0x80 {
         return Mbr::Ok(b0 as u32, 1);
     }
-    if locale() == Locale::C {
+    if kind == KIND_C {
         return Mbr::Invalid;
     }
     // glibc UTF-8: up to 6 byte forms (31 bit), no overlong forms, no surrogates.
@@ -125,13 +208,44 @@ pub(crate) fn mbrtowc(s: &[u8]) -> Mbr {
     Mbr::Ok(wc, cnt)
 }
 
+/// `mbrtowc` in a `Locale::Charset` locale (the table conversion of the locale's charset).
+fn mbrtowc_charset(s: &[u8]) -> Mbr {
+    let g = CHARSET.read().unwrap_or_else(|e| e.into_inner());
+    match &g.1 {
+        Some(mb) => match mb.mbrtowc(s) {
+            MbDecode::Ok(wc, n) => Mbr::Ok(wc, n),
+            MbDecode::Invalid => Mbr::Invalid,
+        },
+        // A charset `rs-charset` lacks behaves like the C locale.
+        None if s[0] < 0x80 => Mbr::Ok(s[0] as u32, 1),
+        None => Mbr::Invalid,
+    }
+}
+
+/// `wcrtomb` in a `Locale::Charset` locale.
+fn wcrtomb_charset(wc: u32, out: &mut [u8; 8]) -> Option<usize> {
+    let g = CHARSET.read().unwrap_or_else(|e| e.into_inner());
+    match &g.1 {
+        Some(mb) => mb.wcrtomb(wc, out),
+        None if wc < 0x80 => {
+            out[0] = wc as u8;
+            Some(1)
+        }
+        None => None,
+    }
+}
+
 /// Emulates glibc `wcrtomb`; `None` means EILSEQ.
 pub(crate) fn wcrtomb(wc: u32, out: &mut [u8; 8]) -> Option<usize> {
+    let kind = LOCALE.load(Ordering::Relaxed);
+    if kind == KIND_CHARSET {
+        return wcrtomb_charset(wc, out);
+    }
     if wc < 0x80 {
         out[0] = wc as u8;
         return Some(1);
     }
-    if locale() == Locale::C {
+    if kind == KIND_C {
         return None;
     }
     if wc >= 0x8000_0000 || (0xD800..=0xDFFF).contains(&wc) {
@@ -1122,6 +1236,43 @@ impl ArchiveMString {
         if w.append_from_mbs(mbs) != 0 {
             return -1;
         }
+        // C stores the WCS form too (`aes_set |= AES_SET_WCS`).
+        let _ = self.d_wcs.set((0, w));
         0
     }
+
+    /// The forms that are currently valid (C: the `AES_SET_MBS` / `AES_SET_UTF8` / `AES_SET_WCS`
+    /// bits of `aes_set` and the strings they guard): the stored form plus every form derived
+    /// from it by a conversion that fully succeeded.
+    pub fn forms(&self) -> MStringForms<'_> {
+        fn ok(c: &OnceLock<(i32, ArchiveString)>) -> Option<&ArchiveString> {
+            c.get()
+                .and_then(|(r, s)| if *r == 0 { Some(s) } else { None })
+        }
+        MStringForms {
+            mbs: match &self.src {
+                Src::Mbs(s) => Some(s),
+                _ => ok(&self.d_mbs),
+            },
+            utf8: match &self.src {
+                Src::Utf8(s) => Some(s),
+                _ => ok(&self.d_utf8),
+            },
+            wcs: match &self.src {
+                Src::Wcs(w) => Some(w),
+                _ => self
+                    .d_wcs
+                    .get()
+                    .and_then(|(r, w)| if *r == 0 { Some(w) } else { None }),
+            },
+        }
+    }
+}
+
+/// The valid forms of an [`ArchiveMString`], see [`ArchiveMString::forms`].
+#[derive(Debug, Clone, Copy)]
+pub struct MStringForms<'a> {
+    pub mbs: Option<&'a ArchiveString>,
+    pub utf8: Option<&'a ArchiveString>,
+    pub wcs: Option<&'a ArchiveWString>,
 }

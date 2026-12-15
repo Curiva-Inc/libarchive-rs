@@ -19,6 +19,7 @@ pub mod blob;
 mod codec;
 mod conv;
 mod flags;
+pub mod mb;
 mod names;
 mod norm;
 mod tables;

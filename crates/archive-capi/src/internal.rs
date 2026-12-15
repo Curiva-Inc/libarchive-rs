@@ -170,6 +170,7 @@ pub unsafe extern "C" fn archive_strncpy_l(
     n: usize,
     sc: *mut StringConv,
 ) -> c_int {
+    crate::handle::sync_locale();
     let src: &[u8] = if p.is_null() {
         &[]
     } else {
@@ -197,11 +198,21 @@ pub unsafe extern "C" fn archive_strncpy_l(
 
 // ---- string conversions ----
 
-static SCONVS: Mutex<Option<HashMap<(usize, String, bool, bool), usize>>> = Mutex::new(None);
+/// Key: (handle, charset name, to-charset?, best effort?, locale charset): like C's per-archive
+/// list, a conversion to/from the locale is a different object once the locale changed.
+static SCONVS: Mutex<Option<HashMap<(usize, String, bool, bool, &'static str), usize>>> =
+    Mutex::new(None);
 
 unsafe fn sconv(a: *mut Handle, charset: *const c_char, best: c_int, to: bool) -> *mut StringConv {
+    crate::handle::sync_locale();
     let name = String::from_utf8_lossy(cstr(charset).unwrap_or(b"")).into_owned();
-    let key = (a as usize, name.clone(), to, best != 0);
+    let key = (
+        a as usize,
+        name.clone(),
+        to,
+        best != 0,
+        archive::string::locale_charset(),
+    );
     let mut g = SCONVS.lock().unwrap_or_else(|e| e.into_inner());
     let m = g.get_or_insert_with(HashMap::new);
     if let Some(&p) = m.get(&key) {
@@ -260,19 +271,97 @@ pub unsafe extern "C" fn archive_string_conversion_set_opt(sc: *mut StringConv, 
 
 // ---- archive_mstring ----
 
-/// `struct archive_mstring` (104 bytes in C): zeroed = empty; the first word owns a Rust value.
+/// `struct archive_wstring`.
+#[repr(C)]
+pub struct CWString {
+    pub s: *mut wchar_t,
+    pub length: usize,
+    pub buffer_length: usize,
+}
+
+/// `struct archive_mstring` (104 bytes in C), field for field: the upstream tests read `aes_set`,
+/// `aes_mbs.s`, `aes_utf8.s` and `aes_wcs.s`.  The strings and flags are a mirror of the Rust
+/// `ArchiveMString` kept in `inner` and refreshed after every call (`sync`); the C
+/// `aes_mbs_in_locale` slot (never read by tests) holds the two private pointers.  All zero =
+/// empty, as after `memset(&mstr, 0, sizeof mstr)`.
 #[repr(C)]
 pub struct CMString {
+    aes_mbs: CString_,
+    aes_utf8: CString_,
+    aes_wcs: CWString,
+    /// `aes_mbs_in_locale` word 0: owns the Rust value.
     inner: *mut ArchiveMString,
+    /// `aes_mbs_in_locale` word 1: buffer for `archive_mstring_get_mbs_l` results.
     conv: *mut Vec<u8>,
-    _pad: [usize; 11],
+    _reserved: usize,
+    aes_set: c_int,
 }
+const AES_SET_MBS: c_int = 1;
+const AES_SET_UTF8: c_int = 2;
+const AES_SET_WCS: c_int = 4;
+
 unsafe fn ms<'a>(p: *mut CMString) -> &'a mut ArchiveMString {
     if (*p).inner.is_null() {
         (*p).inner = Box::into_raw(Box::new(ArchiveMString::new()));
     }
     &mut *(*p).inner
 }
+
+/// Replace the malloc'ed copy in `d` by `src` (`None` = NUL pointer, as an unset C string).
+unsafe fn mirror<T: Copy>(d: &mut (*mut T, usize, usize), src: Option<&[T]>) {
+    libc::free(d.0 as *mut c_void);
+    match src {
+        None => *d = (null_mut(), 0, 0),
+        Some(v) => {
+            let n = v.len();
+            let p = libc::calloc(n + 1, std::mem::size_of::<T>()) as *mut T;
+            if p.is_null() {
+                std::process::abort();
+            }
+            std::ptr::copy_nonoverlapping(v.as_ptr(), p, n);
+            *d = (p, n, n + 1);
+        }
+    }
+}
+
+/// Refresh the C-visible fields (`aes_*`, `aes_set`) from the Rust value.
+unsafe fn sync(p: *mut CMString) {
+    let f = ms(p).forms();
+    let r = &mut *p;
+    let mut set = 0;
+    let mut t = (
+        r.aes_mbs.s as *mut u8,
+        r.aes_mbs.length,
+        r.aes_mbs.buffer_length,
+    );
+    mirror(&mut t, f.mbs.map(|s| s.as_bytes()));
+    (r.aes_mbs.s, r.aes_mbs.length, r.aes_mbs.buffer_length) = (t.0 as *mut c_char, t.1, t.2);
+    if f.mbs.is_some() {
+        set |= AES_SET_MBS;
+    }
+    let mut t = (
+        r.aes_utf8.s as *mut u8,
+        r.aes_utf8.length,
+        r.aes_utf8.buffer_length,
+    );
+    mirror(&mut t, f.utf8.map(|s| s.as_bytes()));
+    (r.aes_utf8.s, r.aes_utf8.length, r.aes_utf8.buffer_length) = (t.0 as *mut c_char, t.1, t.2);
+    if f.utf8.is_some() {
+        set |= AES_SET_UTF8;
+    }
+    let mut t = (
+        r.aes_wcs.s as *mut u32,
+        r.aes_wcs.length,
+        r.aes_wcs.buffer_length,
+    );
+    mirror(&mut t, f.wcs.map(|w| w.as_slice()));
+    (r.aes_wcs.s, r.aes_wcs.length, r.aes_wcs.buffer_length) = (t.0 as *mut wchar_t, t.1, t.2);
+    if f.wcs.is_some() {
+        set |= AES_SET_WCS;
+    }
+    r.aes_set = set;
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn archive_mstring_clean(p: *mut CMString) {
     if !(*p).inner.is_null() {
@@ -283,15 +372,37 @@ pub unsafe extern "C" fn archive_mstring_clean(p: *mut CMString) {
         drop(Box::from_raw((*p).conv));
         (*p).conv = null_mut();
     }
+    libc::free((*p).aes_mbs.s as *mut c_void);
+    libc::free((*p).aes_utf8.s as *mut c_void);
+    libc::free((*p).aes_wcs.s as *mut c_void);
+    (*p).aes_mbs = CString_ {
+        s: null_mut(),
+        length: 0,
+        buffer_length: 0,
+    };
+    (*p).aes_utf8 = CString_ {
+        s: null_mut(),
+        length: 0,
+        buffer_length: 0,
+    };
+    (*p).aes_wcs = CWString {
+        s: null_mut(),
+        length: 0,
+        buffer_length: 0,
+    };
+    (*p).aes_set = 0;
 }
 #[no_mangle]
 pub unsafe extern "C" fn archive_mstring_copy(d: *mut CMString, s: *mut CMString) {
     let src = ms(s).clone();
     ms(d).copy_from(&src);
+    sync(d);
 }
 #[no_mangle]
 pub unsafe extern "C" fn archive_mstring_copy_mbs(p: *mut CMString, s: *const c_char) -> c_int {
-    ms(p).copy_mbs(cstr(s))
+    let r = ms(p).copy_mbs(cstr(s));
+    sync(p);
+    r
 }
 #[no_mangle]
 pub unsafe extern "C" fn archive_mstring_copy_mbs_len(
@@ -299,7 +410,9 @@ pub unsafe extern "C" fn archive_mstring_copy_mbs_len(
     s: *const c_char,
     n: usize,
 ) -> c_int {
-    ms(p).copy_mbs_len(cstr_n(s), n)
+    let r = ms(p).copy_mbs_len(cstr_n(s), n);
+    sync(p);
+    r
 }
 unsafe fn cstr_n<'a>(s: *const c_char) -> Option<&'a [u8]> {
     cstr(s)
@@ -311,20 +424,27 @@ pub unsafe extern "C" fn archive_mstring_copy_mbs_len_l(
     n: usize,
     sc: *mut StringConv,
 ) -> c_int {
+    crate::handle::sync_locale();
     let src: Option<&[u8]> = if s.is_null() {
         None
     } else {
         Some(std::slice::from_raw_parts(s as *const u8, n))
     };
-    ms(p).copy_mbs_len_l(src, n, sc.as_ref())
+    let r = ms(p).copy_mbs_len_l(src, n, sc.as_ref());
+    sync(p);
+    r
 }
 #[no_mangle]
 pub unsafe extern "C" fn archive_mstring_copy_utf8(p: *mut CMString, s: *const c_char) -> c_int {
-    ms(p).copy_utf8(cstr(s))
+    let r = ms(p).copy_utf8(cstr(s));
+    sync(p);
+    r
 }
 #[no_mangle]
 pub unsafe extern "C" fn archive_mstring_copy_wcs(p: *mut CMString, s: *const wchar_t) -> c_int {
-    ms(p).copy_wcs(wstr(s))
+    let r = ms(p).copy_wcs(wstr(s));
+    sync(p);
+    r
 }
 #[no_mangle]
 pub unsafe extern "C" fn archive_mstring_copy_wcs_len(
@@ -337,7 +457,9 @@ pub unsafe extern "C" fn archive_mstring_copy_wcs_len(
     } else {
         Some(std::slice::from_raw_parts(s as *const u32, n))
     };
-    ms(p).copy_wcs_len(w, n)
+    let r = ms(p).copy_wcs_len(w, n);
+    sync(p);
+    r
 }
 #[no_mangle]
 pub unsafe extern "C" fn archive_mstring_get_mbs(
@@ -345,8 +467,10 @@ pub unsafe extern "C" fn archive_mstring_get_mbs(
     p: *mut CMString,
     out: *mut *const c_char,
 ) -> c_int {
+    crate::handle::sync_locale();
     let (r, s) = ms(p).get_mbs();
     *out = crate::strings::cptr(s);
+    sync(p);
     r
 }
 #[no_mangle]
@@ -355,8 +479,10 @@ pub unsafe extern "C" fn archive_mstring_get_utf8(
     p: *mut CMString,
     out: *mut *const c_char,
 ) -> c_int {
+    crate::handle::sync_locale();
     let (r, s) = ms(p).get_utf8();
     *out = crate::strings::cptr(s);
+    sync(p);
     r
 }
 #[no_mangle]
@@ -365,8 +491,10 @@ pub unsafe extern "C" fn archive_mstring_get_wcs(
     p: *mut CMString,
     out: *mut *const wchar_t,
 ) -> c_int {
+    crate::handle::sync_locale();
     let (r, s) = ms(p).get_wcs();
     *out = crate::strings::wptr(s);
+    sync(p);
     r
 }
 #[no_mangle]
@@ -377,6 +505,7 @@ pub unsafe extern "C" fn archive_mstring_get_mbs_l(
     len: *mut usize,
     sc: *mut StringConv,
 ) -> c_int {
+    crate::handle::sync_locale();
     let (r, s) = ms(p).get_mbs_l(sc.as_ref());
     match s {
         Some(c) => {
@@ -410,7 +539,10 @@ pub unsafe extern "C" fn archive_mstring_update_utf8(
     p: *mut CMString,
     s: *const c_char,
 ) -> c_int {
-    ms(p).update_utf8(cstr(s))
+    crate::handle::sync_locale();
+    let r = ms(p).update_utf8(cstr(s));
+    sync(p);
+    r
 }
 
 // ---- pathmatch ----
