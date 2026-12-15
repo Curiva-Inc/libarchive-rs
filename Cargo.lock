@@ -50,6 +50,7 @@ dependencies = [
  "archive",
  "libarchive-fe",
  "libc",
+ "tools-difftest",
 ]
 
 [[package]]
