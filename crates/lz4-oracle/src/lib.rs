@@ -254,3 +254,74 @@ impl Drop for StreamHc {
         unsafe { LZ4_freeStreamHC(self.0) };
     }
 }
+
+/// Dictionary arrangement for the oracle decoder wrappers.
+#[derive(Clone, Copy, Debug)]
+pub enum DictKind<'a> {
+    None,
+    /// last `n` bytes of the buffer before the output offset
+    Prefix(usize),
+    Ext(&'a [u8]),
+}
+
+const LEAD: usize = 131072;
+
+/// Runs the oracle decoder on `buf[dst_off..]`; `buf` is copied into a zero-padded arena
+/// (zeros before and after, as is the input) so out-of-bounds reads of the C code are deterministic.
+pub fn decompress_safe_ex(src: &[u8], buf: &mut [u8], dst_off: usize, kind: DictKind, partial_target: Option<i32>) -> i32 {
+    let mut arena = vec![0u8; LEAD + buf.len() + 4096];
+    arena[LEAD..LEAD + buf.len()].copy_from_slice(buf);
+    let mut psrc = src.to_vec();
+    psrc.extend_from_slice(&[0u8; 512]);
+    let cap = (buf.len() - dst_off) as c_int;
+    let dst = unsafe { arena.as_mut_ptr().add(LEAD + dst_off) } as *mut c_char;
+    let r = unsafe {
+        let (dp, ds): (*const c_char, c_int) = match kind {
+            DictKind::None => (dst as *const c_char, 0),
+            DictKind::Prefix(n) => (dst.sub(n) as *const c_char, n as c_int),
+            DictKind::Ext(d) => (if d.is_empty() { dummy_ptr() as *const c_char } else { d.as_ptr() as *const c_char }, d.len() as c_int),
+        };
+        match partial_target {
+            None => LZ4_decompress_safe_usingDict(psrc.as_ptr() as *const c_char, dst, src.len() as c_int, cap, dp, ds),
+            Some(t) => LZ4_decompress_safe_partial_usingDict(psrc.as_ptr() as *const c_char, dst, src.len() as c_int, t, cap, dp, ds),
+        }
+    };
+    buf.copy_from_slice(&arena[LEAD..LEAD + buf.len()]);
+    r
+}
+
+/// `LZ4_decompress_safe_withPrefix64k` through the arena.
+pub fn decompress_safe_with_prefix64k(src: &[u8], buf: &mut [u8], dst_off: usize) -> i32 {
+    let mut arena = vec![0u8; LEAD + buf.len() + 4096];
+    arena[LEAD..LEAD + buf.len()].copy_from_slice(buf);
+    let mut psrc = src.to_vec();
+    psrc.extend_from_slice(&[0u8; 512]);
+    let cap = (buf.len() - dst_off) as c_int;
+    let r = unsafe {
+        let dst = arena.as_mut_ptr().add(LEAD + dst_off) as *mut c_char;
+        LZ4_decompress_safe_withPrefix64k(psrc.as_ptr() as *const c_char, dst, src.len() as c_int, cap)
+    };
+    buf.copy_from_slice(&arena[LEAD..LEAD + buf.len()]);
+    r
+}
+
+/// `LZ4_decompress_fast[_usingDict]` through the arena (input zero-padded).
+pub fn decompress_fast_ex(src: &[u8], buf: &mut [u8], dst_off: usize, kind: DictKind) -> i32 {
+    let mut arena = vec![0u8; LEAD + buf.len() + 4096];
+    arena[LEAD..LEAD + buf.len()].copy_from_slice(buf);
+    let mut psrc = src.to_vec();
+    psrc.extend_from_slice(&vec![0u8; buf.len() + 4096]);
+    let n = (buf.len() - dst_off) as c_int;
+    let dst = unsafe { arena.as_mut_ptr().add(LEAD + dst_off) } as *mut c_char;
+    let r = unsafe {
+        let (dp, ds): (*const c_char, c_int) = match kind {
+            DictKind::None => (dst as *const c_char, 0),
+            DictKind::Prefix(k) => (dst.sub(k) as *const c_char, k as c_int),
+            DictKind::Ext(d) => (if d.is_empty() { dummy_ptr() as *const c_char } else { d.as_ptr() as *const c_char }, d.len() as c_int),
+        };
+        LZ4_decompress_fast_usingDict(psrc.as_ptr() as *const c_char, dst, n, dp, ds)
+    };
+    let _ = LZ4_decompress_fast as usize;
+    buf.copy_from_slice(&arena[LEAD..LEAD + buf.len()]);
+    r
+}
