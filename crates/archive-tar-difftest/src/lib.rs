@@ -334,6 +334,15 @@ impl WriteSink for VecSink {
     }
 }
 
+/// Open `ar` on a growing in-memory sink (like `archive_write_open_memory`); the output bytes are
+/// shared through the returned handle.
+pub fn open_vec_sink(ar: &mut ArchiveWrite) -> (RStatus, Rc<RefCell<Vec<u8>>>) {
+    init_locale();
+    let out = Rc::new(RefCell::new(Vec::new()));
+    let rc = ar.open(Box::new(VecSink(out.clone())));
+    (rc, out)
+}
+
 /// Build a Rust entry from an oracle `EntrySpec` (same recipe as the oracle's `build_entry`).
 pub fn build_entry(s: &EntrySpec) -> Entry {
     let mut e = Entry::new();
