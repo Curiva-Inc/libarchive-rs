@@ -70,10 +70,8 @@ impl ProgramData {
         let path = match (&parsed, &cmdline.path) {
             (Ok(()), Some(p)) => p.clone(),
             _ => {
-                f.archive().set_error(
-                    EINVAL,
-                    format!("Can't launch external program: {cmd}"),
-                );
+                f.archive()
+                    .set_error(EINVAL, format!("Can't launch external program: {cmd}"));
                 return Status::Fatal;
             }
         };
@@ -206,10 +204,8 @@ impl ProgramData {
             }
         }
         if !status_ok {
-            f.archive().set_error(
-                EIO,
-                format!("Error closing program: {}", self.program_name),
-            );
+            f.archive()
+                .set_error(EIO, format!("Error closing program: {}", self.program_name));
             ret = Status::Fatal;
         }
         ret

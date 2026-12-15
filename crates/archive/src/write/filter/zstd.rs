@@ -91,7 +91,10 @@ fn strto_prefix(s: &[u8]) -> (bool, u64, bool, usize) {
     let mut v: u64 = 0;
     let mut overflow = false;
     while i < s.len() && s[i].is_ascii_digit() {
-        match v.checked_mul(10).and_then(|x| x.checked_add((s[i] - b'0') as u64)) {
+        match v
+            .checked_mul(10)
+            .and_then(|x| x.checked_add((s[i] - b'0') as u64))
+        {
             Some(n) => v = n,
             None => {
                 overflow = true;
@@ -170,12 +173,7 @@ fn string_to_size(string: Option<&str>) -> Option<usize> {
 
 impl PrivateData {
     /// C: `drive_compressor`
-    fn drive_compressor(
-        &mut self,
-        f: &mut FilterCtx<'_>,
-        flush: bool,
-        src: &[u8],
-    ) -> Status {
+    fn drive_compressor(&mut self, f: &mut FilterCtx<'_>, flush: bool, src: &[u8]) -> Status {
         let mut inp = InBuffer::new(src);
         loop {
             let ipos = inp.pos;
@@ -246,7 +244,12 @@ fn zstd_fatal(f: &mut FilterCtx<'_>, name: &str) -> Status {
 
 impl FilterWriter for PrivateData {
     /// C: `archive_compressor_zstd_options`
-    fn options(&mut self, _f: &mut FilterCtx<'_>, key: &str, value: Option<&str>) -> Option<Status> {
+    fn options(
+        &mut self,
+        _f: &mut FilterCtx<'_>,
+        key: &str,
+        value: Option<&str>,
+    ) -> Option<Status> {
         if key == "compression-level" {
             let Some(level) = string_to_number(value) else {
                 return Some(Status::Warn);

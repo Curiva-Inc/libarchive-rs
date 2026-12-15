@@ -1,6 +1,11 @@
 //! C: libarchive/archive_write_add_filter_xz.c
 //!
 //! xz, raw `.lzma` ("lzma alone") and lzip writers over the `rs-lzma` encoder.
+#![allow(
+    clippy::needless_late_init,
+    clippy::manual_range_contains,
+    clippy::manual_div_ceil
+)]
 
 use rs_lzma::common::stream::Stream;
 use rs_lzma::common::types::{
@@ -37,16 +42,56 @@ struct OptionValue {
 }
 
 const OPTION_VALUES: [OptionValue; 10] = [
-    OptionValue { dict_size: 1 << 16, nice_len: 32, mf: MatchFinder::Hc3 },
-    OptionValue { dict_size: 1 << 20, nice_len: 32, mf: MatchFinder::Hc3 },
-    OptionValue { dict_size: 3 << 19, nice_len: 32, mf: MatchFinder::Hc4 },
-    OptionValue { dict_size: 1 << 21, nice_len: 32, mf: MatchFinder::Bt4 },
-    OptionValue { dict_size: 3 << 20, nice_len: 32, mf: MatchFinder::Bt4 },
-    OptionValue { dict_size: 1 << 22, nice_len: 32, mf: MatchFinder::Bt4 },
-    OptionValue { dict_size: 1 << 23, nice_len: 64, mf: MatchFinder::Bt4 },
-    OptionValue { dict_size: 1 << 24, nice_len: 64, mf: MatchFinder::Bt4 },
-    OptionValue { dict_size: 3 << 23, nice_len: 64, mf: MatchFinder::Bt4 },
-    OptionValue { dict_size: 1 << 25, nice_len: 64, mf: MatchFinder::Bt4 },
+    OptionValue {
+        dict_size: 1 << 16,
+        nice_len: 32,
+        mf: MatchFinder::Hc3,
+    },
+    OptionValue {
+        dict_size: 1 << 20,
+        nice_len: 32,
+        mf: MatchFinder::Hc3,
+    },
+    OptionValue {
+        dict_size: 3 << 19,
+        nice_len: 32,
+        mf: MatchFinder::Hc4,
+    },
+    OptionValue {
+        dict_size: 1 << 21,
+        nice_len: 32,
+        mf: MatchFinder::Bt4,
+    },
+    OptionValue {
+        dict_size: 3 << 20,
+        nice_len: 32,
+        mf: MatchFinder::Bt4,
+    },
+    OptionValue {
+        dict_size: 1 << 22,
+        nice_len: 32,
+        mf: MatchFinder::Bt4,
+    },
+    OptionValue {
+        dict_size: 1 << 23,
+        nice_len: 64,
+        mf: MatchFinder::Bt4,
+    },
+    OptionValue {
+        dict_size: 1 << 24,
+        nice_len: 64,
+        mf: MatchFinder::Bt4,
+    },
+    OptionValue {
+        dict_size: 3 << 23,
+        nice_len: 64,
+        mf: MatchFinder::Bt4,
+    },
+    OptionValue {
+        dict_size: 1 << 25,
+        nice_len: 64,
+        mf: MatchFinder::Bt4,
+    },
 ];
 
 /// C: `common_setup`
@@ -218,7 +263,9 @@ impl PrivateData {
         let mut ipos = 0usize;
         loop {
             if self.out_pos == self.compressed_buffer_size {
-                self.total_out = self.total_out.wrapping_add(self.compressed_buffer_size as i64);
+                self.total_out = self
+                    .total_out
+                    .wrapping_add(self.compressed_buffer_size as i64);
                 let ret = f.write_next(&self.compressed[..self.compressed_buffer_size]);
                 if ret != Status::Ok {
                     return Status::Fatal;
@@ -232,7 +279,11 @@ impl PrivateData {
             }
 
             let (ret, used, produced) = self.stream.code(
-                if finishing { Action::Finish } else { Action::Run },
+                if finishing {
+                    Action::Finish
+                } else {
+                    Action::Run
+                },
                 &input[ipos..],
                 &mut self.compressed[self.out_pos..],
             );
@@ -283,7 +334,12 @@ impl PrivateData {
 
 impl FilterWriter for PrivateData {
     /// C: `archive_compressor_xz_options`
-    fn options(&mut self, _f: &mut FilterCtx<'_>, key: &str, value: Option<&str>) -> Option<Status> {
+    fn options(
+        &mut self,
+        _f: &mut FilterCtx<'_>,
+        key: &str,
+        value: Option<&str>,
+    ) -> Option<Status> {
         if key == "compression-level" {
             let v = value.map(|v| v.as_bytes()).unwrap_or(b"");
             if value.is_none() || !v.first().is_some_and(|c| c.is_ascii_digit()) || v.len() != 1 {
