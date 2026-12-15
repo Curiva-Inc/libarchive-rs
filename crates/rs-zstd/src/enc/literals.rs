@@ -27,7 +27,11 @@ impl Default for HufRepeatMode {
 
 /// C: ZSTD_minGain
 pub fn min_gain(src_size: usize, strat: Strategy) -> usize {
-    let minlog = if strat as u32 >= Strategy::BtUltra as u32 { strat as u32 - 1 } else { 6 };
+    let minlog = if strat as u32 >= Strategy::BtUltra as u32 {
+        strat as u32 - 1
+    } else {
+        6
+    };
     (src_size >> minlog) + 2
 }
 
@@ -40,7 +44,11 @@ pub fn no_compress_literals(dst: &mut [u8], src: &[u8]) -> Res<usize> {
     }
     match fl_size {
         1 => dst[0] = (SET_BASIC + ((src_size as u32) << 3)) as u8,
-        2 => wr16(dst, 0, (SET_BASIC + (1 << 2) + ((src_size as u32) << 4)) as u16),
+        2 => wr16(
+            dst,
+            0,
+            (SET_BASIC + (1 << 2) + ((src_size as u32) << 4)) as u16,
+        ),
         _ => wr32(dst, 0, SET_BASIC + (3 << 2) + ((src_size as u32) << 4)),
     }
     dst[fl_size..fl_size + src_size].copy_from_slice(src);
@@ -58,7 +66,11 @@ pub fn compress_rle_literals_block(dst: &mut [u8], src: &[u8]) -> usize {
     let fl_size = 1 + (src_size > 31) as usize + (src_size > 4095) as usize;
     match fl_size {
         1 => dst[0] = (SET_RLE + ((src_size as u32) << 3)) as u8,
-        2 => wr16(dst, 0, (SET_RLE + (1 << 2) + ((src_size as u32) << 4)) as u16),
+        2 => wr16(
+            dst,
+            0,
+            (SET_RLE + (1 << 2) + ((src_size as u32) << 4)) as u16,
+        ),
         _ => wr32(dst, 0, SET_RLE + (3 << 2) + ((src_size as u32) << 4)),
     }
     dst[fl_size] = src[0];
@@ -104,9 +116,19 @@ pub fn compress_literals(
     let c_lit_size: Res<usize>;
     {
         let mut repeat = prev_huf.repeat_mode.0;
-        let flags = (if (strategy as u32) < Strategy::Lazy as u32 && src_size <= 1024 { huf::FLAG_PREFER_REPEAT } else { 0 })
-            | (if strategy as u32 >= Strategy::BtUltra as u32 { huf::FLAG_OPTIMAL_DEPTH } else { 0 })
-            | (if suspect_uncompressible { huf::FLAG_SUSPECT_UNCOMPRESSIBLE } else { 0 });
+        let flags = (if (strategy as u32) < Strategy::Lazy as u32 && src_size <= 1024 {
+            huf::FLAG_PREFER_REPEAT
+        } else {
+            0
+        }) | (if strategy as u32 >= Strategy::BtUltra as u32 {
+            huf::FLAG_OPTIMAL_DEPTH
+        } else {
+            0
+        }) | (if suspect_uncompressible {
+            huf::FLAG_SUSPECT_UNCOMPRESSIBLE
+        } else {
+            0
+        });
         if repeat == HufRepeat::Valid && lh_size == 3 {
             single_stream = true;
         }
@@ -149,7 +171,10 @@ pub fn compress_literals(
     }
     match lh_size {
         3 => {
-            let lhc = h_type + ((!single_stream) as u32) * 4 + ((src_size as u32) << 4) + ((c_lit_size as u32) << 14);
+            let lhc = h_type
+                + ((!single_stream) as u32) * 4
+                + ((src_size as u32) << 4)
+                + ((c_lit_size as u32) << 14);
             wr24(dst, 0, lhc);
         }
         4 => {

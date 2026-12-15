@@ -1,3 +1,4 @@
+#![allow(clippy::manual_repeat_n, clippy::manual_is_multiple_of)]
 //! Differential tests for the lazy / btlazy2 / row match finders vs libzstd 1.5.5 (oracle).
 use rs_zstd::enc::ctx::{self, CCtx};
 use rs_zstd::enc::params::{get_cparams_internal, CParamMode};

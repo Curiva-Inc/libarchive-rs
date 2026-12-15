@@ -9,7 +9,6 @@ use super::sequences::{FseRepeat, SeqDef};
 use super::util::*;
 use super::window::*;
 use super::{Res, Strategy, ZErr};
-use crate::common::buffer::{InBuffer, OutBuffer};
 use crate::common::consts::*;
 use crate::common::xxhash64::Xxh64;
 use std::sync::Arc;
@@ -130,7 +129,10 @@ pub fn resolve_params(base: &CCtxParams, c: CParams, level: i32) -> AppliedParam
         deterministic_ref_prefix: base.deterministic_ref_prefix,
         prefetch_cdict_tables: base.prefetch_cdict_tables,
         enable_dedicated_dict_search: base.enable_dedicated_dict_search,
-        search_for_external_repcodes: resolve_external_repcode_search(base.search_for_external_repcodes, level),
+        search_for_external_repcodes: resolve_external_repcode_search(
+            base.search_for_external_repcodes,
+            level,
+        ),
         validate_sequences: base.validate_sequences,
     }
 }
@@ -154,9 +156,18 @@ fn reduce_index(ms: &mut MatchState, params: &AppliedParams, reducer_value: u32)
     let c = &params.c_params;
     let h_size = 1usize << c.hash_log;
     reduce_table(&mut ms.hash_table, h_size, reducer_value, false);
-    if allocate_chain_table(c.strategy, params.use_row_match_finder, ms.dedicated_dict_search) {
+    if allocate_chain_table(
+        c.strategy,
+        params.use_row_match_finder,
+        ms.dedicated_dict_search,
+    ) {
         let chain_size = 1usize << c.chain_log;
-        reduce_table(&mut ms.chain_table, chain_size, reducer_value, c.strategy == Strategy::BtLazy2);
+        reduce_table(
+            &mut ms.chain_table,
+            chain_size,
+            reducer_value,
+            c.strategy == Strategy::BtLazy2,
+        );
     }
     if ms.hash_log3 != 0 {
         let h3 = 1usize << ms.hash_log3;
@@ -165,7 +176,12 @@ fn reduce_index(ms: &mut MatchState, params: &AppliedParams, reducer_value: u32)
 }
 
 /// C: ZSTD_overflowCorrectIfNeeded (index form; `ip_idx`/`iend_idx` are window indexes).
-pub(crate) fn overflow_correct_ms(ms: &mut MatchState, params: &AppliedParams, ip_idx: u32, iend_idx: u32) {
+pub(crate) fn overflow_correct_ms(
+    ms: &mut MatchState,
+    params: &AppliedParams,
+    ip_idx: u32,
+    iend_idx: u32,
+) {
     let c = params.c_params;
     let cycle = cycle_log(c.chain_log, c.strategy);
     let max_dist = 1u32 << c.window_log;
@@ -294,7 +310,14 @@ fn compress_seq_store_single_block(
     let src_size = src.len();
     let (hdr, body) = dst.split_at_mut(ZSTD_BLOCKHEADERSIZE);
     let _ = hdr;
-    let mut c_seqs_size = entropy_compress_seq_store(seq, &prev.entropy, &mut next.entropy, params, body, src_size)?;
+    let mut c_seqs_size = entropy_compress_seq_store(
+        seq,
+        &prev.entropy,
+        &mut next.entropy,
+        params,
+        body,
+        src_size,
+    )?;
     if !is_first_block && c_seqs_size < RLE_MAX_LENGTH && is_rle(src) {
         c_seqs_size = 1;
     }
@@ -418,7 +441,13 @@ impl CCtx {
     // reset
 
     /// C: ZSTD_resetCCtx_internal
-    fn reset_cctx_internal(&mut self, params: &AppliedParams, pledged_src_size: u64, _loaded_dict_size: usize, zbuff: BufferedPolicy) -> Res<()> {
+    fn reset_cctx_internal(
+        &mut self,
+        params: &AppliedParams,
+        pledged_src_size: u64,
+        _loaded_dict_size: usize,
+        zbuff: BufferedPolicy,
+    ) -> Res<()> {
         self.is_first_block = true;
         self.applied = params.clone();
         if self.applied.ldm_params.enable_ldm == ParamSwitch::Enable {
@@ -426,7 +455,9 @@ impl CCtx {
             super::ldm::adjust_parameters(&mut self.applied.ldm_params, &cp);
         }
         let p = &self.applied;
-        let window_size = (1usize << p.c_params.window_log).min(pledged_src_size.min(usize::MAX as u64) as usize).max(1);
+        let window_size = (1usize << p.c_params.window_log)
+            .min(pledged_src_size.min(usize::MAX as u64) as usize)
+            .max(1);
         let block_size = p.max_block_size.min(window_size);
         let max_nb_seq = block_size / if p.c_params.min_match == 3 { 3 } else { 4 };
         let buff_out_size = if zbuff == BufferedPolicy::Buffered && p.out_buffer_mode == 0 {
@@ -504,9 +535,15 @@ impl CCtx {
             let strategy = self.applied.c_params.strategy;
             let use_row = self.applied.use_row_match_finder;
             let prev = &self.prev_cblock.entropy;
-            let mut comp = |ms: &mut MatchState, seq: &mut SeqStore, rep: &mut [u32; 3], ip: usize, len: usize| -> usize {
+            let mut comp = |ms: &mut MatchState,
+                            seq: &mut SeqStore,
+                            rep: &mut [u32; 3],
+                            ip: usize,
+                            len: usize|
+             -> usize {
                 let dm = ms.dict_mode();
-                run_block_compressor(ms, seq, rep, prev, strategy, use_row, dm, ip, len).expect("block compressor")
+                run_block_compressor(ms, seq, rep, prev, strategy, use_row, dm, ip, len)
+                    .expect("block compressor")
             };
             last_ll_size = super::ldm::block_compress(
                 &mut self.ms,
@@ -534,7 +571,8 @@ impl CCtx {
         }
         {
             // btultra2 first-pass stats rebase the window (C: base -= srcSize); follow the block's index.
-            let src_idx = src_idx.wrapping_add(self.ms.window.dict_limit.wrapping_sub(dict_limit_before) as usize);
+            let src_idx = src_idx
+                .wrapping_add(self.ms.window.dict_limit.wrapping_sub(dict_limit_before) as usize);
             let start = src_idx + src_size - last_ll_size;
             let pre = self.ms.window.pre();
             let lits = pre.slice(start, last_ll_size);
@@ -544,7 +582,13 @@ impl CCtx {
     }
 
     /// C: ZSTD_compressBlock_internal
-    fn compress_block_internal(&mut self, dst: &mut [u8], src: &[u8], src_idx: usize, frame: bool) -> Res<usize> {
+    fn compress_block_internal(
+        &mut self,
+        dst: &mut [u8],
+        src: &[u8],
+        src_idx: usize,
+        frame: bool,
+    ) -> Res<usize> {
         let src_size = src.len();
         let mut c_size: Res<usize>;
         let compress = self.build_seq_store(src_idx, src)?;
@@ -624,10 +668,20 @@ impl CCtx {
     }
 
     /// C: ZSTD_compressBlock_splitBlock_internal
-    fn compress_block_split_block_internal(&mut self, dst: &mut [u8], src: &[u8], last_block: bool, nb_seq: usize) -> Res<usize> {
+    fn compress_block_split_block_internal(
+        &mut self,
+        dst: &mut [u8],
+        src: &[u8],
+        last_block: bool,
+        nb_seq: usize,
+    ) -> Res<usize> {
         let block_size = src.len();
         let partitions = self.derive_block_splits(nb_seq);
-        let num_splits = if partitions.is_empty() { 0 } else { partitions.len() - 1 };
+        let num_splits = if partitions.is_empty() {
+            0
+        } else {
+            partitions.len() - 1
+        };
         let mut d_rep: Rep = self.prev_cblock.rep;
         let mut c_rep: Rep = self.prev_cblock.rep;
         if num_splits == 0 {
@@ -664,7 +718,11 @@ impl CCtx {
                 last_block_entire_src = last_block;
                 next_chunk = None;
             } else {
-                next_chunk = Some(derive_seq_store_chunk(&self.seq_store, partitions[i] as usize, partitions[i + 1] as usize));
+                next_chunk = Some(derive_seq_store_chunk(
+                    &self.seq_store,
+                    partitions[i] as usize,
+                    partitions[i + 1] as usize,
+                ));
             }
             let c_chunk = compress_seq_store_single_block(
                 &mut self.prev_cblock,
@@ -691,7 +749,13 @@ impl CCtx {
     }
 
     /// C: ZSTD_compressBlock_splitBlock
-    fn compress_block_split_block(&mut self, dst: &mut [u8], src: &[u8], src_idx: usize, last_block: bool) -> Res<usize> {
+    fn compress_block_split_block(
+        &mut self,
+        dst: &mut [u8],
+        src: &[u8],
+        src_idx: usize,
+        last_block: bool,
+    ) -> Res<usize> {
         let compress = self.build_seq_store(src_idx, src)?;
         if !compress {
             if self.prev_cblock.entropy.fse.offcode_repeat == FseRepeat::Valid {
@@ -704,7 +768,12 @@ impl CCtx {
     }
 
     /// C: ZSTD_compress_frameChunk
-    fn compress_frame_chunk(&mut self, dst: &mut [u8], src: &[u8], last_frame_chunk: bool) -> Res<usize> {
+    fn compress_frame_chunk(
+        &mut self,
+        dst: &mut [u8],
+        src: &[u8],
+        last_frame_chunk: bool,
+    ) -> Res<usize> {
         let mut block_size = self.block_size;
         let mut remaining = src.len();
         let mut ip = 0usize;
@@ -736,7 +805,11 @@ impl CCtx {
             {
                 let block_start_idx = self.addr_idx(ip_addr);
                 let lde = self.ms.loaded_dict_end;
-                if self.ms.window.enforce_max_dist(block_start_idx, max_dist, lde) {
+                if self
+                    .ms
+                    .window
+                    .enforce_max_dist(block_start_idx, max_dist, lde)
+                {
                     self.ms.loaded_dict_end = 0;
                     self.ms.dict_match_state = None;
                 }
@@ -750,9 +823,15 @@ impl CCtx {
             if self.applied.target_cblock_size != 0 {
                 return Err(ZErr::ParameterUnsupported);
             } else if self.applied.use_block_splitter == ParamSwitch::Enable {
-                c_size = self.compress_block_split_block(&mut dst[op..], blk, src_idx, last_block)?;
+                c_size =
+                    self.compress_block_split_block(&mut dst[op..], blk, src_idx, last_block)?;
             } else {
-                let cs = self.compress_block_internal(&mut dst[op + ZSTD_BLOCKHEADERSIZE..], blk, src_idx, true)?;
+                let cs = self.compress_block_internal(
+                    &mut dst[op + ZSTD_BLOCKHEADERSIZE..],
+                    blk,
+                    src_idx,
+                    true,
+                )?;
                 if cs == 0 {
                     c_size = no_compress_block(&mut dst[op..], blk, last_block)?;
                 } else {
@@ -773,19 +852,35 @@ impl CCtx {
     }
 
     /// C: ZSTD_writeFrameHeader
-    fn write_frame_header(dst: &mut [u8], params: &AppliedParams, pledged_src_size: u64, dict_id: u32) -> Res<usize> {
-        let dict_id_size_code_length = (dict_id > 0) as u32 + (dict_id >= 256) as u32 + (dict_id >= 65536) as u32;
-        let dict_id_size_code = if params.f_params.no_dict_id_flag { 0 } else { dict_id_size_code_length };
+    fn write_frame_header(
+        dst: &mut [u8],
+        params: &AppliedParams,
+        pledged_src_size: u64,
+        dict_id: u32,
+    ) -> Res<usize> {
+        let dict_id_size_code_length =
+            (dict_id > 0) as u32 + (dict_id >= 256) as u32 + (dict_id >= 65536) as u32;
+        let dict_id_size_code = if params.f_params.no_dict_id_flag {
+            0
+        } else {
+            dict_id_size_code_length
+        };
         let checksum_flag = params.f_params.checksum_flag as u32;
         let window_size = 1u64 << params.c_params.window_log;
         let single_segment = params.f_params.content_size_flag && window_size >= pledged_src_size;
-        let window_log_byte = ((params.c_params.window_log - ZSTD_WINDOWLOG_ABSOLUTEMIN) << 3) as u8;
+        let window_log_byte =
+            ((params.c_params.window_log - ZSTD_WINDOWLOG_ABSOLUTEMIN) << 3) as u8;
         let fcs_code = if params.f_params.content_size_flag {
-            (pledged_src_size >= 256) as u32 + (pledged_src_size >= 65536 + 256) as u32 + (pledged_src_size >= 0xFFFF_FFFF) as u32
+            (pledged_src_size >= 256) as u32
+                + (pledged_src_size >= 65536 + 256) as u32
+                + (pledged_src_size >= 0xFFFF_FFFF) as u32
         } else {
             0
         };
-        let fhd = (dict_id_size_code + (checksum_flag << 2) + ((single_segment as u32) << 5) + (fcs_code << 6)) as u8;
+        let fhd = (dict_id_size_code
+            + (checksum_flag << 2)
+            + ((single_segment as u32) << 5)
+            + (fcs_code << 6)) as u8;
         if dst.len() < ZSTD_FRAMEHEADERSIZE_MAX {
             return Err(ZErr::DstSizeTooSmall);
         }
@@ -839,14 +934,24 @@ impl CCtx {
     }
 
     /// C: ZSTD_compressContinue_internal (frame mode)
-    fn compress_continue_internal(&mut self, dst: &mut [u8], src: &[u8], last_frame_chunk: bool) -> Res<usize> {
+    fn compress_continue_internal(
+        &mut self,
+        dst: &mut [u8],
+        src: &[u8],
+        last_frame_chunk: bool,
+    ) -> Res<usize> {
         if self.stage == CompressionStage::Created {
             return Err(ZErr::StageWrong);
         }
         let mut fh_size = 0usize;
         let mut dst = dst;
         if self.stage == CompressionStage::Init {
-            fh_size = Self::write_frame_header(dst, &self.applied, self.pledged_src_size_plus_one.wrapping_sub(1), self.dict_id)?;
+            fh_size = Self::write_frame_header(
+                dst,
+                &self.applied,
+                self.pledged_src_size_plus_one.wrapping_sub(1),
+                self.dict_id,
+            )?;
             dst = &mut dst[fh_size..];
             self.stage = CompressionStage::Ongoing;
         }
@@ -866,7 +971,9 @@ impl CCtx {
         let c_size = self.compress_frame_chunk(dst, src, last_frame_chunk)?;
         self.consumed_src_size += src.len() as u64;
         self.produced_csize += (c_size + fh_size) as u64;
-        if self.pledged_src_size_plus_one != 0 && self.consumed_src_size + 1 > self.pledged_src_size_plus_one {
+        if self.pledged_src_size_plus_one != 0
+            && self.consumed_src_size + 1 > self.pledged_src_size_plus_one
+        {
             return Err(ZErr::SrcSizeWrong);
         }
         Ok(c_size + fh_size)
@@ -912,7 +1019,9 @@ impl CCtx {
     pub fn compress_end(&mut self, dst: &mut [u8], src: &[u8]) -> Res<usize> {
         let c_size = self.compress_continue_internal(dst, src, true)?;
         let end = self.write_epilogue(&mut dst[c_size..])?;
-        if self.pledged_src_size_plus_one != 0 && self.pledged_src_size_plus_one != self.consumed_src_size + 1 {
+        if self.pledged_src_size_plus_one != 0
+            && self.pledged_src_size_plus_one != self.consumed_src_size + 1
+        {
             return Err(ZErr::SrcSizeWrong);
         }
         Ok(c_size + end)
@@ -937,7 +1046,9 @@ impl CCtx {
         if let Some(cd) = &cdict {
             if cd.dict_content_size > 0
                 && (pledged_src_size < ZSTD_USE_CDICT_PARAMS_SRCSIZE_CUTOFF
-                    || pledged_src_size < (cd.dict_content_size as u64).wrapping_mul(ZSTD_USE_CDICT_PARAMS_DICTSIZE_MULTIPLIER)
+                    || pledged_src_size
+                        < (cd.dict_content_size as u64)
+                            .wrapping_mul(ZSTD_USE_CDICT_PARAMS_DICTSIZE_MULTIPLIER)
                     || pledged_src_size == ZSTD_CONTENTSIZE_UNKNOWN
                     || cd.compression_level == 0)
                 && params.attach_dict_pref != DictAttachPref::ForceLoad
@@ -959,7 +1070,16 @@ impl CCtx {
                 TableFillPurpose::ForCCtx,
             )?
         } else if let Some((d, t)) = dict {
-            super::dict::compress_insert_dictionary(&mut self.prev_cblock, &mut self.ms, Some(&mut self.ldm), &applied, d, t, dtlm, TableFillPurpose::ForCCtx)?
+            super::dict::compress_insert_dictionary(
+                &mut self.prev_cblock,
+                &mut self.ms,
+                Some(&mut self.ldm),
+                &applied,
+                d,
+                t,
+                dtlm,
+                TableFillPurpose::ForCCtx,
+            )?
         } else {
             0
         };
@@ -969,7 +1089,13 @@ impl CCtx {
     }
 
     /// C: ZSTD_resetCCtx_usingCDict
-    fn reset_cctx_using_cdict(&mut self, cdict: Arc<CDict>, params: &AppliedParams, pledged: u64, zbuff: BufferedPolicy) -> Res<()> {
+    fn reset_cctx_using_cdict(
+        &mut self,
+        cdict: Arc<CDict>,
+        params: &AppliedParams,
+        pledged: u64,
+        zbuff: BufferedPolicy,
+    ) -> Res<()> {
         if should_attach_dict(&cdict, params, pledged) {
             self.reset_cctx_by_attaching_cdict(cdict, params.clone(), pledged, zbuff)
         } else {
@@ -978,7 +1104,13 @@ impl CCtx {
     }
 
     /// C: ZSTD_resetCCtx_byAttachingCDict
-    fn reset_cctx_by_attaching_cdict(&mut self, cdict: Arc<CDict>, mut params: AppliedParams, pledged: u64, zbuff: BufferedPolicy) -> Res<()> {
+    fn reset_cctx_by_attaching_cdict(
+        &mut self,
+        cdict: Arc<CDict>,
+        mut params: AppliedParams,
+        pledged: u64,
+        zbuff: BufferedPolicy,
+    ) -> Res<()> {
         let window_log = params.c_params.window_log;
         params.c_params = adjust_cparams_internal(
             *cdict.ms.cp(),
@@ -1007,7 +1139,13 @@ impl CCtx {
     }
 
     /// C: ZSTD_resetCCtx_byCopyingCDict
-    fn reset_cctx_by_copying_cdict(&mut self, cdict: Arc<CDict>, mut params: AppliedParams, pledged: u64, zbuff: BufferedPolicy) -> Res<()> {
+    fn reset_cctx_by_copying_cdict(
+        &mut self,
+        cdict: Arc<CDict>,
+        mut params: AppliedParams,
+        pledged: u64,
+        zbuff: BufferedPolicy,
+    ) -> Res<()> {
         let cdict_cp = *cdict.ms.cp();
         let window_log = params.c_params.window_log;
         params.c_params = cdict_cp;
@@ -1017,18 +1155,33 @@ impl CCtx {
         let tagged = cdict_indices_are_tagged(&cdict_cp);
         let copy = |dst: &mut [u32], src: &[u32]| {
             for (d, s) in dst.iter_mut().zip(src.iter()) {
-                *d = if tagged { *s >> SHORT_CACHE_TAG_BITS } else { *s };
+                *d = if tagged {
+                    *s >> SHORT_CACHE_TAG_BITS
+                } else {
+                    *s
+                };
             }
         };
         let h_size = 1usize << cdict_cp.hash_log;
-        copy(&mut self.ms.hash_table[..h_size], &cdict.ms.hash_table[..h_size]);
-        if allocate_chain_table(self.applied.c_params.strategy, self.applied.use_row_match_finder, false) {
-            let chain_size = if allocate_chain_table(cdict_cp.strategy, cdict.use_row_match_finder, false) {
-                1usize << cdict_cp.chain_log
-            } else {
-                0
-            };
-            copy(&mut self.ms.chain_table[..chain_size], &cdict.ms.chain_table[..chain_size]);
+        copy(
+            &mut self.ms.hash_table[..h_size],
+            &cdict.ms.hash_table[..h_size],
+        );
+        if allocate_chain_table(
+            self.applied.c_params.strategy,
+            self.applied.use_row_match_finder,
+            false,
+        ) {
+            let chain_size =
+                if allocate_chain_table(cdict_cp.strategy, cdict.use_row_match_finder, false) {
+                    1usize << cdict_cp.chain_log
+                } else {
+                    0
+                };
+            copy(
+                &mut self.ms.chain_table[..chain_size],
+                &cdict.ms.chain_table[..chain_size],
+            );
         }
         if row_match_finder_used(cdict_cp.strategy, cdict.use_row_match_finder) {
             self.ms.tag_table[..h_size].copy_from_slice(&cdict.ms.tag_table[..h_size]);
@@ -1051,49 +1204,119 @@ impl CCtx {
 
     /// C: ZSTD_compressBegin (unknown content size, no dictionary).
     pub fn compress_begin(&mut self, level: i32) -> Res<()> {
-        let cparams = get_cparams_internal(level, ZSTD_CONTENTSIZE_UNKNOWN, 0, CParamMode::NoAttachDict);
+        let cparams =
+            get_cparams_internal(level, ZSTD_CONTENTSIZE_UNKNOWN, 0, CParamMode::NoAttachDict);
         let base = CCtxParams::new(0);
-        let lvl = if level == 0 { ZSTD_CLEVEL_DEFAULT } else { level };
+        let lvl = if level == 0 {
+            ZSTD_CLEVEL_DEFAULT
+        } else {
+            level
+        };
         let params = resolve_params(&base, cparams, lvl);
-        self.compress_begin_internal(None, Dtlm::Fast, None, &params, ZSTD_CONTENTSIZE_UNKNOWN, BufferedPolicy::NotBuffered)
+        self.compress_begin_internal(
+            None,
+            Dtlm::Fast,
+            None,
+            &params,
+            ZSTD_CONTENTSIZE_UNKNOWN,
+            BufferedPolicy::NotBuffered,
+        )
     }
 
     /// C: ZSTD_compressBegin_usingDict
     pub fn compress_begin_using_dict(&mut self, dict: &[u8], level: i32) -> Res<()> {
-        let cparams = get_cparams_internal(level, ZSTD_CONTENTSIZE_UNKNOWN, dict.len(), CParamMode::NoAttachDict);
+        let cparams = get_cparams_internal(
+            level,
+            ZSTD_CONTENTSIZE_UNKNOWN,
+            dict.len(),
+            CParamMode::NoAttachDict,
+        );
         let base = CCtxParams::new(0);
-        let lvl = if level == 0 { ZSTD_CLEVEL_DEFAULT } else { level };
+        let lvl = if level == 0 {
+            ZSTD_CLEVEL_DEFAULT
+        } else {
+            level
+        };
         let params = resolve_params(&base, cparams, lvl);
-        self.compress_begin_internal(Some((dict, DictContentType::Auto)), Dtlm::Fast, None, &params, ZSTD_CONTENTSIZE_UNKNOWN, BufferedPolicy::NotBuffered)
+        self.compress_begin_internal(
+            Some((dict, DictContentType::Auto)),
+            Dtlm::Fast,
+            None,
+            &params,
+            ZSTD_CONTENTSIZE_UNKNOWN,
+            BufferedPolicy::NotBuffered,
+        )
     }
 
     /// C: ZSTD_compress_usingDict
-    pub fn compress_using_dict(&mut self, dst: &mut [u8], src: &[u8], dict: &[u8], level: i32) -> Res<usize> {
-        let cparams = get_cparams_internal(level, src.len() as u64, dict.len(), CParamMode::NoAttachDict);
+    pub fn compress_using_dict(
+        &mut self,
+        dst: &mut [u8],
+        src: &[u8],
+        dict: &[u8],
+        level: i32,
+    ) -> Res<usize> {
+        let cparams = get_cparams_internal(
+            level,
+            src.len() as u64,
+            dict.len(),
+            CParamMode::NoAttachDict,
+        );
         let base = CCtxParams::new(0);
-        let lvl = if level == 0 { ZSTD_CLEVEL_DEFAULT } else { level };
+        let lvl = if level == 0 {
+            ZSTD_CLEVEL_DEFAULT
+        } else {
+            level
+        };
         let params = resolve_params(&base, cparams, lvl);
-        self.compress_begin_internal(Some((dict, DictContentType::Auto)), Dtlm::Fast, None, &params, src.len() as u64, BufferedPolicy::NotBuffered)?;
+        self.compress_begin_internal(
+            Some((dict, DictContentType::Auto)),
+            Dtlm::Fast,
+            None,
+            &params,
+            src.len() as u64,
+            BufferedPolicy::NotBuffered,
+        )?;
         self.compress_end(dst, src)
     }
 
     /// C: ZSTD_compressBegin_usingCDict (default fParams: no content size, no checksum).
     pub fn compress_begin_using_cdict(&mut self, cdict: &Arc<CDict>) -> Res<()> {
-        let f = FParams { content_size_flag: false, checksum_flag: false, no_dict_id_flag: false };
+        let f = FParams {
+            content_size_flag: false,
+            checksum_flag: false,
+            no_dict_id_flag: false,
+        };
         self.compress_begin_using_cdict_internal(cdict, f, ZSTD_CONTENTSIZE_UNKNOWN)
     }
 
     /// C: ZSTD_compress_usingCDict
-    pub fn compress_using_cdict(&mut self, dst: &mut [u8], src: &[u8], cdict: &Arc<CDict>) -> Res<usize> {
-        let f = FParams { content_size_flag: true, checksum_flag: false, no_dict_id_flag: false };
+    pub fn compress_using_cdict(
+        &mut self,
+        dst: &mut [u8],
+        src: &[u8],
+        cdict: &Arc<CDict>,
+    ) -> Res<usize> {
+        let f = FParams {
+            content_size_flag: true,
+            checksum_flag: false,
+            no_dict_id_flag: false,
+        };
         self.compress_begin_using_cdict_internal(cdict, f, src.len() as u64)?;
         self.compress_end(dst, src)
     }
 
     /// C: ZSTD_compressBegin_usingCDict_internal
-    pub fn compress_begin_using_cdict_internal(&mut self, cdict: &Arc<CDict>, f: FParams, pledged: u64) -> Res<()> {
+    pub fn compress_begin_using_cdict_internal(
+        &mut self,
+        cdict: &Arc<CDict>,
+        f: FParams,
+        pledged: u64,
+    ) -> Res<()> {
         let mut c = if pledged < ZSTD_USE_CDICT_PARAMS_SRCSIZE_CUTOFF
-            || pledged < (cdict.dict_content_size as u64).wrapping_mul(ZSTD_USE_CDICT_PARAMS_DICTSIZE_MULTIPLIER)
+            || pledged
+                < (cdict.dict_content_size as u64)
+                    .wrapping_mul(ZSTD_USE_CDICT_PARAMS_DICTSIZE_MULTIPLIER)
             || pledged == ZSTD_CONTENTSIZE_UNKNOWN
             || cdict.compression_level == 0
         {
@@ -1103,22 +1326,44 @@ impl CCtx {
         };
         if pledged != ZSTD_CONTENTSIZE_UNKNOWN {
             let limited_src_size = pledged.min(1 << 19) as u32;
-            let limited_src_log = if limited_src_size > 1 { highbit32(limited_src_size - 1) + 1 } else { 1 };
+            let limited_src_log = if limited_src_size > 1 {
+                highbit32(limited_src_size - 1) + 1
+            } else {
+                1
+            };
             c.window_log = c.window_log.max(limited_src_log);
         }
         let mut base = CCtxParams::new(cdict.compression_level);
         base.f_params = f;
         let params = resolve_params(&base, c, cdict.compression_level);
-        self.compress_begin_internal(None, Dtlm::Fast, Some(cdict.clone()), &params, pledged, BufferedPolicy::NotBuffered)
+        self.compress_begin_internal(
+            None,
+            Dtlm::Fast,
+            Some(cdict.clone()),
+            &params,
+            pledged,
+            BufferedPolicy::NotBuffered,
+        )
     }
 
     /// C: ZSTD_compressCCtx / ZSTD_compress
     pub fn compress_level(&mut self, dst: &mut [u8], src: &[u8], level: i32) -> Res<usize> {
         let cparams = get_cparams_internal(level, src.len() as u64, 0, CParamMode::NoAttachDict);
         let base = CCtxParams::new(0);
-        let lvl = if level == 0 { ZSTD_CLEVEL_DEFAULT } else { level };
+        let lvl = if level == 0 {
+            ZSTD_CLEVEL_DEFAULT
+        } else {
+            level
+        };
         let params = resolve_params(&base, cparams, lvl);
-        self.compress_begin_internal(None, Dtlm::Fast, None, &params, src.len() as u64, BufferedPolicy::NotBuffered)?;
+        self.compress_begin_internal(
+            None,
+            Dtlm::Fast,
+            None,
+            &params,
+            src.len() as u64,
+            BufferedPolicy::NotBuffered,
+        )?;
         self.compress_end(dst, src)
     }
 }
@@ -1146,16 +1391,24 @@ fn run_block_compressor(
     src_size: usize,
 ) -> Res<usize> {
     Ok(match (strategy, dict_mode) {
-        (Strategy::Fast, DictMode::NoDict) => fast::compress_block_fast(ms, seq, rep, src_idx, src_size),
-        (Strategy::Fast, DictMode::ExtDict) => fast::compress_block_fast_ext_dict(ms, seq, rep, src_idx, src_size),
-        (Strategy::Fast, DictMode::DictMatchState) => fast::compress_block_fast_dict_match_state(ms, seq, rep, src_idx, src_size),
+        (Strategy::Fast, DictMode::NoDict) => {
+            fast::compress_block_fast(ms, seq, rep, src_idx, src_size)
+        }
+        (Strategy::Fast, DictMode::ExtDict) => {
+            fast::compress_block_fast_ext_dict(ms, seq, rep, src_idx, src_size)
+        }
+        (Strategy::Fast, DictMode::DictMatchState) => {
+            fast::compress_block_fast_dict_match_state(ms, seq, rep, src_idx, src_size)
+        }
         (_, DictMode::DedicatedDictSearch) => return Err(ZErr::ParameterUnsupported),
         (Strategy::DFast, dm) => super::dfast::compress_block(ms, seq, rep, dm, src_idx, src_size),
         (Strategy::Greedy | Strategy::Lazy | Strategy::Lazy2 | Strategy::BtLazy2, dm) => {
             let row = row_match_finder_used(strategy, use_row);
             super::lazy::compress_block(ms, seq, rep, strategy, row, dm, src_idx, src_size)
         }
-        (_, dm) => super::opt::compress_block(ms, seq, rep, prev_entropy, strategy, dm, src_idx, src_size),
+        (_, dm) => {
+            super::opt::compress_block(ms, seq, rep, prev_entropy, strategy, dm, src_idx, src_size)
+        }
     })
 }
 
@@ -1177,10 +1430,16 @@ fn should_attach_dict(cdict: &CDict, params: &AppliedParams, pledged: u64) -> bo
     let cutoff: u64 = match cdict.ms.cp().strategy {
         Strategy::Fast => 8 << 10,
         Strategy::DFast => 16 << 10,
-        Strategy::Greedy | Strategy::Lazy | Strategy::Lazy2 | Strategy::BtLazy2 | Strategy::BtOpt => 32 << 10,
+        Strategy::Greedy
+        | Strategy::Lazy
+        | Strategy::Lazy2
+        | Strategy::BtLazy2
+        | Strategy::BtOpt => 32 << 10,
         Strategy::BtUltra | Strategy::BtUltra2 => 8 << 10,
     };
-    (pledged <= cutoff || pledged == ZSTD_CONTENTSIZE_UNKNOWN || params.attach_dict_pref == DictAttachPref::ForceAttach)
+    (pledged <= cutoff
+        || pledged == ZSTD_CONTENTSIZE_UNKNOWN
+        || params.attach_dict_pref == DictAttachPref::ForceAttach)
         && params.attach_dict_pref != DictAttachPref::ForceCopy
         && !params.force_window
 }

@@ -1,3 +1,4 @@
+#![allow(clippy::manual_repeat_n, clippy::manual_is_multiple_of)]
 //! Differential tests of the begin/continue/end API (extDict, multi-chunk) vs libzstd 1.5.5.
 use rs_zstd::enc::ctx::CCtx;
 use std::os::raw::{c_int, c_void};
@@ -7,8 +8,20 @@ extern "C" {
     fn ZSTD_createCCtx() -> *mut c_void;
     fn ZSTD_freeCCtx(c: *mut c_void) -> usize;
     fn ZSTD_compressBegin(c: *mut c_void, level: c_int) -> usize;
-    fn ZSTD_compressContinue(c: *mut c_void, dst: *mut c_void, cap: usize, src: *const c_void, n: usize) -> usize;
-    fn ZSTD_compressEnd(c: *mut c_void, dst: *mut c_void, cap: usize, src: *const c_void, n: usize) -> usize;
+    fn ZSTD_compressContinue(
+        c: *mut c_void,
+        dst: *mut c_void,
+        cap: usize,
+        src: *const c_void,
+        n: usize,
+    ) -> usize;
+    fn ZSTD_compressEnd(
+        c: *mut c_void,
+        dst: *mut c_void,
+        cap: usize,
+        src: *const c_void,
+        n: usize,
+    ) -> usize;
     fn ZSTD_decompress(dst: *mut c_void, cap: usize, src: *const c_void, size: usize) -> usize;
     fn ZSTD_isError(code: usize) -> u32;
 }
@@ -24,7 +37,25 @@ impl Rng {
 }
 
 fn text(n: usize, seed: u64) -> Vec<u8> {
-    let words = ["the ", "quick ", "brown ", "fox ", "jumps ", "over ", "lazy ", "dog ", "compression ", "zstandard ", "archive ", "entropy ", "block ", "match ", "literal ", "sequence ", "\n"];
+    let words = [
+        "the ",
+        "quick ",
+        "brown ",
+        "fox ",
+        "jumps ",
+        "over ",
+        "lazy ",
+        "dog ",
+        "compression ",
+        "zstandard ",
+        "archive ",
+        "entropy ",
+        "block ",
+        "match ",
+        "literal ",
+        "sequence ",
+        "\n",
+    ];
     let mut r = Rng(seed | 1);
     let mut v = Vec::with_capacity(n + 16);
     while v.len() < n {
@@ -44,9 +75,21 @@ fn oracle_chunks(chunks: &[Vec<u8>], level: i32) -> Vec<u8> {
         for (i, ch) in chunks.iter().enumerate() {
             let last = i + 1 == chunks.len();
             let n = if last {
-                ZSTD_compressEnd(c, out[op..].as_mut_ptr().cast(), out.len() - op, ch.as_ptr().cast(), ch.len())
+                ZSTD_compressEnd(
+                    c,
+                    out[op..].as_mut_ptr().cast(),
+                    out.len() - op,
+                    ch.as_ptr().cast(),
+                    ch.len(),
+                )
             } else {
-                ZSTD_compressContinue(c, out[op..].as_mut_ptr().cast(), out.len() - op, ch.as_ptr().cast(), ch.len())
+                ZSTD_compressContinue(
+                    c,
+                    out[op..].as_mut_ptr().cast(),
+                    out.len() - op,
+                    ch.as_ptr().cast(),
+                    ch.len(),
+                )
             };
             assert_eq!(ZSTD_isError(n), 0);
             op += n;
@@ -65,7 +108,12 @@ fn rs_chunks(chunks: &[Vec<u8>], level: i32) -> Vec<u8> {
     let mut op = 0;
     for (i, ch) in chunks.iter().enumerate() {
         let last = i + 1 == chunks.len();
-        let n = if last { c.compress_end(&mut out[op..], ch) } else { c.compress_continue(&mut out[op..], ch) }.unwrap();
+        let n = if last {
+            c.compress_end(&mut out[op..], ch)
+        } else {
+            c.compress_continue(&mut out[op..], ch)
+        }
+        .unwrap();
         op += n;
     }
     out.truncate(op);
@@ -97,12 +145,21 @@ fn run(levels: &[i32], sizes: &[usize]) {
             let o = oracle_chunks(&chunks, level);
             let r = rs_chunks(&chunks, level);
             if o != r {
-                diffs.push(format!("level {level} size {sz}: oracle {} rs {}", o.len(), r.len()));
+                diffs.push(format!(
+                    "level {level} size {sz}: oracle {} rs {}",
+                    o.len(),
+                    r.len()
+                ));
             }
             assert_eq!(decode(&r, all.len()), all);
         }
     }
-    assert!(diffs.is_empty(), "{} diffs:\n{}", diffs.len(), diffs.join("\n"));
+    assert!(
+        diffs.is_empty(),
+        "{} diffs:\n{}",
+        diffs.len(),
+        diffs.join("\n")
+    );
 }
 
 #[test]

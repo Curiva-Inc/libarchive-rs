@@ -591,14 +591,36 @@ pub fn is_update_authorized(param: i32) -> Res<bool> {
     match param {
         C_COMPRESSION_LEVEL | C_HASH_LOG | C_CHAIN_LOG | C_SEARCH_LOG | C_MIN_MATCH
         | C_TARGET_LENGTH | C_STRATEGY => Ok(true),
-        C_FORMAT | C_WINDOW_LOG | C_CONTENT_SIZE_FLAG | C_CHECKSUM_FLAG | C_DICT_ID_FLAG
-        | C_FORCE_MAX_WINDOW | C_NB_WORKERS | C_JOB_SIZE | C_OVERLAP_LOG | C_RSYNCABLE
-        | C_ENABLE_DEDICATED_DICT_SEARCH | C_ENABLE_LDM | C_LDM_HASH_LOG | C_LDM_MIN_MATCH
-        | C_LDM_BUCKET_SIZE_LOG | C_LDM_HASH_RATE_LOG | C_FORCE_ATTACH_DICT
-        | C_LITERAL_COMPRESSION_MODE | C_TARGET_CBLOCK_SIZE | C_SRC_SIZE_HINT
-        | C_STABLE_IN_BUFFER | C_STABLE_OUT_BUFFER | C_BLOCK_DELIMITERS | C_VALIDATE_SEQUENCES
-        | C_USE_BLOCK_SPLITTER | C_USE_ROW_MATCH_FINDER | C_DETERMINISTIC_REF_PREFIX
-        | C_PREFETCH_CDICT_TABLES | C_ENABLE_SEQ_PRODUCER_FALLBACK | C_MAX_BLOCK_SIZE
+        C_FORMAT
+        | C_WINDOW_LOG
+        | C_CONTENT_SIZE_FLAG
+        | C_CHECKSUM_FLAG
+        | C_DICT_ID_FLAG
+        | C_FORCE_MAX_WINDOW
+        | C_NB_WORKERS
+        | C_JOB_SIZE
+        | C_OVERLAP_LOG
+        | C_RSYNCABLE
+        | C_ENABLE_DEDICATED_DICT_SEARCH
+        | C_ENABLE_LDM
+        | C_LDM_HASH_LOG
+        | C_LDM_MIN_MATCH
+        | C_LDM_BUCKET_SIZE_LOG
+        | C_LDM_HASH_RATE_LOG
+        | C_FORCE_ATTACH_DICT
+        | C_LITERAL_COMPRESSION_MODE
+        | C_TARGET_CBLOCK_SIZE
+        | C_SRC_SIZE_HINT
+        | C_STABLE_IN_BUFFER
+        | C_STABLE_OUT_BUFFER
+        | C_BLOCK_DELIMITERS
+        | C_VALIDATE_SEQUENCES
+        | C_USE_BLOCK_SPLITTER
+        | C_USE_ROW_MATCH_FINDER
+        | C_DETERMINISTIC_REF_PREFIX
+        | C_PREFETCH_CDICT_TABLES
+        | C_ENABLE_SEQ_PRODUCER_FALLBACK
+        | C_MAX_BLOCK_SIZE
         | C_SEARCH_FOR_EXTERNAL_REPCODES => Ok(false),
         _ => Err(ZErr::ParameterUnsupported),
     }
@@ -826,7 +848,13 @@ pub fn adjust_cparams(c: CParams, mut src_size: u64, dict_size: usize) -> CParam
     if src_size == 0 {
         src_size = ZSTD_CONTENTSIZE_UNKNOWN;
     }
-    adjust_cparams_internal(c, src_size, dict_size, CParamMode::Unknown, ParamSwitch::Auto)
+    adjust_cparams_internal(
+        c,
+        src_size,
+        dict_size,
+        CParamMode::Unknown,
+        ParamSwitch::Auto,
+    )
 }
 
 fn get_cparam_row_size(src_size_hint: u64, mut dict_size: usize, mode: CParamMode) -> u64 {
@@ -878,7 +906,12 @@ pub fn get_cparams(compression_level: i32, mut src_size_hint: u64, dict_size: us
     if src_size_hint == 0 {
         src_size_hint = ZSTD_CONTENTSIZE_UNKNOWN;
     }
-    get_cparams_internal(compression_level, src_size_hint, dict_size, CParamMode::Unknown)
+    get_cparams_internal(
+        compression_level,
+        src_size_hint,
+        dict_size,
+        CParamMode::Unknown,
+    )
 }
 
 fn override_cparams(c: &mut CParams, o: &CParamsRaw) {

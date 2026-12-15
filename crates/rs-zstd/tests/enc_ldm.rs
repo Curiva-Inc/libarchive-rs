@@ -1,3 +1,4 @@
+#![allow(clippy::manual_repeat_n, clippy::manual_is_multiple_of)]
 //! Differential tests for long distance matching (src/enc/ldm.rs) vs libzstd 1.5.5 (oracle).
 //! Only strategy fast is exercised (other strategies' block compressors are separate ports).
 use rs_zstd::enc::ctx::{compress_bound, CCtx};

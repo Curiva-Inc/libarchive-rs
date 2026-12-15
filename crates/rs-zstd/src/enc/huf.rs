@@ -78,7 +78,14 @@ fn compress_weights(dst: &mut [u8], weight_table: &[u8]) -> Res<usize> {
         }
     }
     table_log = fse::optimal_table_log(table_log, wt_size, max_symbol_value);
-    fse::normalize_count(&mut norm, table_log, &count, wt_size, max_symbol_value, false)?;
+    fse::normalize_count(
+        &mut norm,
+        table_log,
+        &count,
+        wt_size,
+        max_symbol_value,
+        false,
+    )?;
     let mut op = 0usize;
     {
         let h_size = fse::write_ncount(&mut dst[op..], &norm, max_symbol_value, table_log)?;
@@ -97,7 +104,12 @@ fn compress_weights(dst: &mut [u8], weight_table: &[u8]) -> Res<usize> {
 }
 
 /// C: HUF_writeCTable_wksp
-pub fn write_ctable(dst: &mut [u8], ctable: &HufCTable, max_symbol_value: u32, huff_log: u32) -> Res<usize> {
+pub fn write_ctable(
+    dst: &mut [u8],
+    ctable: &HufCTable,
+    max_symbol_value: u32,
+    huff_log: u32,
+) -> Res<usize> {
     let max_dst_size = dst.len();
     let ct = &ctable.e[1..];
     if max_symbol_value > HUF_SYMBOLVALUE_MAX {
@@ -164,12 +176,21 @@ impl<'a> BitD<'a> {
         if size < 1 {
             return Err(ZErr::SrcSizeWrong);
         }
-        let mut b = BitD { src, container: 0, bits_consumed: 0, ptr: 0 };
+        let mut b = BitD {
+            src,
+            container: 0,
+            bits_consumed: 0,
+            ptr: 0,
+        };
         if size >= 8 {
             b.ptr = size - 8;
             b.container = u64::from_le_bytes(src[b.ptr..b.ptr + 8].try_into().unwrap());
             let last = src[size - 1];
-            b.bits_consumed = if last != 0 { 8 - highbit32(last as u32) } else { 0 };
+            b.bits_consumed = if last != 0 {
+                8 - highbit32(last as u32)
+            } else {
+                0
+            };
             if last == 0 {
                 return Err(ZErr::Generic);
             }
@@ -180,7 +201,11 @@ impl<'a> BitD<'a> {
                 b.container += (src[i] as u64) << (8 * i);
             }
             let last = src[size - 1];
-            b.bits_consumed = if last != 0 { 8 - highbit32(last as u32) } else { 0 };
+            b.bits_consumed = if last != 0 {
+                8 - highbit32(last as u32)
+            } else {
+                0
+            };
             if last == 0 {
                 return Err(ZErr::CorruptionDetected);
             }
@@ -202,7 +227,8 @@ impl<'a> BitD<'a> {
         if self.ptr >= 8 {
             self.ptr -= (self.bits_consumed >> 3) as usize;
             self.bits_consumed &= 7;
-            self.container = u64::from_le_bytes(self.src[self.ptr..self.ptr + 8].try_into().unwrap());
+            self.container =
+                u64::from_le_bytes(self.src[self.ptr..self.ptr + 8].try_into().unwrap());
             return BitDStatus::Unfinished;
         }
         if self.ptr == 0 {
@@ -393,13 +419,23 @@ fn read_stats(
 }
 
 /// C: HUF_readCTable. Returns (consumed size, hasZeroWeights).
-pub fn read_ctable(ctable: &mut HufCTable, max_symbol_value_ptr: &mut u32, src: &[u8]) -> Res<(usize, bool)> {
+pub fn read_ctable(
+    ctable: &mut HufCTable,
+    max_symbol_value_ptr: &mut u32,
+    src: &[u8],
+) -> Res<(usize, bool)> {
     let mut huff_weight = [0u8; HUF_SYMBOLVALUE_MAX as usize + 1];
     let mut rank_val = [0u32; HUF_TABLELOG_MAX as usize + 1 + 4];
     let mut table_log = 0u32;
     let mut nb_symbols = 0u32;
 
-    let read_size = read_stats(&mut huff_weight, &mut rank_val, &mut nb_symbols, &mut table_log, src)?;
+    let read_size = read_stats(
+        &mut huff_weight,
+        &mut rank_val,
+        &mut nb_symbols,
+        &mut table_log,
+        src,
+    )?;
     let has_zero_weights = rank_val[0] > 0;
 
     if table_log > HUF_TABLELOG_MAX {
@@ -419,7 +455,11 @@ pub fn read_ctable(ctable: &mut HufCTable, max_symbol_value_ptr: &mut u32, src: 
     }
     for n in 0..nb_symbols as usize {
         let w = huff_weight[n] as u32;
-        let nb = if w != 0 { ((table_log + 1 - w) as u8) as usize } else { 0 };
+        let nb = if w != 0 {
+            ((table_log + 1 - w) as u8) as usize
+        } else {
+            0
+        };
         set_nb_bits(&mut ctable.e[1 + n], nb);
     }
     {
@@ -525,7 +565,9 @@ fn set_max_height(h: &mut [NodeElt], last_non_null: u32, target_nb_bits: u32) ->
             }
             n_bits_to_decrease -= 1;
         }
-        while n_bits_to_decrease <= HUF_TABLELOG_MAX && rank_last[n_bits_to_decrease as usize] == NO_SYMBOL {
+        while n_bits_to_decrease <= HUF_TABLELOG_MAX
+            && rank_last[n_bits_to_decrease as usize] == NO_SYMBOL
+        {
             n_bits_to_decrease += 1;
         }
         total_cost -= 1 << (n_bits_to_decrease - 1);
@@ -572,7 +614,8 @@ struct RankPos {
 
 const RANK_POSITION_TABLE_SIZE: usize = 192;
 const RANK_POSITION_MAX_COUNT_LOG: u32 = 32;
-const RANK_POSITION_LOG_BUCKETS_BEGIN: u32 = (RANK_POSITION_TABLE_SIZE as u32 - 1) - RANK_POSITION_MAX_COUNT_LOG - 1;
+const RANK_POSITION_LOG_BUCKETS_BEGIN: u32 =
+    (RANK_POSITION_TABLE_SIZE as u32 - 1) - RANK_POSITION_MAX_COUNT_LOG - 1;
 // highbit32(158) == 7
 const RANK_POSITION_DISTINCT_COUNT_CUTOFF: u32 = RANK_POSITION_LOG_BUCKETS_BEGIN + 7;
 
@@ -783,7 +826,13 @@ pub fn build_ctable(
     if max_nb_bits > HUF_TABLELOG_MAX {
         return Err(ZErr::Generic);
     }
-    build_ctable_from_tree(ctable, &huff_node, non_null_rank, max_symbol_value, max_nb_bits);
+    build_ctable_from_tree(
+        ctable,
+        &huff_node,
+        non_null_rank,
+        max_symbol_value,
+        max_nb_bits,
+    );
     Ok(max_nb_bits)
 }
 
@@ -1011,7 +1060,13 @@ pub fn compress_repeat(
     }
 
     if flags & FLAG_PREFER_REPEAT != 0 && *repeat == HufRepeat::Valid {
-        return Ok(compress_ctable_internal(dst, op, src, four_streams, old_huf_table));
+        return Ok(compress_ctable_internal(
+            dst,
+            op,
+            src,
+            four_streams,
+            old_huf_table,
+        ));
     }
 
     if flags & FLAG_SUSPECT_UNCOMPRESSIBLE != 0
@@ -1020,7 +1075,11 @@ pub fn compress_repeat(
         let mut largest_total = 0usize;
         {
             let mut m = max_symbol_value;
-            largest_total += hist::count_simple(&mut count, &mut m, &src[..SUSPECT_INCOMPRESSIBLE_SAMPLE_SIZE]) as usize;
+            largest_total += hist::count_simple(
+                &mut count,
+                &mut m,
+                &src[..SUSPECT_INCOMPRESSIBLE_SAMPLE_SIZE],
+            ) as usize;
         }
         {
             let mut m = max_symbol_value;
@@ -1050,11 +1109,24 @@ pub fn compress_repeat(
         *repeat = HufRepeat::None;
     }
     if flags & FLAG_PREFER_REPEAT != 0 && *repeat != HufRepeat::None {
-        return Ok(compress_ctable_internal(dst, op, src, four_streams, old_huf_table));
+        return Ok(compress_ctable_internal(
+            dst,
+            op,
+            src,
+            four_streams,
+            old_huf_table,
+        ));
     }
 
     let mut table = HufCTable::default();
-    huff_log = optimal_table_log(huff_log, src_size, max_symbol_value, &mut table, &count, flags);
+    huff_log = optimal_table_log(
+        huff_log,
+        src_size,
+        max_symbol_value,
+        &mut table,
+        &count,
+        flags,
+    );
     {
         let max_bits = build_ctable(&mut table, &count, max_symbol_value, huff_log)?;
         huff_log = max_bits;
@@ -1073,7 +1145,13 @@ pub fn compress_repeat(
             let old_size = estimate_compressed_size(old_huf_table, &count, max_symbol_value);
             let new_size = estimate_compressed_size(&table, &count, max_symbol_value);
             if old_size <= h_size + new_size || h_size + 12 >= src_size {
-                return Ok(compress_ctable_internal(dst, op, src, four_streams, old_huf_table));
+                return Ok(compress_ctable_internal(
+                    dst,
+                    op,
+                    src,
+                    four_streams,
+                    old_huf_table,
+                ));
             }
         }
         if h_size + 12 >= src_size {

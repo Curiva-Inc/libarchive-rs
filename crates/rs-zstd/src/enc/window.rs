@@ -198,7 +198,12 @@ impl Window {
 
     /// C: ZSTD_window_enforceMaxDist. Returns true if the dictionary got invalidated
     /// (caller resets loadedDictEnd and dictMatchState).
-    pub fn enforce_max_dist(&mut self, block_end_idx: u32, max_dist: u32, loaded_dict_end: u32) -> bool {
+    pub fn enforce_max_dist(
+        &mut self,
+        block_end_idx: u32,
+        max_dist: u32,
+        loaded_dict_end: u32,
+    ) -> bool {
         if block_end_idx > max_dist.wrapping_add(loaded_dict_end) {
             let new_low_limit = block_end_idx - max_dist;
             if self.low_limit < new_low_limit {
@@ -512,9 +517,21 @@ pub fn count(a: &Seg, ip: usize, b: &Seg, m: usize, i_limit: usize) -> usize {
 /// C: ZSTD_count_2segments. `ip` in `cur` (ends at `i_end`), `m` in `ext` (segment ending at
 /// index `m_end`); when `m_end` is reached counting continues from `i_start` in `cur`.
 #[inline]
-pub fn count_2segments(cur: &Seg, ip: usize, ext: &Seg, m: usize, i_end: usize, m_end: usize, i_start: usize) -> usize {
+pub fn count_2segments(
+    cur: &Seg,
+    ip: usize,
+    ext: &Seg,
+    m: usize,
+    i_end: usize,
+    m_end: usize,
+    i_start: usize,
+) -> usize {
     let v_end = (ip + m_end.wrapping_sub(m)).min(i_end);
-    let match_length = if m > m_end { 0 } else { count(cur, ip, ext, m, v_end) };
+    let match_length = if m > m_end {
+        0
+    } else {
+        count(cur, ip, ext, m, v_end)
+    };
     if m + match_length != m_end {
         return match_length;
     }
@@ -557,7 +574,12 @@ pub enum TableFillPurpose {
 
 /// Scalar form of `ZSTD_getLowestPrefixIndex`.
 #[inline]
-pub fn lowest_prefix_index(dict_limit: u32, loaded_dict_end: u32, curr: u32, window_log: u32) -> u32 {
+pub fn lowest_prefix_index(
+    dict_limit: u32,
+    loaded_dict_end: u32,
+    curr: u32,
+    window_log: u32,
+) -> u32 {
     let max_distance = 1u32 << window_log;
     let within_window = if curr.wrapping_sub(dict_limit) > max_distance {
         curr.wrapping_sub(max_distance)
