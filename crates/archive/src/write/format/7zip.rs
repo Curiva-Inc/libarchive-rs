@@ -15,11 +15,15 @@ use rs_bzip2::Compressor as Bz2Compressor;
 use rs_lzma::common::presets::lzma_lzma_preset;
 use rs_lzma::common::stream::Stream as LzmaStream;
 use rs_lzma::common::types::{
-    Action as LzmaAction, Filter as LzmaFilter, FilterOptions, LzmaOptions, Ret as LzmaRet, LZMA_FILTER_LZMA1,
-    LZMA_FILTER_LZMA2,
+    Action as LzmaAction, Filter as LzmaFilter, FilterOptions, LzmaOptions, Ret as LzmaRet,
+    LZMA_FILTER_LZMA1, LZMA_FILTER_LZMA2,
 };
 use rs_zlib::Deflater;
+use rs_zstd::common::buffer::{InBuffer, OutBuffer};
+use rs_zstd::enc::ctx::{CCtx as ZstdCCtx, EndOp as ZstdEndOp};
+use rs_zstd::enc::params::{zstd_min_clevel, C_NB_WORKERS, ZSTD_MAX_CLEVEL as RS_ZSTD_MAX_CLEVEL};
 
+use crate::archive_set_error;
 use crate::crc32::crc32;
 use crate::endian::{archive_be64enc, archive_le32enc, archive_le64enc};
 use crate::entry::{Entry, AE_IFDIR, AE_IFLNK, AE_IFREG};
@@ -28,7 +32,6 @@ use crate::ppmd7::{Ppmd7, Ppmd7zRangeEnc};
 use crate::ppmd_util::ByteOut;
 use crate::string::sconv::StringConv;
 use crate::time::unix_to_ntfs;
-use crate::archive_set_error;
 use crate::util::*;
 use crate::write::{ArchiveWrite, FormatInfo, FormatWriter};
 
@@ -74,8 +77,8 @@ const PPMD7_DEFAULT_ORDER: u8 = 6;
 const PPMD7_DEFAULT_MEM_SIZE: u32 = 1 << 24;
 
 // ZSTD_minCLevel() / ZSTD_maxCLevel() / ZSTD_CLEVEL_DEFAULT of libzstd 1.5.5.
-const ZSTD_MIN_CLEVEL: i64 = -(1 << 17);
-const ZSTD_MAX_CLEVEL: i64 = 22;
+const ZSTD_VERSION_MAJOR: u8 = 1;
+const ZSTD_VERSION_MINOR: u8 = 5;
 const ZSTD_CLEVEL_DEFAULT: i32 = 3;
 
 const PRECODE_CRC32: i32 = 1;
@@ -141,6 +144,7 @@ enum Backend {
     Bzip2(Box<Bz2Compressor>),
     Lzma(Box<LzmaStream>),
     Ppmd(Box<PpmdStream>),
+    Zstd(Box<ZstdCCtx>),
 }
 
 /// `struct la_zstream`; `next_out` is `wbuff + (WBUFF_SIZE - avail_out)`.
@@ -172,7 +176,10 @@ struct File {
 
 impl File {
     fn name_key(&self) -> (u32, Vec<u8>) {
-        (self.name_len, self.utf16name[..self.name_len as usize].to_vec())
+        (
+            self.name_len,
+            self.utf16name[..self.name_len as usize].to_vec(),
+        )
     }
 }
 
@@ -262,7 +269,12 @@ fn strtol(s: &str) -> (i64, bool) {
 
 /// C: `archive_write_set_format_7zip`
 pub fn set_format(ar: &mut ArchiveWrite) -> Status {
-    crate::check_magic!(ar, ARCHIVE_WRITE_MAGIC, ARCHIVE_STATE_NEW, "archive_write_set_format_7zip");
+    crate::check_magic!(
+        ar,
+        ARCHIVE_WRITE_MAGIC,
+        ARCHIVE_STATE_NEW,
+        "archive_write_set_format_7zip"
+    );
 
     let zip = SevenZip {
         temp: None,
@@ -294,7 +306,10 @@ pub fn set_format(ar: &mut ArchiveWrite) -> Status {
             valid: false,
             backend: Backend::None,
         },
-        coder: Coder { codec: 0, props: Vec::new() },
+        coder: Coder {
+            codec: 0,
+            props: Vec::new(),
+        },
         sconv: None,
         wbuff: vec![0u8; WBUFF_SIZE],
         wbuff_remaining: 0,
@@ -303,7 +318,11 @@ pub fn set_format(ar: &mut ArchiveWrite) -> Status {
         rbtree: BTreeMap::new(),
     };
     ar.install_format(
-        FormatInfo { name: "7zip", format: ARCHIVE_FORMAT_7ZIP, format_name: "7zip" },
+        FormatInfo {
+            name: "7zip",
+            format: ARCHIVE_FORMAT_7ZIP,
+            format_name: "7zip",
+        },
         Box::new(zip),
     );
     Status::Ok
@@ -380,8 +399,8 @@ impl SevenZip {
                 return Status::Failed;
             }
             // HAVE_ZSTD_H && HAVE_ZSTD_compressStream && HAVE_ZSTD_minCLevel
-            let min_level = std::cmp::min(0, ZSTD_MIN_CLEVEL);
-            let max_level = ZSTD_MAX_CLEVEL;
+            let min_level = std::cmp::min(0, i64::from(zstd_min_clevel()));
+            let max_level = i64::from(RS_ZSTD_MAX_CLEVEL);
             if lvl < min_level || lvl > max_level {
                 archive_set_error!(
                     ar,
@@ -434,7 +453,6 @@ impl SevenZip {
             return r;
         }
         let file = file.expect("file_new returned a file");
-        let file = file;
         if file.size == 0 && file.dir {
             let key = file.name_key();
             if self.rbtree.contains_key(&key) {
@@ -575,8 +593,12 @@ impl SevenZip {
                 return status_from_isize(r);
             }
         }
-        self.total_bytes_compressed = self.total_bytes_compressed.wrapping_add(self.stream.total_in);
-        self.total_bytes_uncompressed = self.total_bytes_uncompressed.wrapping_add(self.stream.total_out);
+        self.total_bytes_compressed = self
+            .total_bytes_compressed
+            .wrapping_add(self.stream.total_in);
+        self.total_bytes_uncompressed = self
+            .total_bytes_uncompressed
+            .wrapping_add(self.stream.total_out);
         self.file_list[cur].crc32 = self.entry_crc32;
         self.cur_file = None;
 
@@ -591,7 +613,10 @@ impl SevenZip {
             match archive_mktemp(None) {
                 Ok(f) => self.temp = Some(f),
                 Err(e) => {
-                    ar.set_error(e.raw_os_error().unwrap_or(0), "Couldn't create temporary file");
+                    ar.set_error(
+                        e.raw_os_error().unwrap_or(0),
+                        "Couldn't create temporary file",
+                    );
                     return Err(Status::Fatal);
                 }
             }
@@ -622,7 +647,12 @@ impl SevenZip {
     }
 
     // C: libarchive/archive_write_set_format_7zip.c:compress_out
-    fn compress_out(&mut self, ar: &mut ArchiveWrite, buff: &[u8], run: ZAction) -> Result<usize, Status> {
+    fn compress_out(
+        &mut self,
+        ar: &mut ArchiveWrite,
+        buff: &[u8],
+        run: ZAction,
+    ) -> Result<usize, Status> {
         let s = buff.len();
         if run == ZAction::Finish && self.stream.total_in == 0 && s == 0 {
             return Ok(0);
@@ -737,7 +767,8 @@ impl SevenZip {
             let data_unpacksize = self.stream.total_in;
             self.coder.codec = self.opt_compression;
             self.coder.props = std::mem::take(&mut self.stream.props);
-            self.total_number_nonempty_entry = self.total_number_entry - self.total_number_empty_entry;
+            self.total_number_nonempty_entry =
+                self.total_number_entry - self.total_number_empty_entry;
 
             // Connect an empty file list.
             let empty = std::mem::take(&mut self.empty_list);
@@ -762,11 +793,7 @@ impl SevenZip {
             }
 
             let mut level = self.opt_compression_level;
-            if level < 0 {
-                level = 0;
-            } else if level > 9 {
-                level = 9;
-            }
+            level = level.clamp(0, 9);
 
             let r = self.compression_init_encoder_for(ar, header_compression, level);
             if (r as i32) < 0 {
@@ -774,9 +801,16 @@ impl SevenZip {
             }
             self.crc32flg = PRECODE_CRC32;
             self.precode_crc32 = 0;
-            let coder = std::mem::replace(&mut self.coder, Coder { codec: 0, props: Vec::new() });
+            let coder = std::mem::replace(
+                &mut self.coder,
+                Coder {
+                    codec: 0,
+                    props: Vec::new(),
+                },
+            );
             let mut coders = [coder];
-            if let Err(st) = self.make_header(ar, data_offset, data_size, data_unpacksize, &coders) {
+            if let Err(st) = self.make_header(ar, data_offset, data_size, data_unpacksize, &coders)
+            {
                 return st;
             }
             if let Err(st) = self.compress_out(ar, &[], ZAction::Finish) {
@@ -803,7 +837,9 @@ impl SevenZip {
                 if let Err(st) = self.enc_uint64(ar, K_ENCODED_HEADER) {
                     return st;
                 }
-                if let Err(st) = self.make_streams_info(ar, hoff, hsize, header_unpacksize, &coders, false, hcrc) {
+                if let Err(st) =
+                    self.make_streams_info(ar, hoff, hsize, header_unpacksize, &coders, false, hcrc)
+                {
                     return st;
                 }
                 if let Err(st) = self.compress_out(ar, &[], ZAction::Finish) {
@@ -870,11 +906,16 @@ impl SevenZip {
             mask >>= 1;
             i += 1;
         }
-        self.compress_out(ar, &numdata[..i], ZAction::Run).map(|_| ())
+        self.compress_out(ar, &numdata[..i], ZAction::Run)
+            .map(|_| ())
     }
 
     // C: libarchive/archive_write_set_format_7zip.c:make_substreamsInfo
-    fn make_substreams_info(&mut self, ar: &mut ArchiveWrite, coders: &[Coder]) -> Result<(), Status> {
+    fn make_substreams_info(
+        &mut self,
+        ar: &mut ArchiveWrite,
+        coders: &[Coder],
+    ) -> Result<(), Status> {
         // Make SubStreamsInfo.
         self.enc_uint64(ar, K_SUBSTREAMS_INFO)?;
 
@@ -1063,7 +1104,13 @@ impl SevenZip {
     }
 
     // C: libarchive/archive_write_set_format_7zip.c:make_time
-    fn make_time(&mut self, ar: &mut ArchiveWrite, ty: u64, flg: u32, ti: usize) -> Result<(), Status> {
+    fn make_time(
+        &mut self,
+        ar: &mut ArchiveWrite,
+        ty: u64,
+        flg: u32,
+        ti: usize,
+    ) -> Result<(), Status> {
         let defined = self.total_number_time_defined[ti];
         let total = self.total_number_entry;
 
@@ -1212,7 +1259,11 @@ impl SevenZip {
 
         for i in 0..self.file_list.len() {
             let name = std::mem::take(&mut self.file_list[i].utf16name);
-            let r = self.compress_out(ar, &name[..self.file_list[i].name_len as usize + 2], ZAction::Run);
+            let r = self.compress_out(
+                ar,
+                &name[..self.file_list[i].name_len as usize + 2],
+                ZAction::Run,
+            );
             self.file_list[i].utf16name = name;
             r?;
         }
@@ -1318,12 +1369,18 @@ impl SevenZip {
         } else if entry.filetype() == AE_IFLNK {
             match entry.symlink_utf8() {
                 None => {
-                    ar.set_error(ARCHIVE_ERRNO_MISC, "symlink path could not be converted to UTF-8");
+                    ar.set_error(
+                        ARCHIVE_ERRNO_MISC,
+                        "symlink path could not be converted to UTF-8",
+                    );
                     return (Status::Failed, None);
                 }
                 Some(linkpath) => {
                     // strlen: stops at the first NUL.
-                    file.size = linkpath.iter().position(|&b| b == 0).unwrap_or(linkpath.len()) as u64;
+                    file.size = linkpath
+                        .iter()
+                        .position(|&b| b == 0)
+                        .unwrap_or(linkpath.len()) as u64;
                 }
             }
         }
@@ -1360,7 +1417,12 @@ impl SevenZip {
 
     // C: libarchive/archive_write_set_format_7zip.c:compression_code
     /// Returns the status and the number of input bytes consumed.
-    fn compression_code(&mut self, ar: &mut ArchiveWrite, input: &[u8], action: ZAction) -> (Status, usize) {
+    fn compression_code(
+        &mut self,
+        ar: &mut ArchiveWrite,
+        input: &[u8],
+        action: ZAction,
+    ) -> (Status, usize) {
         if !self.stream.valid {
             return (Status::Ok, 0);
         }
@@ -1374,6 +1436,7 @@ impl SevenZip {
             Backend::Bzip2(b) => code_bzip2(ar, b, input, out, action),
             Backend::Lzma(l) => code_lzma(ar, l, input, out, action),
             Backend::Ppmd(p) => code_ppmd(p, input, out, action),
+            Backend::Zstd(z) => code_zstd(ar, z, input, out, action),
         };
         strm.total_in += used as u64;
         strm.avail_out -= produced;
@@ -1382,7 +1445,12 @@ impl SevenZip {
     }
 
     /// `_7z_compression_init_encoder`
-    fn compression_init_encoder_for(&mut self, ar: &mut ArchiveWrite, compression: u32, level: i32) -> Status {
+    fn compression_init_encoder_for(
+        &mut self,
+        ar: &mut ArchiveWrite,
+        compression: u32,
+        level: i32,
+    ) -> Status {
         // `compression_end` of the previous codec is part of every init.
         let r = match compression {
             Z_DEFLATE => self.init_deflate(ar, level, false),
@@ -1421,7 +1489,10 @@ impl SevenZip {
                 Status::Ok
             }
             Err(_) => {
-                ar.set_error(ARCHIVE_ERRNO_MISC, "Internal error initializing compression library");
+                ar.set_error(
+                    ARCHIVE_ERRNO_MISC,
+                    "Internal error initializing compression library",
+                );
                 Status::Fatal
             }
         }
@@ -1438,7 +1509,10 @@ impl SevenZip {
                 Status::Ok
             }
             Err(_) => {
-                ar.set_error(ARCHIVE_ERRNO_MISC, "Internal error initializing compression library");
+                ar.set_error(
+                    ARCHIVE_ERRNO_MISC,
+                    "Internal error initializing compression library",
+                );
                 Status::Fatal
             }
         }
@@ -1457,7 +1531,10 @@ impl SevenZip {
             ar.set_error(ENOMEM, "Internal error initializing compression library");
             return Status::Fatal;
         }
-        let filter = LzmaFilter { id: filter_id, options: FilterOptions::Lzma(opt) };
+        let filter = LzmaFilter {
+            id: filter_id,
+            options: FilterOptions::Lzma(opt),
+        };
         let prop_size = match rs_lzma::enc::api::lzma_properties_size(&filter) {
             Ok(n) => n,
             Err(_) => {
@@ -1512,22 +1589,51 @@ impl SevenZip {
             return Status::Fatal;
         }
         ppmd7.init(u32::from(max_order));
-        let sink = PpmdSink { avail_out: 0, direct: Vec::new(), buff: [0; 32], buff_ptr: 0, buff_bytes: 0 };
+        let sink = PpmdSink {
+            avail_out: 0,
+            direct: Vec::new(),
+            buff: [0; 32],
+            buff_ptr: 0,
+            buff_bytes: 0,
+        };
         let range_enc = Ppmd7zRangeEnc::new(sink);
-        self.stream.backend = Backend::Ppmd(Box::new(PpmdStream { stat: 0, ppmd7, range_enc }));
+        self.stream.backend = Backend::Ppmd(Box::new(PpmdStream {
+            stat: 0,
+            ppmd7,
+            range_enc,
+        }));
         self.stream.valid = true;
         self.stream.props = props;
         Status::Ok
     }
 
-    fn init_zstd(&mut self, ar: &mut ArchiveWrite, _level: i32, _threads: i32) -> Status {
+    // C: libarchive/archive_write_set_format_7zip.c:compression_init_encoder_zstd
+    fn init_zstd(&mut self, ar: &mut ArchiveWrite, level: i32, threads: i32) -> Status {
         if self.stream.valid {
             self.compression_end(ar);
         }
-        // zstd encoder: not wired yet.
-        ar.set_error(ARCHIVE_ERRNO_MISC, "zstd compression not supported on this platform");
-        self.stream.valid = false;
-        Status::Failed
+        let mut strm = Box::new(ZstdCCtx::new());
+        if strm.init_cstream(level).is_err() {
+            ar.set_error(
+                ARCHIVE_ERRNO_MISC,
+                "Internal error initializing zstd compressor object",
+            );
+            return Status::Fatal;
+        }
+        let _ = strm.set_parameter(C_NB_WORKERS, threads);
+
+        // p7zip-zstd fails to unpack archives that don't have prop_size 5.
+        // 7-Zip-zstd fails to unpack archives that don't have prop_size 3 or 5.
+        // So let's use 5...
+        let mut props = vec![0u8; 5];
+        props[0] = ZSTD_VERSION_MAJOR;
+        props[1] = ZSTD_VERSION_MINOR;
+        props[2] = level as u8;
+        // props[3] and props[4] are reserved.
+        self.stream.props = props;
+        self.stream.backend = Backend::Zstd(strm);
+        self.stream.valid = true;
+        Status::Ok
     }
 }
 
@@ -1561,7 +1667,11 @@ fn code_deflate(
     out: &mut [u8],
     action: ZAction,
 ) -> (Status, usize, usize) {
-    let flush = if action == ZAction::Finish { rs_zlib::Z_FINISH } else { rs_zlib::Z_NO_FLUSH };
+    let flush = if action == ZAction::Finish {
+        rs_zlib::Z_FINISH
+    } else {
+        rs_zlib::Z_NO_FLUSH
+    };
     let (r, used, produced) = d.deflate(input, out, flush);
     match r {
         x if x == rs_zlib::Z_OK => (Status::Ok, used, produced),
@@ -1586,7 +1696,11 @@ fn code_bzip2(
     out: &mut [u8],
     action: ZAction,
 ) -> (Status, usize, usize) {
-    let act = if action == ZAction::Finish { rs_bzip2::BZ_FINISH } else { rs_bzip2::BZ_RUN };
+    let act = if action == ZAction::Finish {
+        rs_bzip2::BZ_FINISH
+    } else {
+        rs_bzip2::BZ_RUN
+    };
     let res = c.compress(input, out, act);
     match res.status {
         rs_bzip2::BZ_RUN_OK | rs_bzip2::BZ_FINISH_OK => (Status::Ok, res.consumed, res.produced),
@@ -1611,7 +1725,11 @@ fn code_lzma(
     out: &mut [u8],
     action: ZAction,
 ) -> (Status, usize, usize) {
-    let act = if action == ZAction::Finish { LzmaAction::Finish } else { LzmaAction::Run };
+    let act = if action == ZAction::Finish {
+        LzmaAction::Finish
+    } else {
+        LzmaAction::Run
+    };
     let (r, used, produced) = l.code(act, input, out);
     match r {
         LzmaRet::Ok => (Status::Ok, used, produced),
@@ -1621,7 +1739,7 @@ fn code_lzma(
                 ar,
                 ENOMEM,
                 "lzma compression error: {} MiB would have been needed",
-                (l.memusage() + 1024 * 1024 - 1) / (1024 * 1024)
+                l.memusage().div_ceil(1024 * 1024)
             );
             (Status::Fatal, used, produced)
         }
@@ -1638,7 +1756,12 @@ fn code_lzma(
 }
 
 // C: libarchive/archive_write_set_format_7zip.c:compression_code_ppmd
-fn code_ppmd(strm: &mut PpmdStream, input: &[u8], out: &mut [u8], action: ZAction) -> (Status, usize, usize) {
+fn code_ppmd(
+    strm: &mut PpmdStream,
+    input: &[u8],
+    out: &mut [u8],
+    action: ZAction,
+) -> (Status, usize, usize) {
     let mut produced = 0usize;
     let mut used = 0usize;
 
@@ -1663,7 +1786,8 @@ fn code_ppmd(strm: &mut PpmdStream, input: &[u8], out: &mut [u8], action: ZActio
     strm.range_enc.stream.avail_out = out.len() - produced;
     strm.range_enc.stream.direct.clear();
     while used < input.len() && strm.range_enc.stream.avail_out != 0 {
-        strm.ppmd7.encode_symbol(&mut strm.range_enc, i32::from(input[used]));
+        strm.ppmd7
+            .encode_symbol(&mut strm.range_enc, i32::from(input[used]));
         used += 1;
     }
     let mut result = Status::Ok;
@@ -1679,4 +1803,40 @@ fn code_ppmd(strm: &mut PpmdStream, input: &[u8], out: &mut [u8], action: ZActio
     out[produced..produced + direct.len()].copy_from_slice(&direct);
     produced += direct.len();
     (result, used, produced)
+}
+
+// C: libarchive/archive_write_set_format_7zip.c:compression_code_zstd
+fn code_zstd(
+    ar: &mut ArchiveWrite,
+    z: &mut ZstdCCtx,
+    input: &[u8],
+    out: &mut [u8],
+    action: ZAction,
+) -> (Status, usize, usize) {
+    let mode = if action == ZAction::Run {
+        ZstdEndOp::Continue
+    } else {
+        ZstdEndOp::End
+    };
+    let mut ob = OutBuffer::new(out);
+    let mut ib = InBuffer::new(input);
+    let zret = z.compress_stream2(&mut ob, &mut ib, mode);
+    match zret {
+        Err(e) => {
+            archive_set_error!(
+                ar,
+                ARCHIVE_ERRNO_MISC,
+                "zstd compression failed, ZSTD_compressStream2 returned: {}",
+                e.name()
+            );
+            (Status::Fatal, 0, 0)
+        }
+        Ok(zret) => {
+            let (used, produced) = (ib.pos, ob.pos);
+            if action == ZAction::Finish && zret == 0 {
+                return (Status::Eof, used, produced); // All done.
+            }
+            (Status::Ok, used, produced) // More work to do.
+        }
+    }
 }
