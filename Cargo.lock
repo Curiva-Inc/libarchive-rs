@@ -11,6 +11,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "archive-cpio-difftest"
+version = "0.1.0"
+dependencies = [
+ "archive",
+ "archive-difftest",
+ "archive-oracle",
+]
+
+[[package]]
 name = "archive-difftest"
 version = "0.1.0"
 dependencies = [
