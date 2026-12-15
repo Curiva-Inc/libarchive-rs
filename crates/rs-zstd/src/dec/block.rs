@@ -969,7 +969,8 @@ impl DCtx {
             ZSTD_BLOCKSIZE_MAX
         });
         // totalHistorySize = (dst + blockSizeMax) - virtualStart
-        let total_history_size = (dst_pos - self.prefix_start) + self.ext_len + block_size_max;
+        let total_history_size =
+            dst_pos.saturating_sub(self.prefix_start) + self.ext_len + block_size_max;
         let mut use_prefetch_decoder = self.ddict_is_cold;
 
         let (seq_hsize, nb_seq) = self.decode_seq_headers(&src[ip..])?;

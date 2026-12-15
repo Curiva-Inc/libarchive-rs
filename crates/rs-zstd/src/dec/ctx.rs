@@ -265,6 +265,17 @@ pub enum LitLocation {
     Split,
 }
 
+/// C: `dctx->previousDstEnd`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PrevEnd {
+    /// NULL.
+    Null,
+    /// End of the referenced dictionary content (before the first non-empty output).
+    DictEnd,
+    /// Arena index.
+    Arena(usize),
+}
+
 /// Where the "previous segment" (extDict) bytes live.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExtSrc {
@@ -294,11 +305,9 @@ pub struct DCtx {
 
     // history segments (C: prefixStart / virtualStart / dictEnd / previousDstEnd)
     pub(crate) prefix_start: usize,
-    pub(crate) previous_dst_end: Option<usize>,
+    pub(crate) prev_end: PrevEnd,
     pub(crate) ext_src: ExtSrc,
     pub(crate) ext_len: usize,
-    /// After a dictionary was referenced and before the first non-empty output: its length.
-    pub(crate) dict_pending: Option<usize>,
     /// Dictionary bytes for `ExtSrc::Dict` (content only).
     pub(crate) dict_content: Arc<Vec<u8>>,
     pub(crate) dict_content_start: usize,
@@ -382,10 +391,9 @@ impl DCtx {
             huf_in_ddict: false,
             tables_ddict: None,
             prefix_start: 0,
-            previous_dst_end: None,
+            prev_end: PrevEnd::Null,
             ext_src: ExtSrc::None,
             ext_len: 0,
-            dict_pending: None,
             dict_content: Arc::new(Vec::new()),
             dict_content_start: 0,
             dict_end_tok: 0,
