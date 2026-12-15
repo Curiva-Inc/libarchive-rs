@@ -1276,3 +1276,33 @@ pub struct MStringForms<'a> {
     pub utf8: Option<&'a ArchiveString>,
     pub wcs: Option<&'a ArchiveWString>,
 }
+
+#[cfg(test)]
+mod locale_name_tests {
+    use super::*;
+
+    #[test]
+    fn codeset_to_locale() {
+        assert_eq!(locale_from_codeset("UTF-8"), Locale::Utf8);
+        assert_eq!(locale_from_codeset("ANSI_X3.4-1968"), Locale::C);
+        match locale_from_codeset("KOI8-R") {
+            Locale::Charset(n) => assert_eq!(n, "KOI8-R"),
+            l => panic!("{l:?}"),
+        }
+        // Interned: the same name yields the same allocation.
+        let (a, b) = (intern_codeset("IBM866"), intern_codeset("IBM866"));
+        assert!(std::ptr::eq(a, b));
+    }
+
+    #[test]
+    fn setlocale_name_to_locale() {
+        assert_eq!(locale_from_name("C"), Locale::C);
+        assert_eq!(locale_from_name("POSIX"), Locale::C);
+        assert_eq!(locale_from_name("en_US.UTF-8"), Locale::Utf8);
+        assert_eq!(locale_from_name("de_DE.utf8@euro"), Locale::Utf8);
+        assert_eq!(
+            locale_from_name("ja_JP.eucJP"),
+            Locale::Charset(intern_codeset("eucJP"))
+        );
+    }
+}
