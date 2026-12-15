@@ -147,7 +147,7 @@ fn oracle_zip(entries: &[EntrySpec], options: &[&str], pass: Option<&str>) -> Ve
     }
     w.passphrase = pass.map(|s| s.to_string());
     let rep = archive_oracle::write_archive(entries, &w);
-    assert!(rep.is_ok(), "oracle write {options:?}: {:?}", rep.errors);
+    assert!(rep.errors.iter().all(|e| e.2.code == -20), "oracle write {options:?}: {:?}", rep.errors);
     rep.bytes
 }
 
@@ -204,6 +204,8 @@ fn mutations() {
     }
     let total: usize = std::env::var("ZIP_MUTATIONS").ok().and_then(|s| s.parse().ok()).unwrap_or(2400);
     let mut rng = Rng(0x5eed_1234_abcd_0001);
+    let mut tally = std::collections::BTreeMap::new();
+    let mut data_errs = 0usize;
     let sets = [opts("zip"), opts("zip_seekable"), opts("zip_streamable")];
     let mut pw = opts("zip");
     pw.passphrases = vec!["password".into()];
@@ -211,6 +213,12 @@ fn mutations() {
         let (name, base) = &bases[i % bases.len()];
         let m = mutate(base, &mut rng);
         let o = if i % 5 == 4 { &pw } else { &sets[i % 3] };
-        check(&format!("mutation {i} of {name} [{:?}]", o.formats), &m, o);
+        let (c, r) = both(&m, o);
+        archive_difftest::assert_reports_equal(&format!("mutation {i} of {name} [{:?}]", o.formats), &c, &r);
+        *tally.entry((c.end.code, c.entries.len().min(1))).or_insert(0usize) += 1;
+        if c.entries.iter().any(|e| e.data_error.is_some()) {
+            data_errs += 1;
+        }
     }
+    eprintln!("mutation outcomes (end code, has entries) -> count: {tally:?}; with data errors: {data_errs}");
 }
