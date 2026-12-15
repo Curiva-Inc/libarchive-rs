@@ -17,11 +17,8 @@ rs-lzma = { path = "../rs-lzma" }
 rs-lz4 = { path = "../rs-lz4" }
 rs-zstd = { path = "../rs-zstd" }
 rs-digest = { path = "../rs-digest" }
+rs-xml = { path = "../rs-xml" }
 libc = "0.2"
-rs-digest = { path = "../rs-digest" }
 
 [dev-dependencies]
 archive-oracle = { path = "../archive-oracle" }
-
-rs-xml = { path = "../rs-xml" }
-
