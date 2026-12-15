@@ -128,3 +128,14 @@ Every locale-dependent failure below now passes (`test_read_format_ustar_filenam
 ### Locale-dependent failures that were on the integration branch (50, all fixed)
 
 `gnutar_filename_encoding_CP1251_UTF8`, `gnutar_filename_encoding_CP932_UTF8`, `gnutar_filename_encoding_EUCJP_CP932`, `gnutar_filename_encoding_EUCJP_UTF8`, `gnutar_filename_encoding_KOI8R_CP866`, `gnutar_filename_encoding_KOI8R_UTF8`, `pax_filename_encoding_CP1251`, `pax_filename_encoding_CP932`, `pax_filename_encoding_EUCJP`, `pax_filename_encoding_KOI8R`, `read_format_cab_filename`, `read_format_cpio_filename_CP866_CP1251`, `read_format_cpio_filename_CP866_KOI8R`, `read_format_cpio_filename_KOI8R_CP1251`, `read_format_cpio_filename_KOI8R_CP866`, `read_format_cpio_filename_UTF8_CP1251`, `read_format_cpio_filename_UTF8_CP866`, `read_format_cpio_filename_UTF8_CP932`, `read_format_cpio_filename_UTF8_KOI8R`, `read_format_cpio_filename_UTF8_eucJP`, `read_format_cpio_filename_eucJP_CP932`, `read_format_gtar_filename_CP866_CP1251`, `read_format_gtar_filename_CP866_KOI8R`, `read_format_gtar_filename_KOI8R_CP1251`, `read_format_gtar_filename_KOI8R_CP866`, `read_format_gtar_filename_eucJP_CP932`, `read_format_lha_filename`, `read_format_tar_filename`, `read_format_ustar_filename`, `read_format_zip_filename_CP866_CP1251`, `read_format_zip_filename_CP866_KOI8R`, `read_format_zip_filename_CP932_CP932`, `read_format_zip_filename_CP932_eucJP`, `read_format_zip_filename_KOI8R_CP1251`, `read_format_zip_filename_KOI8R_CP866`, `read_format_zip_filename_UTF8_CP1251`, `read_format_zip_filename_UTF8_CP866`, `read_format_zip_filename_UTF8_CP932`, `read_format_zip_filename_UTF8_KOI8R`, `read_format_zip_filename_UTF8_eucJP`, `ustar_filename_encoding_CP1251_UTF8`, `ustar_filename_encoding_CP932_UTF8`, `ustar_filename_encoding_EUCJP_CP932`, `ustar_filename_encoding_EUCJP_UTF8`, `ustar_filename_encoding_KOI8R_CP866`, `ustar_filename_encoding_KOI8R_UTF8`, `zip_filename_encoding_CP932`, `zip_filename_encoding_EUCJP`, `zip_filename_encoding_KOI8R`, `zip_filename_encoding_ru_RU_CP1251`
+
+## Final state (`port/fixlast`)
+
+    cargo xtask upstream-tests --lib rust --suite libarchive:  689 tests: 645 pass, 0 fail, 44 skip, 0 timeout
+    (C oracle: 642 pass / 47 skip; tar 68/76, cpio 43/49, cat 18/18, unzip 23/23, all 0 fail)
+
+The last five failures were: `archive_read_data` not carrying the running offset into the format's offset
+out-parameter (RAR5 `block_by_block`, `only_unsupported_exfld`, `encrypted`: "out-of-order sparse blocks"); the 7zip
+crypto-coder path not flagging the entry (`read_format_7zip_encryption_header`); and the xar writer cloning the
+entry (which reverses the xattr list, as `archive_entry_clone` does) a second and third time, so `<ea>` names no
+longer matched their heaps (`test_write_format_xar`; it is a skip in the C baseline only because the oracle build has no xar writer).
