@@ -158,3 +158,54 @@ pub fn boundary_samples() -> Vec<Sample> {
 pub fn big_mixed() -> Vec<u8> {
     mixed(8 << 20, 0x5EED_8888)
 }
+
+// ---------------------------------------------------------------------------------------------
+// LZ4F helpers
+// ---------------------------------------------------------------------------------------------
+
+pub fn conv_prefs(p: &rs_lz4::frame::Preferences) -> lz4_oracle::Preferences {
+    lz4_oracle::Preferences {
+        frame_info: lz4_oracle::FrameInfo {
+            block_size_id: p.frame_info.block_size_id,
+            block_mode: p.frame_info.block_mode,
+            content_checksum_flag: p.frame_info.content_checksum_flag,
+            frame_type: p.frame_info.frame_type,
+            content_size: p.frame_info.content_size,
+            dict_id: p.frame_info.dict_id,
+            block_checksum_flag: p.frame_info.block_checksum_flag,
+        },
+        compression_level: p.compression_level,
+        auto_flush: p.auto_flush,
+        favor_dec_speed: p.favor_dec_speed,
+        reserved: [0; 3],
+    }
+}
+
+pub fn conv_finfo(i: &lz4_oracle::FrameInfo) -> rs_lz4::frame::FrameInfo {
+    rs_lz4::frame::FrameInfo {
+        block_size_id: i.block_size_id,
+        block_mode: i.block_mode,
+        content_checksum_flag: i.content_checksum_flag,
+        frame_type: i.frame_type,
+        content_size: i.content_size,
+        dict_id: i.dict_id,
+        block_checksum_flag: i.block_checksum_flag,
+    }
+}
+
+pub const LEVELS: &[i32] = &[-30, -5, -2, -1, 0, 1, 2, 3, 4, 6, 9, 10, 11, 12, 13, 20];
+
+/// A valid random `Preferences` (content size 0 or `len`).
+pub fn random_prefs(r: &mut Rng, len: usize) -> rs_lz4::frame::Preferences {
+    let mut p = rs_lz4::frame::Preferences::init();
+    p.frame_info.block_size_id = [0u32, 4, 5, 6, 7][r.below(5) as usize];
+    p.frame_info.block_mode = r.below(2) as u32;
+    p.frame_info.content_checksum_flag = r.below(2) as u32;
+    p.frame_info.block_checksum_flag = r.below(2) as u32;
+    p.frame_info.content_size = if r.below(2) == 0 { 0 } else { len as u64 };
+    p.frame_info.dict_id = if r.below(4) == 0 { r.next() as u32 } else { 0 };
+    p.compression_level = LEVELS[r.below(LEVELS.len() as u64) as usize];
+    p.auto_flush = r.below(2) as u32;
+    p.favor_dec_speed = r.below(2) as u32;
+    p
+}

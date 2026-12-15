@@ -541,10 +541,6 @@ impl Cctx {
             return Err(Error::DstMaxSizeTooSmall);
         }
         let preferences = prefs.unwrap_or(&pref_null);
-        // DEVIATION: invalid block size ids are rejected here.
-        if preferences.frame_info.block_size_id != 0 && !(MAX_64KB..=MAX_4MB).contains(&preferences.frame_info.block_size_id) {
-            return Err(Error::MaxBlockSizeInvalid);
-        }
         self.prefs = *preferences;
 
         // cctx management
@@ -586,9 +582,13 @@ impl Cctx {
                     0
                 }
             } else {
-                self.max_block_size + if linked { 128 << 10 } else { 0 }
+                self.max_block_size.wrapping_add(if linked { 128 << 10 } else { 0 })
             };
             if self.max_buffer_size < required {
+                // C callocs `required`; an invalid block size id makes it ~2^64 and calloc fails.
+                if required > isize::MAX as usize {
+                    return Err(Error::AllocationFailed);
+                }
                 self.max_buffer_size = required;
             }
         }
@@ -775,7 +775,7 @@ impl Cctx {
 
         // complete tmp buffer
         if self.tmp_in_size > 0 {
-            let size_to_copy = block_size - self.tmp_in_size;
+            let size_to_copy = block_size.wrapping_sub(self.tmp_in_size);
             if size_to_copy > src.len() {
                 self.buffered.extend_from_slice(src);
                 src_pos = src.len();
@@ -821,7 +821,7 @@ impl Cctx {
         }
 
         // keep tmpIn within limits
-        if self.prefs.auto_flush == 0 && self.tmp_in + block_size > self.max_buffer_size {
+        if self.prefs.auto_flush == 0 && self.tmp_in.wrapping_add(block_size) > self.max_buffer_size {
             let real = self.local_save_dict();
             self.tmp_in = real;
         }
@@ -864,7 +864,7 @@ impl Cctx {
             self.tmp_in += self.tmp_in_size;
         }
         self.tmp_in_size = 0;
-        if self.tmp_in + self.max_block_size > self.max_buffer_size {
+        if self.tmp_in.wrapping_add(self.max_block_size) > self.max_buffer_size {
             let real = self.local_save_dict();
             self.tmp_in = real;
         }

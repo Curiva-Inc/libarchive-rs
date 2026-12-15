@@ -325,3 +325,153 @@ pub fn decompress_fast_ex(src: &[u8], buf: &mut [u8], dst_off: usize, kind: Dict
     buf.copy_from_slice(&arena[LEAD..LEAD + buf.len()]);
     r
 }
+
+// ---------------------------------------------------------------------------------------------
+// LZ4F (frame) wrappers. Every function returns the raw `size_t` result of the C call.
+// ---------------------------------------------------------------------------------------------
+
+#[inline]
+fn opt_ptr<T>(o: Option<&T>) -> *const T {
+    match o {
+        Some(r) => r as *const T,
+        None => std::ptr::null(),
+    }
+}
+
+pub fn f_is_error(code: usize) -> bool {
+    unsafe { LZ4F_isError(code) != 0 }
+}
+pub fn f_error_name(code: usize) -> String {
+    unsafe { std::ffi::CStr::from_ptr(LZ4F_getErrorName(code)) }.to_string_lossy().into_owned()
+}
+pub fn f_error_code(code: usize) -> i32 {
+    unsafe { LZ4F_getErrorCode(code) }
+}
+pub fn f_version() -> u32 {
+    unsafe { LZ4F_getVersion() }
+}
+pub fn f_level_max() -> i32 {
+    unsafe { LZ4F_compressionLevel_max() }
+}
+pub fn f_block_size(id: u32) -> usize {
+    unsafe { LZ4F_getBlockSize(id) }
+}
+pub fn f_compress_frame_bound(n: usize, prefs: Option<&Preferences>) -> usize {
+    unsafe { LZ4F_compressFrameBound(n, opt_ptr(prefs)) }
+}
+pub fn f_compress_bound(n: usize, prefs: Option<&Preferences>) -> usize {
+    unsafe { LZ4F_compressBound(n, opt_ptr(prefs)) }
+}
+pub fn f_compress_frame(dst: &mut [u8], src: &[u8], prefs: Option<&Preferences>) -> usize {
+    unsafe { LZ4F_compressFrame(pm(dst) as *mut c_void, dst.len(), p(src) as *const c_void, src.len(), opt_ptr(prefs)) }
+}
+pub fn f_header_size(src: &[u8]) -> usize {
+    unsafe { LZ4F_headerSize(p(src) as *const c_void, src.len()) }
+}
+
+/// `LZ4F_CDict`
+pub struct FCDict(pub *mut LZ4F_CDict);
+impl FCDict {
+    pub fn new(dict: &[u8]) -> FCDict {
+        FCDict(unsafe { LZ4F_createCDict(p(dict) as *const c_void, dict.len()) })
+    }
+}
+impl Drop for FCDict {
+    fn drop(&mut self) {
+        unsafe { LZ4F_freeCDict(self.0) }
+    }
+}
+
+/// `LZ4F_cctx`
+pub struct FCctx(pub *mut LZ4F_cctx);
+impl FCctx {
+    pub fn new() -> FCctx {
+        let mut c: *mut LZ4F_cctx = std::ptr::null_mut();
+        let r = unsafe { LZ4F_createCompressionContext(&mut c, 100) };
+        assert!(!f_is_error(r));
+        FCctx(c)
+    }
+    pub fn begin(&mut self, dst: &mut [u8], prefs: Option<&Preferences>) -> usize {
+        unsafe { LZ4F_compressBegin(self.0, pm(dst) as *mut c_void, dst.len(), opt_ptr(prefs)) }
+    }
+    pub fn begin_using_cdict(&mut self, dst: &mut [u8], cdict: Option<&FCDict>, prefs: Option<&Preferences>) -> usize {
+        let cd = cdict.map_or(std::ptr::null(), |c| c.0 as *const LZ4F_CDict);
+        unsafe { LZ4F_compressBegin_usingCDict(self.0, pm(dst) as *mut c_void, dst.len(), cd, opt_ptr(prefs)) }
+    }
+    /// With `stable_src` the caller keeps `src` alive and unmodified for the rest of the frame.
+    pub fn update(&mut self, dst: &mut [u8], src: &[u8], opts: Option<&CompressOptions>) -> usize {
+        unsafe { LZ4F_compressUpdate(self.0, pm(dst) as *mut c_void, dst.len(), p(src) as *const c_void, src.len(), opt_ptr(opts)) }
+    }
+    pub fn uncompressed_update(&mut self, dst: &mut [u8], src: &[u8], opts: Option<&CompressOptions>) -> usize {
+        unsafe { LZ4F_uncompressedUpdate(self.0, pm(dst) as *mut c_void, dst.len(), p(src) as *const c_void, src.len(), opt_ptr(opts)) }
+    }
+    pub fn flush(&mut self, dst: &mut [u8], opts: Option<&CompressOptions>) -> usize {
+        unsafe { LZ4F_flush(self.0, pm(dst) as *mut c_void, dst.len(), opt_ptr(opts)) }
+    }
+    pub fn end(&mut self, dst: &mut [u8], opts: Option<&CompressOptions>) -> usize {
+        unsafe { LZ4F_compressEnd(self.0, pm(dst) as *mut c_void, dst.len(), opt_ptr(opts)) }
+    }
+    pub fn compress_frame_using_cdict(&mut self, dst: &mut [u8], src: &[u8], cdict: Option<&FCDict>, prefs: Option<&Preferences>) -> usize {
+        let cd = cdict.map_or(std::ptr::null(), |c| c.0 as *const LZ4F_CDict);
+        unsafe { LZ4F_compressFrame_usingCDict(self.0, pm(dst) as *mut c_void, dst.len(), p(src) as *const c_void, src.len(), cd, opt_ptr(prefs)) }
+    }
+}
+impl Default for FCctx {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+impl Drop for FCctx {
+    fn drop(&mut self) {
+        unsafe { LZ4F_freeCompressionContext(self.0) };
+    }
+}
+
+/// Result of one decoder call: `(size_t return, src consumed, dst written)`. On a C error
+/// the two sizes are the unchanged input capacities (not meaningful).
+pub type FDecRes = (usize, usize, usize);
+
+/// `LZ4F_dctx`
+pub struct FDctx(pub *mut LZ4F_dctx);
+impl FDctx {
+    pub fn new() -> FDctx {
+        let mut c: *mut LZ4F_dctx = std::ptr::null_mut();
+        let r = unsafe { LZ4F_createDecompressionContext(&mut c, 100) };
+        assert!(!f_is_error(r));
+        FDctx(c)
+    }
+    pub fn reset(&mut self) {
+        unsafe { LZ4F_resetDecompressionContext(self.0) }
+    }
+    /// Returns `(size_t return, bytes consumed, optional info)`.
+    pub fn get_frame_info(&mut self, src: &[u8]) -> (usize, usize, FrameInfo) {
+        let mut info = FrameInfo::default();
+        let mut n = src.len();
+        let r = unsafe { LZ4F_getFrameInfo(self.0, &mut info, p(src) as *const c_void, &mut n) };
+        (r, n, info)
+    }
+    pub fn decompress(&mut self, dst: &mut [u8], src: &[u8], opts: Option<&DecompressOptions>) -> FDecRes {
+        let mut dn = dst.len();
+        let mut sn = src.len();
+        let r = unsafe { LZ4F_decompress(self.0, pm(dst) as *mut c_void, &mut dn, p(src) as *const c_void, &mut sn, opt_ptr(opts)) };
+        (r, sn, dn)
+    }
+    pub fn decompress_using_dict(&mut self, dst: &mut [u8], src: &[u8], dict: &[u8], opts: Option<&DecompressOptions>) -> FDecRes {
+        let mut dn = dst.len();
+        let mut sn = src.len();
+        let r = unsafe {
+            LZ4F_decompress_usingDict(self.0, pm(dst) as *mut c_void, &mut dn, p(src) as *const c_void, &mut sn, p(dict) as *const c_void, dict.len(), opt_ptr(opts))
+        };
+        (r, sn, dn)
+    }
+}
+impl Default for FDctx {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+impl Drop for FDctx {
+    fn drop(&mut self) {
+        unsafe { LZ4F_freeDecompressionContext(self.0) };
+    }
+}
