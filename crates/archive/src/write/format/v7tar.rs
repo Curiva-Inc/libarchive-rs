@@ -12,8 +12,8 @@ use crate::write::format::entry_filetype_unsupported;
 use crate::write::format::ustar::{
     cs, format_number, format_octal, options_hdrcharset, prepare_entry, ENAMETOOLONG,
 };
-use crate::write::{FormatInfo, FormatWriter};
 use crate::write::ArchiveWrite;
+use crate::write::{FormatInfo, FormatWriter};
 
 struct V7tar {
     entry_bytes_remaining: u64,
@@ -86,12 +86,7 @@ pub fn set_format(ar: &mut ArchiveWrite) -> Status {
 
 impl FormatWriter for V7tar {
     // C: archive_write_v7tar_options (error messages use a->format_name)
-    fn options(
-        &mut self,
-        ar: &mut ArchiveWrite,
-        key: &str,
-        value: Option<&str>,
-    ) -> Option<Status> {
+    fn options(&mut self, ar: &mut ArchiveWrite, key: &str, value: Option<&str>) -> Option<Status> {
         options_hdrcharset(
             ar,
             &mut self.cache,

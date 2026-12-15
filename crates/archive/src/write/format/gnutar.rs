@@ -2,11 +2,19 @@
 //!
 //! Writer for GNU tar format (long names/links via 'L'/'K' pseudo-entries, base-256 numbers).
 
+#![allow(
+    clippy::collapsible_if,
+    clippy::needless_late_init,
+    clippy::needless_range_loop,
+    clippy::if_same_then_else,
+    clippy::manual_range_contains,
+    clippy::manual_div_ceil,
+    clippy::manual_is_multiple_of
+)]
+
 use std::sync::Arc;
 
-use crate::entry::{
-    Entry, AE_IFBLK, AE_IFCHR, AE_IFDIR, AE_IFIFO, AE_IFLNK, AE_IFREG,
-};
+use crate::entry::{Entry, AE_IFBLK, AE_IFCHR, AE_IFDIR, AE_IFIFO, AE_IFLNK, AE_IFREG};
 use crate::error::*;
 use crate::string::sconv::{SconvCache, StringConv};
 use crate::util::*;
@@ -205,8 +213,6 @@ impl Gnutar {
             if ret < Status::Warn {
                 return ret;
             }
-        } else {
-            ret = Status::Ok;
         }
 
         // If pathname is longer than 100 chars we need to add an 'L' header.
@@ -444,12 +450,7 @@ fn cstr(p: &[u8]) -> &[u8] {
 
 impl FormatWriter for Gnutar {
     // C: archive_write_gnutar_options
-    fn options(
-        &mut self,
-        ar: &mut ArchiveWrite,
-        key: &str,
-        value: Option<&str>,
-    ) -> Option<Status> {
+    fn options(&mut self, ar: &mut ArchiveWrite, key: &str, value: Option<&str>) -> Option<Status> {
         options_hdrcharset(
             ar,
             &mut self.cache,

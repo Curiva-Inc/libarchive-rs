@@ -10,8 +10,8 @@ use crate::error::*;
 use crate::string::sconv::{SconvCache, StringConv};
 use crate::util::*;
 use crate::write::format::entry_filetype_unsupported;
-use crate::write::{FormatInfo, FormatWriter};
 use crate::write::ArchiveWrite;
+use crate::write::{FormatInfo, FormatWriter};
 
 /// `ENAMETOOLONG` (Linux value).
 pub(crate) const ENAMETOOLONG: i32 = 36;
@@ -188,12 +188,7 @@ impl Ustar {
 }
 
 impl FormatWriter for Ustar {
-    fn options(
-        &mut self,
-        ar: &mut ArchiveWrite,
-        key: &str,
-        value: Option<&str>,
-    ) -> Option<Status> {
+    fn options(&mut self, ar: &mut ArchiveWrite, key: &str, value: Option<&str>) -> Option<Status> {
         options_hdrcharset(
             ar,
             &mut self.cache,
@@ -327,7 +322,13 @@ pub(crate) fn format_header_ustar(
             ppb[from..]
                 .iter()
                 .position(|&c| c == b'/' || c == 0)
-                .and_then(|i| if ppb[from + i] == b'/' { Some(from + i) } else { None })
+                .and_then(|i| {
+                    if ppb[from + i] == b'/' {
+                        Some(from + i)
+                    } else {
+                        None
+                    }
+                })
         };
         let mut p = find(start);
         // Look for the next '/' if we chose the first character as the separator.  (ustar
@@ -386,7 +387,11 @@ pub(crate) fn format_header_ustar(
             ret = Status::Failed;
             copy_length = USTAR_LINKNAME_SIZE;
         }
-        put(h, USTAR_LINKNAME_OFFSET, &p.as_ref().unwrap()[..copy_length]);
+        put(
+            h,
+            USTAR_LINKNAME_OFFSET,
+            &p.as_ref().unwrap()[..copy_length],
+        );
     }
 
     let (r, p) = entry.uname_l(sconv);
@@ -530,14 +535,20 @@ pub(crate) fn format_header_ustar(
         checksum = checksum.wrapping_add(b as u32);
     }
     h[USTAR_CHECKSUM_OFFSET + 6] = 0; // Can't be pre-set in the template.
-    // h[USTAR_CHECKSUM_OFFSET + 7] = ' ' is pre-set in the template.
+                                      // h[USTAR_CHECKSUM_OFFSET + 7] = ' ' is pre-set in the template.
     format_octal(checksum as i64, &mut h[USTAR_CHECKSUM_OFFSET..], 6);
     ret
 }
 
 /// C: `format_number`: format a number into a field, with some intelligence.  Returns true on
 /// overflow (C: nonzero).
-pub(crate) fn format_number(v: i64, p: &mut [u8], mut s: usize, maxsize: usize, strict: bool) -> bool {
+pub(crate) fn format_number(
+    v: i64,
+    p: &mut [u8],
+    mut s: usize,
+    maxsize: usize,
+    strict: bool,
+) -> bool {
     let mut limit: i64 = 1i64 << (s * 3);
 
     // "Strict" only permits octal values with proper termination.

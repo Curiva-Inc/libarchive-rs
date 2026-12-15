@@ -2,6 +2,16 @@
 //!
 //! Writer for the POSIX pax interchange format (and its "restricted" variant).
 
+#![allow(
+    clippy::collapsible_if,
+    clippy::needless_late_init,
+    clippy::needless_range_loop,
+    clippy::if_same_then_else,
+    clippy::manual_range_contains,
+    clippy::manual_div_ceil,
+    clippy::manual_is_multiple_of
+)]
+
 use std::collections::VecDeque;
 use std::sync::Arc;
 
@@ -540,7 +550,7 @@ impl Pax {
                 // <= 100 chars.  (Note the strchr() above will return NULL exactly when the
                 // path can't be split.)
                 let too_long = match suffix {
-                    None => true,                                   // Suffix > 100 chars.
+                    None => true, // Suffix > 100 chars.
                     Some(s) => path_v.get(s + 1).copied().unwrap_or(0) == 0 || s > 155,
                 };
                 if too_long {
@@ -641,7 +651,11 @@ impl Pax {
 
         // I use a star-compatible file flag attribute.
         let fflags = entry_main.fflags_text().map(|p| p.to_vec());
-        if !need_extension && fflags.as_ref().is_some_and(|p| p.first().is_some_and(|&c| c != 0)) {
+        if !need_extension
+            && fflags
+                .as_ref()
+                .is_some_and(|p| p.first().is_some_and(|&c| c != 0))
+        {
             need_extension = true;
         }
 
@@ -770,7 +784,11 @@ impl Pax {
                 // Make sure to store the original path, since truncation to ustar limit
                 // happened already.
                 add_pax_attr(&mut self.pax_header, "GNU.sparse.name", &path_v);
-                add_pax_attr_int(&mut self.pax_header, "GNU.sparse.realsize", entry_main.size());
+                add_pax_attr_int(
+                    &mut self.pax_header,
+                    "GNU.sparse.realsize",
+                    entry_main.size(),
+                );
 
                 // Rename the file name which will be used for ustar header to a special name,
                 // which GNU PAX Format 1.0 requires.
@@ -1081,12 +1099,7 @@ fn strchr_slash(p: &[u8], from: usize) -> Option<usize> {
 
 impl FormatWriter for Pax {
     // C: archive_write_pax_options
-    fn options(
-        &mut self,
-        ar: &mut ArchiveWrite,
-        key: &str,
-        value: Option<&str>,
-    ) -> Option<Status> {
+    fn options(&mut self, ar: &mut ArchiveWrite, key: &str, value: Option<&str>) -> Option<Status> {
         let mut ret = Status::Failed;
 
         if key == "hdrcharset" {
@@ -1209,31 +1222,30 @@ fn url_encode(input: &[u8]) -> Vec<u8> {
 
 /// C: `base64_encode`: encode a sequence of bytes using base-64 (no padding).
 fn base64_encode(s: &[u8]) -> Vec<u8> {
-    const DIGITS: &[u8; 64] =
-        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = Vec::with_capacity((s.len() * 4 + 2) / 3 + 1);
-    let mut chunks = s.chunks_exact(3);
-    for c in &mut chunks {
-        let v = ((c[0] as u32) << 16) | ((c[1] as u32) << 8) | (c[2] as u32);
-        out.push(DIGITS[((v >> 18) & 0x3f) as usize]);
-        out.push(DIGITS[((v >> 12) & 0x3f) as usize]);
-        out.push(DIGITS[((v >> 6) & 0x3f) as usize]);
-        out.push(DIGITS[(v & 0x3f) as usize]);
-    }
-    let rem = chunks.remainder();
-    match rem.len() {
-        1 => {
-            let v = (rem[0] as u32) << 16;
-            out.push(DIGITS[((v >> 18) & 0x3f) as usize]);
-            out.push(DIGITS[((v >> 12) & 0x3f) as usize]);
+    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = Vec::with_capacity((s.len() * 4 + 2).div_ceil(3) + 1);
+    for c in s.chunks(3) {
+        match c.len() {
+            3 => {
+                let v = ((c[0] as u32) << 16) | ((c[1] as u32) << 8) | (c[2] as u32);
+                out.push(DIGITS[((v >> 18) & 0x3f) as usize]);
+                out.push(DIGITS[((v >> 12) & 0x3f) as usize]);
+                out.push(DIGITS[((v >> 6) & 0x3f) as usize]);
+                out.push(DIGITS[(v & 0x3f) as usize]);
+            }
+            // Handle final group of 1 byte (2 chars) or 2 bytes (3 chars).
+            1 => {
+                let v = (c[0] as u32) << 16;
+                out.push(DIGITS[((v >> 18) & 0x3f) as usize]);
+                out.push(DIGITS[((v >> 12) & 0x3f) as usize]);
+            }
+            _ => {
+                let v = ((c[0] as u32) << 16) | ((c[1] as u32) << 8);
+                out.push(DIGITS[((v >> 18) & 0x3f) as usize]);
+                out.push(DIGITS[((v >> 12) & 0x3f) as usize]);
+                out.push(DIGITS[((v >> 6) & 0x3f) as usize]);
+            }
         }
-        2 => {
-            let v = ((rem[0] as u32) << 16) | ((rem[1] as u32) << 8);
-            out.push(DIGITS[((v >> 18) & 0x3f) as usize]);
-            out.push(DIGITS[((v >> 12) & 0x3f) as usize]);
-            out.push(DIGITS[((v >> 6) & 0x3f) as usize]);
-        }
-        _ => {}
     }
     out
 }
