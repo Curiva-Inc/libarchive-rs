@@ -1552,6 +1552,10 @@ impl Iso9660 {
 
     // C: libarchive/archive_write_set_format_iso9660.c:1644
     fn write_to_temp(temp_fd: &mut Option<File>, ar: &mut ArchiveWrite, buff: &[u8]) -> Status {
+        if buff.is_empty() {
+            // C: `while (s)` never runs, so a closed descriptor is not noticed.
+            return Status::Ok;
+        }
         let f = match temp_fd.as_mut() {
             Some(f) => f,
             None => {

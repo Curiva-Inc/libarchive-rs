@@ -497,3 +497,131 @@ pub fn first_report_diff(c: &ReadReport, r: &ReadReport) -> String {
         c.end, c.format_code, c.format_name, c.filters, c.file_count, c.close, r.end, r.format_code, r.format_name, r.filters, r.file_count, r.close
     )
 }
+
+/// Build a port `Entry` from an oracle `EntrySpec` (the subset the iso9660 tests use).
+pub fn build_rs_entry(s: &archive_oracle::EntrySpec) -> Entry {
+    let mut e = Entry::new();
+    e.set_filetype(s.filetype);
+    e.set_perm(s.perm);
+    if let Some(p) = &s.pathname {
+        e.set_pathname(&p.0[..]);
+    }
+    if let Some(p) = &s.hardlink {
+        e.set_hardlink(&p.0[..]);
+    }
+    if let Some(p) = &s.symlink {
+        e.set_symlink(&p.0[..]);
+    }
+    e.set_uid(s.uid);
+    e.set_gid(s.gid);
+    match s.size {
+        Some(n) => e.set_size(n),
+        None => e.unset_size(),
+    }
+    if let Some(t) = s.atime {
+        e.set_atime(t.sec, t.nsec);
+    }
+    if let Some(t) = s.birthtime {
+        e.set_birthtime(t.sec, t.nsec);
+    }
+    if let Some(t) = s.ctime {
+        e.set_ctime(t.sec, t.nsec);
+    }
+    if let Some(t) = s.mtime {
+        e.set_mtime(t.sec, t.nsec);
+    }
+    if let Some(d) = s.dev {
+        e.set_dev(d);
+    }
+    if let Some(i) = s.ino {
+        e.set_ino64(i);
+    }
+    if let Some(n) = s.nlink {
+        e.set_nlink(n);
+    }
+    e.set_rdevmajor(s.rdevmajor);
+    e.set_rdevminor(s.rdevminor);
+    e
+}
+
+/// Write with the port, mirroring `archive_oracle::write_archive` (memory sink with a large cap).
+pub fn rs_write_archive(
+    entries: &[archive_oracle::EntrySpec],
+    opts: &archive_oracle::WriteOptions,
+) -> archive_oracle::WriteReport {
+    use archive::write::{ArchiveWrite, WriteSink};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    struct VecSink(Rc<RefCell<Vec<u8>>>);
+    impl WriteSink for VecSink {
+        fn write(&mut self, _a: &mut ArchiveWrite, data: &[u8]) -> isize {
+            self.0.borrow_mut().extend_from_slice(data);
+            data.len() as isize
+        }
+    }
+    archive::string::set_locale(archive::string::Locale::C);
+    let mut rep = archive_oracle::WriteReport::default();
+    let mut a = ArchiveWrite::new();
+    let wst = |a: &ArchiveWrite, r: PStatus| Status {
+        code: r as i32,
+        errno: a.errno(),
+        message: a.error_string().map(|s| Bytes(s.as_bytes().to_vec())),
+    };
+    macro_rules! chk {
+        ($label:expr, $idx:expr, $rc:expr) => {{
+            let rc: PStatus = $rc;
+            if rc != PStatus::Ok {
+                let s = wst(&a, rc);
+                rep.errors.push(($label.to_string(), $idx, s));
+            }
+            rc
+        }};
+    }
+    let r = a.set_format_by_name(&opts.format);
+    chk!(format!("set_format_by_name {}", opts.format), None, r);
+    rep.format_code = a.archive.archive_format;
+    rep.format_name = a.archive.archive_format_name.as_ref().map(|s| Bytes(s.as_bytes().to_vec()));
+    for o in &opts.options {
+        let r = a.set_options(Some(o));
+        chk!(format!("set_options {o}"), None, r);
+    }
+    for (m, o, v) in &opts.format_options {
+        let r = a.set_format_option(m.as_deref(), Some(o.as_str()), v.as_deref());
+        chk!(format!("set_format_option {o}"), None, r);
+    }
+    let out = Rc::new(RefCell::new(Vec::new()));
+    let r = a.open(Box::new(VecSink(out.clone())));
+    let opened = chk!("open", None, r) == PStatus::Ok;
+    if opened {
+        'entries: for (i, s) in entries.iter().enumerate() {
+            let mut e = build_rs_entry(s);
+            let rc = a.write_header(&mut e);
+            if rc != PStatus::Ok {
+                let st = wst(&a, rc);
+                rep.errors.push(("write_header".to_string(), Some(i), st));
+            }
+            if rc == PStatus::Fatal {
+                break 'entries;
+            }
+            if (rc == PStatus::Ok || rc == PStatus::Warn) && !s.data.is_empty() {
+                let r = a.write_data(&s.data);
+                if r < 0 {
+                    let st = wst(&a, PStatus::from_code(r as i32));
+                    rep.errors.push(("write_data".to_string(), Some(i), st));
+                }
+            }
+            let fr = a.finish_entry();
+            if fr != PStatus::Ok {
+                let st = wst(&a, fr);
+                rep.errors.push(("finish_entry".to_string(), Some(i), st));
+            }
+            if fr == PStatus::Fatal {
+                break 'entries;
+            }
+        }
+    }
+    let crc = a.close();
+    rep.close = wst(&a, crc);
+    rep.bytes = out.borrow().clone();
+    rep
+}
