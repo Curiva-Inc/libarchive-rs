@@ -1247,7 +1247,7 @@ impl Entry {
 
     /// Deprecated flag translation; returns `true` when the (POSIX.1e style) text is wanted.
     fn acl_text_compat(flags: &mut i32) -> bool {
-        use super::acl::*;
+        use self::acl::*;
         if *flags & ARCHIVE_ENTRY_ACL_TYPE_POSIX1E == 0 {
             return false;
         }
