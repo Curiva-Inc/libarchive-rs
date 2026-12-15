@@ -19,3 +19,4 @@ test-internals = []
 [dependencies]
 archive = { path = "../archive" }
 libc = "0.2"
+rs-digest = { path = "../rs-digest" }
