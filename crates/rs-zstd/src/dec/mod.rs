@@ -1,1 +1,5 @@
-//! Decoder (C: lib/decompress/*). Work in progress.
+//! Decoder (C: lib/decompress/*).
+pub mod block;
+pub mod ctx;
+pub mod ddict;
+pub mod huf;
