@@ -14,6 +14,45 @@ pub struct ArchiveCmdline {
     pub argv: Vec<Vec<u8>>,
 }
 
+/// The few `struct archive_string` operations the splitter needs.  The model
+/// keeps the C semantics that matter: `archive_string_empty()` only resets the
+/// length and leaves the old bytes (and their NUL) in the buffer, so a C
+/// string read from an empty `archive_string` yields the *previous* contents
+/// (an upstream quirk: `cmd "" x` makes an empty argument repeat the previous
+/// one).  It is reproduced on purpose.
+#[derive(Default)]
+struct AStr {
+    /// Buffer; always NUL-terminated at `len` once anything was appended.
+    data: Vec<u8>,
+    len: usize,
+}
+
+impl AStr {
+    /// `archive_string_empty`
+    fn empty(&mut self) {
+        self.len = 0;
+    }
+    /// `archive_strappend_char`
+    fn push(&mut self, c: u8) {
+        if self.data.len() < self.len + 2 {
+            self.data.resize(self.len + 2, 0);
+        }
+        self.data[self.len] = c;
+        self.len += 1;
+        self.data[self.len] = 0;
+    }
+    /// `archive_strlen`
+    fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+    /// `as.s` read as a C string (empty for a never-written string, where
+    /// the C would dereference NULL; unreachable for a non-empty path).
+    fn cstr(&self) -> &[u8] {
+        let n = self.data.iter().position(|&b| b == 0).unwrap_or(self.data.len());
+        &self.data[..n]
+    }
+}
+
 /// Byte at `i`, NUL past the end (C-string view).
 #[inline]
 fn at(s: &[u8], i: usize) -> u8 {
@@ -21,7 +60,7 @@ fn at(s: &[u8], i: usize) -> u8 {
 }
 
 // C: libarchive/archive_cmdline.c:44 (extract_quotation)
-fn extract_quotation(out: &mut Vec<u8>, p: &[u8]) -> Result<usize, i32> {
+fn extract_quotation(out: &mut AStr, p: &[u8]) -> Result<usize, i32> {
     let mut s = 1usize;
     while at(p, s) != 0 {
         if at(p, s) == b'\\' {
@@ -45,9 +84,9 @@ fn extract_quotation(out: &mut Vec<u8>, p: &[u8]) -> Result<usize, i32> {
 }
 
 // C: libarchive/archive_cmdline.c:67 (get_argument)
-fn get_argument(out: &mut Vec<u8>, p: &[u8]) -> Result<usize, i32> {
+fn get_argument(out: &mut AStr, p: &[u8]) -> Result<usize, i32> {
     let mut s = 0usize;
-    out.clear();
+    out.empty();
 
     // Skip beginning space characters.
     while at(p, s) == b' ' {
@@ -91,19 +130,19 @@ impl ArchiveCmdline {
             Some(n) => &cmd[..n],
             None => cmd,
         };
-        let mut as_ = Vec::new();
+        let mut as_ = AStr::default();
 
         // Get first argument as a command path.
         let al = get_argument(&mut as_, cmd)?;
         if as_.is_empty() {
             return Err(ARCHIVE_FAILED); // An empty command path.
         }
-        self.path = Some(as_.clone());
-        let base = match as_.iter().rposition(|&c| c == b'/') {
-            Some(n) => &as_[n + 1..],
-            None => &as_[..],
+        let path = as_.cstr().to_vec();
+        let base = match path.iter().rposition(|&c| c == b'/') {
+            Some(n) => &path[n + 1..],
+            None => &path[..],
         };
-        self.add_arg(base)?;
+        self.add_arg_after_path(&path, base);
         cmd = &cmd[al..];
 
         loop {
@@ -115,9 +154,15 @@ impl ArchiveCmdline {
             if as_.is_empty() && at(cmd, 0) == 0 {
                 break;
             }
-            self.add_arg(&as_)?;
+            let a = as_.cstr().to_vec();
+            self.add_arg(&a)?;
         }
         Ok(())
+    }
+
+    fn add_arg_after_path(&mut self, path: &[u8], base: &[u8]) {
+        self.path = Some(path.to_vec());
+        self.argv.push(base.to_vec());
     }
 
     // C: libarchive/archive_cmdline.c:170 (cmdline_add_arg)

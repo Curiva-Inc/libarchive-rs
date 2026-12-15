@@ -13,6 +13,8 @@ pub mod endian;
 pub mod getdate;
 #[path = "../../archive/src/pathmatch.rs"]
 pub mod pathmatch;
+#[path = "../../archive/src/ppmd8.rs"]
+pub mod ppmd8;
 #[path = "../../archive/src/ppmd7.rs"]
 pub mod ppmd7;
 #[path = "../../archive/src/ppmd_util.rs"]

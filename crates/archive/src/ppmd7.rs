@@ -16,12 +16,10 @@
 //! * free node (12 bytes): `Stamp:u16 @0`, `NU:u16 @2`, `Next:u32 @4`,
 //!   `Prev:u32 @8` (a free-list link is the `u32` at offset 0).
 //!
-//! DEVIATIONS (all on inputs where the C divides by zero, spins forever or
-//! reads outside its buffer, never on a valid stream):
-//! * the RAR range coder reports a corrupt stream (`decode_symbol` returns
-//!   -2) instead of dividing by zero or looping when its range collapses to 0;
-//! * `Ppmd7::alloc` returns `false` when the size is below
-//!   `PPMD7_MIN_MEM_SIZE`... as in C only for sizes below one unit.
+//! DEVIATIONS (only on inputs where the C divides by zero or spins forever,
+//! never on a valid stream): the RAR range coder reports a corrupt stream
+//! (`decode_symbol` returns -2) instead of dividing by zero or looping when
+//! its range collapses to 0.
 
 use crate::ppmd_util::{
     alloc_zeroed_vec, ppmd_update_prob_0, ppmd_update_prob_1, Arena, ByteIn, ByteOut, PpmdSee,
@@ -1034,7 +1032,7 @@ impl Ppmd7 {
         }
         loop {
             let mut ps = [0u32; 256];
-            let mut num_masked = self.num_stats(self.min_context);
+            let num_masked = self.num_stats(self.min_context);
             loop {
                 self.order_fall += 1;
                 let sfx = self.suffix(self.min_context);
@@ -1103,8 +1101,6 @@ impl Ppmd7 {
                     break;
                 }
             }
-            num_masked = self.num_stats(self.min_context);
-            let _ = num_masked;
         }
     }
 
@@ -1358,8 +1354,8 @@ impl<S: ByteIn> Ppmd7RangeDecoder for Ppmd7RangeDec<S> {
                 self.range = new_bound;
             } else {
                 symbol = 1;
-                self.code -= new_bound;
-                self.range -= new_bound;
+                self.code = self.code.wrapping_sub(new_bound);
+                self.range = self.range.wrapping_sub(new_bound);
             }
             self.normalize();
             symbol
