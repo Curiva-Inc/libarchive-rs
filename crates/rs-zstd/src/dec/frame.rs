@@ -223,11 +223,16 @@ pub fn read_skippable_frame(dst: &mut [u8], src: &[u8]) -> ZResult<(usize, u32)>
         return Err(ErrorCode::SrcSizeWrong);
     }
     let magic = read_le32(src, 0);
-    let skippable_frame_size = read_skippable_frame_size(src)?;
-    let content = skippable_frame_size - ZSTD_SKIPPABLEHEADERSIZE;
+    let sfs = read_skippable_frame_size(src);
     if !is_skippable_frame(src) {
         return Err(ErrorCode::FrameParameterUnsupported);
     }
+    // C keeps an error code in `skippableFrameSize`; it then trips `> srcSize` below.
+    let skippable_frame_size = match sfs {
+        Ok(v) => v,
+        Err(_) => return Err(ErrorCode::SrcSizeWrong),
+    };
+    let content = skippable_frame_size - ZSTD_SKIPPABLEHEADERSIZE;
     if skippable_frame_size < ZSTD_SKIPPABLEHEADERSIZE || skippable_frame_size > src.len() {
         return Err(ErrorCode::SrcSizeWrong);
     }

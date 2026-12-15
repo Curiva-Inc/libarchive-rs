@@ -160,6 +160,8 @@ pub struct Pair {
     pub m: DCtx,
     pub mddict: Option<Arc<MyDDict>>,
     pub cfg: Cfg,
+    /// Keeps by-reference prefix bytes alive for the oracle.
+    pub prefix_keep: Vec<u8>,
 }
 
 fn r2(r: rs_zstd::common::error::ZResult<()>) -> usize {
@@ -175,6 +177,7 @@ impl Pair {
             m: DCtx::new(),
             mddict: None,
             cfg: cfg.clone(),
+            prefix_keep: Vec::new(),
         };
         p.apply();
         p
@@ -223,7 +226,10 @@ impl Pair {
         match &cfg.dict {
             DictMode::None => {}
             DictMode::Load(d) => both!(self.o.load_dict(d), r2(self.m.load_dictionary(d)), "loadDictionary"),
-            DictMode::Prefix(d) => both!(self.o.ref_prefix(d), r2(self.m.ref_prefix(d)), "refPrefix"),
+            DictMode::Prefix(d) => {
+                self.prefix_keep = d.clone();
+                both!(self.o.ref_prefix(&self.prefix_keep), r2(self.m.ref_prefix(d)), "refPrefix")
+            }
             DictMode::DDict(d) => {
                 self.oddict = ODDict::new(d);
                 self.mddict = MyDDict::create(d).ok().map(Arc::new);
