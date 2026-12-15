@@ -3,8 +3,8 @@
 use crate::compress::{EState, BZ_M_FINISHING, BZ_M_FLUSHING, BZ_M_IDLE, BZ_M_RUNNING};
 use crate::decompress::{DIo, DState};
 use crate::{
-    BZ_FINISH, BZ_FINISH_OK, BZ_FLUSH, BZ_FLUSH_OK, BZ_MEM_ERROR, BZ_OK, BZ_OUTBUFF_FULL, BZ_PARAM_ERROR, BZ_RUN,
-    BZ_RUN_OK, BZ_SEQUENCE_ERROR, BZ_STREAM_END, BZ_UNEXPECTED_EOF,
+    BZ_FINISH, BZ_FINISH_OK, BZ_FLUSH, BZ_FLUSH_OK, BZ_MEM_ERROR, BZ_OK, BZ_OUTBUFF_FULL,
+    BZ_PARAM_ERROR, BZ_RUN, BZ_RUN_OK, BZ_SEQUENCE_ERROR, BZ_STREAM_END, BZ_UNEXPECTED_EOF,
 };
 
 /// Result of one `compress` / `decompress` call.
@@ -259,7 +259,10 @@ pub fn buff_to_buff_compress(
     verbosity: i32,
     work_factor: i32,
 ) -> Result<usize, i32> {
-    if !(1..=9).contains(&block_size_100k) || !(0..=4).contains(&verbosity) || !(0..=250).contains(&work_factor) {
+    if !(1..=9).contains(&block_size_100k)
+        || !(0..=4).contains(&verbosity)
+        || !(0..=250).contains(&work_factor)
+    {
         return Err(BZ_PARAM_ERROR);
     }
     let work_factor = if work_factor == 0 { 30 } else { work_factor };
@@ -277,7 +280,12 @@ pub fn buff_to_buff_compress(
 
 /// C: bzlib.c:`BZ2_bzBuffToBuffDecompress`.  On success returns the number
 /// of bytes written to `dest`; `Err` carries the `BZ_*` status.
-pub fn buff_to_buff_decompress(dest: &mut [u8], source: &[u8], small: i32, verbosity: i32) -> Result<usize, i32> {
+pub fn buff_to_buff_decompress(
+    dest: &mut [u8],
+    source: &[u8],
+    small: i32,
+    verbosity: i32,
+) -> Result<usize, i32> {
     if (small != 0 && small != 1) || !(0..=4).contains(&verbosity) {
         return Err(BZ_PARAM_ERROR);
     }

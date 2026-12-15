@@ -6,11 +6,7 @@ version = 4
 name = "archive"
 version = "0.1.0"
 dependencies = [
- "rs-bzip2",
- "rs-lz4",
- "rs-lzma",
  "rs-zlib",
- "rs-zstd",
 ]
 
 [[package]]
@@ -32,7 +28,6 @@ dependencies = [
 name = "archive-util-difftest"
 version = "0.1.0"
 dependencies = [
- "archive",
  "rs-zlib",
 ]
 
@@ -73,20 +68,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
-name = "lz4-oracle"
-version = "0.1.0"
-
-[[package]]
 name = "lzma-oracle"
 version = "0.1.0"
-
-[[package]]
-name = "rfilters-difftest"
-version = "0.1.0"
-dependencies = [
- "archive",
- "archive-oracle",
-]
 
 [[package]]
 name = "rs-bzip2"
@@ -97,13 +80,6 @@ name = "rs-digest"
 version = "0.1.0"
 
 [[package]]
-name = "rs-lz4"
-version = "0.1.0"
-dependencies = [
- "lz4-oracle",
-]
-
-[[package]]
 name = "rs-lzma"
 version = "0.1.0"
 dependencies = [
@@ -111,15 +87,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "rs-xml"
-version = "0.1.0"
-
-[[package]]
 name = "rs-zlib"
-version = "0.1.0"
-
-[[package]]
-name = "rs-zstd"
 version = "0.1.0"
 
 [[package]]
@@ -129,26 +97,5 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
-name = "xml-oracle"
-version = "0.1.0"
-dependencies = [
- "rs-xml",
-]
-
-[[package]]
-name = "xml-oracle-libxml2"
-version = "0.1.0"
-dependencies = [
- "rs-xml",
-]
-
-[[package]]
 name = "xtask"
 version = "0.1.0"
-
-[[package]]
-name = "zstd-oracle"
-version = "0.1.0"
-dependencies = [
- "rs-zstd",
-]
