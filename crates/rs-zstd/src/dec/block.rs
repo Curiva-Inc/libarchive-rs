@@ -269,8 +269,7 @@ struct SeqOutcome {
 }
 
 fn init_seq_state<'a>(job: &SeqJob<'a>) -> ZResult<SeqState<'a>> {
-    let mut dstream =
-        BitDStream::new(job.seq_data).map_err(|_| ErrorCode::CorruptionDetected)?;
+    let mut dstream = BitDStream::new(job.seq_data).map_err(|_| ErrorCode::CorruptionDetected)?;
     let state_ll = init_fse_state(&mut dstream, job.tables.ll);
     let state_of = init_fse_state(&mut dstream, job.tables.of);
     let state_ml = init_fse_state(&mut dstream, job.tables.ml);
@@ -340,7 +339,15 @@ fn decompress_sequences_body(
             loop {
                 let seq = decode_sequence(&mut st, &job.tables);
                 let n = exec_sequence(
-                    arena, op, oend, &seq, job.lit, &mut lit_ptr, lit_end, &job.hist, None,
+                    arena,
+                    op,
+                    oend,
+                    &seq,
+                    job.lit,
+                    &mut lit_ptr,
+                    lit_end,
+                    &job.hist,
+                    None,
                 )?;
                 op += n;
                 nb_seq -= 1;
@@ -420,7 +427,15 @@ fn decompress_sequences_split(
                 lit_limit = job.lit_size;
                 split_active = false;
                 let n = exec_sequence(
-                    arena, op, oend, &sequence, job.lit, &mut lit_ptr, lit_limit, &job.hist, None,
+                    arena,
+                    op,
+                    oend,
+                    &sequence,
+                    job.lit,
+                    &mut lit_ptr,
+                    lit_limit,
+                    &job.hist,
+                    None,
                 )?;
                 op += n;
                 nb_seq -= 1;
@@ -432,7 +447,15 @@ fn decompress_sequences_split(
                 loop {
                     let seq = decode_sequence(&mut st, &job.tables);
                     let n = exec_sequence(
-                        arena, op, oend, &seq, job.lit, &mut lit_ptr, lit_limit, &job.hist, None,
+                        arena,
+                        op,
+                        oend,
+                        &seq,
+                        job.lit,
+                        &mut lit_ptr,
+                        lit_limit,
+                        &job.hist,
+                        None,
                     )?;
                     op += n;
                     nb_seq -= 1;
@@ -478,11 +501,19 @@ fn decompress_sequences_long(
     };
     let mut op = ostart;
     let mut split_active = job.lit_location == LitLocation::Split;
-    let first_len = if split_active { job.lit_size - LIT_EXTRA_SIZE } else { 0 };
+    let first_len = if split_active {
+        job.lit_size - LIT_EXTRA_SIZE
+    } else {
+        0
+    };
     let lit_base = ostart + job.split_base;
     let mut lit_ptr = 0usize;
     // litBufferEnd: end of the first part when split, else the whole literal block.
-    let mut lit_limit = if split_active { first_len } else { job.lit_size };
+    let mut lit_limit = if split_active {
+        first_len
+    } else {
+        job.lit_size
+    };
     let nb_seq = job.nb_seq as usize;
     let mut out = SeqOutcome {
         result: Ok(0),
@@ -521,7 +552,15 @@ fn decompress_sequences_long(
                         lit_limit = job.lit_size;
                         split_active = false;
                         exec_sequence(
-                            arena, op, oend, &$seq, job.lit, &mut lit_ptr, lit_limit, &job.hist, None,
+                            arena,
+                            op,
+                            oend,
+                            &$seq,
+                            job.lit,
+                            &mut lit_ptr,
+                            lit_limit,
+                            &job.hist,
+                            None,
                         )?
                     } else if split_active {
                         exec_sequence(
@@ -537,7 +576,15 @@ fn decompress_sequences_long(
                         )?
                     } else {
                         exec_sequence(
-                            arena, op, oend, &$seq, job.lit, &mut lit_ptr, lit_limit, &job.hist, None,
+                            arena,
+                            op,
+                            oend,
+                            &$seq,
+                            job.lit,
+                            &mut lit_ptr,
+                            lit_limit,
+                            &job.hist,
+                            None,
                         )?
                     }
                 }};
@@ -626,13 +673,15 @@ impl DCtx {
         split_immediately: bool,
     ) {
         if !streaming
-            && dst_capacity > ZSTD_BLOCKSIZE_MAX + WILDCOPY_OVERLENGTH + lit_size + WILDCOPY_OVERLENGTH
+            && dst_capacity
+                > ZSTD_BLOCKSIZE_MAX + WILDCOPY_OVERLENGTH + lit_size + WILDCOPY_OVERLENGTH
         {
             self.lit_location = LitLocation::InDst;
         } else if lit_size > LIT_EXTRA_SIZE {
             let _ = split_immediately;
             // final (post-shift) position of lit[0] relative to dst
-            self.lit_split_base = expected_write_size - lit_size + LIT_EXTRA_SIZE - WILDCOPY_OVERLENGTH;
+            self.lit_split_base =
+                expected_write_size - lit_size + LIT_EXTRA_SIZE - WILDCOPY_OVERLENGTH;
             self.lit_location = LitLocation::Split;
         } else {
             self.lit_location = LitLocation::NotInDst;
@@ -701,7 +750,13 @@ impl DCtx {
                 if expected_write_size < lit_size {
                     return Err(ErrorCode::DstSizeTooSmall);
                 }
-                self.allocate_literals(dst_capacity, lit_size, streaming, expected_write_size, false);
+                self.allocate_literals(
+                    dst_capacity,
+                    lit_size,
+                    streaming,
+                    expected_write_size,
+                    false,
+                );
 
                 let mut lit = std::mem::take(&mut self.lit);
                 lit.clear();
@@ -763,19 +818,27 @@ impl DCtx {
                 if expected_write_size < lit_size {
                     return Err(ErrorCode::DstSizeTooSmall);
                 }
-                self.allocate_literals(dst_capacity, lit_size, streaming, expected_write_size, true);
+                self.allocate_literals(
+                    dst_capacity,
+                    lit_size,
+                    streaming,
+                    expected_write_size,
+                    true,
+                );
                 if lh_size + lit_size + WILDCOPY_OVERLENGTH > src_size {
                     if lit_size + lh_size > src_size {
                         return Err(ErrorCode::CorruptionDetected);
                     }
                     self.lit.clear();
-                    self.lit.extend_from_slice(&src[lh_size..lh_size + lit_size]);
+                    self.lit
+                        .extend_from_slice(&src[lh_size..lh_size + lit_size]);
                     self.lit_size = lit_size;
                     return Ok(lh_size + lit_size);
                 }
                 // direct reference into the compressed stream
                 self.lit.clear();
-                self.lit.extend_from_slice(&src[lh_size..lh_size + lit_size]);
+                self.lit
+                    .extend_from_slice(&src[lh_size..lh_size + lit_size]);
                 self.lit_size = lit_size;
                 self.lit_location = LitLocation::NotInDst;
                 Ok(lh_size + lit_size)
@@ -814,7 +877,13 @@ impl DCtx {
                 if expected_write_size < lit_size {
                     return Err(ErrorCode::DstSizeTooSmall);
                 }
-                self.allocate_literals(dst_capacity, lit_size, streaming, expected_write_size, true);
+                self.allocate_literals(
+                    dst_capacity,
+                    lit_size,
+                    streaming,
+                    expected_write_size,
+                    true,
+                );
                 self.lit.clear();
                 self.lit.resize(lit_size, src[lh_size]);
                 self.lit_size = lit_size;
@@ -933,15 +1002,39 @@ impl DCtx {
         ip += 1;
 
         let h = self
-            .build_seq_table(0, ll_type, MAX_LL as u32, LL_FSE_LOG, &src[ip..], &LL_BASE, &LL_BITS)
+            .build_seq_table(
+                0,
+                ll_type,
+                MAX_LL as u32,
+                LL_FSE_LOG,
+                &src[ip..],
+                &LL_BASE,
+                &LL_BITS,
+            )
             .map_err(|_| ErrorCode::CorruptionDetected)?;
         ip += h;
         let h = self
-            .build_seq_table(1, of_type, MAX_OFF as u32, OFF_FSE_LOG, &src[ip..], &OF_BASE, &OF_BITS)
+            .build_seq_table(
+                1,
+                of_type,
+                MAX_OFF as u32,
+                OFF_FSE_LOG,
+                &src[ip..],
+                &OF_BASE,
+                &OF_BITS,
+            )
             .map_err(|_| ErrorCode::CorruptionDetected)?;
         ip += h;
         let h = self
-            .build_seq_table(2, ml_type, MAX_ML as u32, ML_FSE_LOG, &src[ip..], &ML_BASE, &ML_BITS)
+            .build_seq_table(
+                2,
+                ml_type,
+                MAX_ML as u32,
+                ML_FSE_LOG,
+                &src[ip..],
+                &ML_BASE,
+                &ML_BITS,
+            )
             .map_err(|_| ErrorCode::CorruptionDetected)?;
         ip += h;
         Ok((ip, nb_seq))
@@ -981,7 +1074,9 @@ impl DCtx {
         }
 
         let mut is_long_offset = false;
-        if is_long_offset || (!use_prefetch_decoder && total_history_size > (1usize << 24) && nb_seq > 8) {
+        if is_long_offset
+            || (!use_prefetch_decoder && total_history_size > (1usize << 24) && nb_seq > 8)
+        {
             let of = self.table_ref(self.of_sel, 1);
             let (share, max_bits) = get_offset_info(of, nb_seq);
             if is_long_offset && max_bits <= 57 {

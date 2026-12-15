@@ -6,8 +6,8 @@ use super::ddict::DDict;
 use super::huf::HufDTable;
 use crate::common::buffer::OutBuffer;
 use crate::common::consts::*;
-use crate::common::fse::read_ncount;
 use crate::common::frame::{Format, FrameHeader};
+use crate::common::fse::read_ncount;
 use crate::common::mem::highbit32;
 use crate::common::xxhash64::Xxh64;
 
@@ -158,7 +158,8 @@ pub fn load_d_entropy(entropy: &mut Entropy, dict: &[u8]) -> Result<usize, Error
         return Err(ErrorCode::DictionaryCorrupted);
     }
     let mut p = 8usize;
-    let h = read_dtable_x2(&mut entropy.huf, &dict[p..]).map_err(|_| ErrorCode::DictionaryCorrupted)?;
+    let h =
+        read_dtable_x2(&mut entropy.huf, &dict[p..]).map_err(|_| ErrorCode::DictionaryCorrupted)?;
     p += h;
 
     // offsets
@@ -171,7 +172,9 @@ pub fn load_d_entropy(entropy: &mut Entropy, dict: &[u8]) -> Result<usize, Error
         if max_value as usize > MAX_OFF || log > OFF_FSE_LOG {
             return Err(ErrorCode::DictionaryCorrupted);
         }
-        entropy.of.build_fse(&norm, max_value, &OF_BASE, &OF_BITS, log);
+        entropy
+            .of
+            .build_fse(&norm, max_value, &OF_BASE, &OF_BITS, log);
         p += hs;
     }
     // match lengths
@@ -184,7 +187,9 @@ pub fn load_d_entropy(entropy: &mut Entropy, dict: &[u8]) -> Result<usize, Error
         if max_value as usize > MAX_ML || log > ML_FSE_LOG {
             return Err(ErrorCode::DictionaryCorrupted);
         }
-        entropy.ml.build_fse(&norm, max_value, &ML_BASE, &ML_BITS, log);
+        entropy
+            .ml
+            .build_fse(&norm, max_value, &ML_BASE, &ML_BITS, log);
         p += hs;
     }
     // literal lengths
@@ -197,7 +202,9 @@ pub fn load_d_entropy(entropy: &mut Entropy, dict: &[u8]) -> Result<usize, Error
         if max_value as usize > MAX_LL || log > LL_FSE_LOG {
             return Err(ErrorCode::DictionaryCorrupted);
         }
-        entropy.ll.build_fse(&norm, max_value, &LL_BASE, &LL_BITS, log);
+        entropy
+            .ll
+            .build_fse(&norm, max_value, &LL_BASE, &LL_BITS, log);
         p += hs;
     }
 
@@ -369,8 +376,13 @@ pub const ZSTD_MAXWINDOWSIZE_DEFAULT: usize = (1usize << ZSTD_WINDOWLOG_LIMIT_DE
 impl DCtx {
     /// C: `ZSTD_createDCtx`.
     pub fn new() -> Self {
-        let default_ll =
-            SeqTable::from_default(&LL_DEFAULT_NORM, MAX_LL as u32, LL_DEFAULT_NORM_LOG, &LL_BASE, &LL_BITS);
+        let default_ll = SeqTable::from_default(
+            &LL_DEFAULT_NORM,
+            MAX_LL as u32,
+            LL_DEFAULT_NORM_LOG,
+            &LL_BASE,
+            &LL_BITS,
+        );
         let default_of = SeqTable::from_default(
             &OF_DEFAULT_NORM,
             DEFAULT_MAX_OFF as u32,
@@ -378,8 +390,13 @@ impl DCtx {
             &OF_BASE,
             &OF_BITS,
         );
-        let default_ml =
-            SeqTable::from_default(&ML_DEFAULT_NORM, MAX_ML as u32, ML_DEFAULT_NORM_LOG, &ML_BASE, &ML_BITS);
+        let default_ml = SeqTable::from_default(
+            &ML_DEFAULT_NORM,
+            MAX_ML as u32,
+            ML_DEFAULT_NORM_LOG,
+            &ML_BASE,
+            &ML_BITS,
+        );
         DCtx {
             entropy: Entropy::new(),
             default_ll,
