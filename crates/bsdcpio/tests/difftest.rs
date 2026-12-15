@@ -178,7 +178,7 @@ fn tree_setup(c: Case) -> Case {
 
 const FORMATS: &[&str] = &[
     "bin", "odc", "newc", "crc", "pax", "paxr", "ustar", "v7tar", "gnutar", "tar", "cpio", "pwb",
-    "zip", "7zip", "ar", "shar", "mtree", "xar", "warc", "bogus",
+    "zip", "7zip", "ar", "shar", "mtree", "bogus",
 ];
 
 // ---------------------------------------------------------------- usage / options
@@ -293,6 +293,20 @@ fn out_every_format() {
         }
     }
     assert!(bad.is_empty(), "formats differing: {bad:#?}");
+}
+
+/// warc embeds a random record id and the current time, xar needs libxml2 (the C oracle
+/// build reports "Xar not supported"): only the exit status of warc is comparable.
+#[test]
+fn out_warc_exit_status() {
+    let dir = tempdir();
+    make_tree(&dir);
+    let c = run_in(&c_tool("bsdcpio"), &dir, &["-o", "-H", "warc"], LIST);
+    let r = run_in(Path::new(RUST), &dir, &["-o", "-H", "warc"], LIST);
+    let _ = fs::remove_dir_all(&dir);
+    assert_eq!(c.code, r.code);
+    assert_eq!(c.stdout.len(), r.stdout.len());
+    assert_eq!(c.stderr, r.stderr);
 }
 
 #[test]
