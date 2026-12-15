@@ -173,6 +173,12 @@ impl Ppmd7 {
         !self.a.mem.is_empty()
     }
 
+    /// Set `InitEsc` (libarchive's RAR reader assigns it from the stream header
+    /// before the model is (re)initialised).
+    pub fn set_init_esc(&mut self, v: u32) {
+        self.init_esc = v;
+    }
+
     /// `Ppmd7_Free`
     // C: libarchive/archive_ppmd7.c:121
     pub fn free(&mut self) {
