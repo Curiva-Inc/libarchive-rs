@@ -8,6 +8,10 @@
 //! See `docs/oracle.md` for the stable API contract.  This crate links the C library, so a test binary
 //! must not also link another libarchive-compatible library.
 
+// Casts adapt platform C types (time_t, dev_t, wchar_t, long, ...) whose widths differ per target;
+// on aarch64 Linux some of them are identity casts.
+#![allow(clippy::unnecessary_cast)]
+
 pub mod ffi;
 mod read;
 mod types;

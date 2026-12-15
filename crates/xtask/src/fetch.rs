@@ -67,9 +67,18 @@ pub fn run(args: &[String]) -> Res<u8> {
 fn fetch_libarchive(base: &Path, force: bool) -> Res<()> {
     let dest = base.join("oracle/libarchive");
     if dest.exists() && !force {
-        let head = output(Command::new("git").args(["-C"]).arg(&dest).args(["rev-parse", "HEAD"]))?;
+        let head = output(
+            Command::new("git")
+                .args(["-C"])
+                .arg(&dest)
+                .args(["rev-parse", "HEAD"]),
+        )?;
         if head.trim() == LIBARCHIVE_COMMIT {
-            println!("libarchive {LIBARCHIVE_TAG}: already present at {} (commit {})", dest.display(), head.trim());
+            println!(
+                "libarchive {LIBARCHIVE_TAG}: already present at {} (commit {})",
+                dest.display(),
+                head.trim()
+            );
             return Ok(());
         }
         return Err(format!(
@@ -79,7 +88,10 @@ fn fetch_libarchive(base: &Path, force: bool) -> Res<()> {
         ));
     }
     if dest.exists() {
-        return Err(format!("{} exists; remove it manually (read-only tree) before --force", dest.display()));
+        return Err(format!(
+            "{} exists; remove it manually (read-only tree) before --force",
+            dest.display()
+        ));
     }
     fs::create_dir_all(base.join("oracle")).map_err(|e| e.to_string())?;
     let home = std::env::var("HOME").unwrap_or_default();
@@ -90,15 +102,41 @@ fn fetch_libarchive(base: &Path, force: bool) -> Res<()> {
         LIBARCHIVE_URL.to_string()
     };
     println!("libarchive: cloning from {src}");
-    exec(Command::new("git").args(["clone", "--quiet", "--no-hardlinks", "--no-checkout", &src]).arg(&dest))?;
-    exec(Command::new("git").arg("-C").arg(&dest).args(["checkout", "--quiet", "--detach", LIBARCHIVE_COMMIT]))?;
-    let head = output(Command::new("git").arg("-C").arg(&dest).args(["rev-parse", "HEAD"]))?;
+    exec(
+        Command::new("git")
+            .args(["clone", "--quiet", "--no-hardlinks", "--no-checkout", &src])
+            .arg(&dest),
+    )?;
+    exec(Command::new("git").arg("-C").arg(&dest).args([
+        "checkout",
+        "--quiet",
+        "--detach",
+        LIBARCHIVE_COMMIT,
+    ]))?;
+    let head = output(
+        Command::new("git")
+            .arg("-C")
+            .arg(&dest)
+            .args(["rev-parse", "HEAD"]),
+    )?;
     if head.trim() != LIBARCHIVE_COMMIT {
-        return Err(format!("checked out {} but expected {LIBARCHIVE_COMMIT}", head.trim()));
+        return Err(format!(
+            "checked out {} but expected {LIBARCHIVE_COMMIT}",
+            head.trim()
+        ));
     }
     // Content checksum: sha256 over `git ls-files -s` (mode, blob id, path) of the tree.
-    let tree = output(Command::new("git").arg("-C").arg(&dest).args(["rev-parse", "HEAD^{tree}"]))?;
-    println!("libarchive {LIBARCHIVE_TAG}: commit {} tree {}", head.trim(), tree.trim());
+    let tree = output(
+        Command::new("git")
+            .arg("-C")
+            .arg(&dest)
+            .args(["rev-parse", "HEAD^{tree}"]),
+    )?;
+    println!(
+        "libarchive {LIBARCHIVE_TAG}: commit {} tree {}",
+        head.trim(),
+        tree.trim()
+    );
     exec(Command::new("chmod").args(["-R", "a-w"]).arg(&dest))?;
     println!("libarchive: {} made read-only", dest.display());
     Ok(())
@@ -119,13 +157,21 @@ fn fetch_headers(base: &Path, force: bool) -> Res<()> {
         let tb = dl.join(format!("{}.tar.gz", t.name));
         if !tb.exists() {
             println!("{}: downloading {}", t.name, t.url);
-            exec(Command::new("curl").args(["-fsSL", "--retry", "3", "-o"]).arg(&tb).arg(t.url))?;
+            exec(
+                Command::new("curl")
+                    .args(["-fsSL", "--retry", "3", "-o"])
+                    .arg(&tb)
+                    .arg(t.url),
+            )?;
         }
         let got = sha256_file(&tb)?;
         println!("{}: tarball sha256 {got}", t.name);
         if got != t.sha256 {
             let _ = fs::remove_file(&tb);
-            return Err(format!("{}: tarball sha256 mismatch: expected {}", t.name, t.sha256));
+            return Err(format!(
+                "{}: tarball sha256 mismatch: expected {}",
+                t.name, t.sha256
+            ));
         }
         let ex = dl.join(format!("{}.x", t.name));
         let _ = fs::remove_dir_all(&ex);
@@ -155,7 +201,11 @@ fn fetch_headers(base: &Path, force: bool) -> Res<()> {
     collect(&inc, &mut files);
     files.sort();
     for f in files {
-        println!("  {}  {}", sha256_file(&f)?, f.strip_prefix(base).unwrap_or(&f).display());
+        println!(
+            "  {}  {}",
+            sha256_file(&f)?,
+            f.strip_prefix(base).unwrap_or(&f).display()
+        );
     }
     Ok(())
 }
@@ -188,7 +238,12 @@ fn verify_versions(inc: &Path) -> Res<()> {
             .unwrap_or("?")
             .to_string()
     };
-    let lz = format!("{}.{}.{}", num("LZMA_VERSION_MAJOR"), num("LZMA_VERSION_MINOR"), num("LZMA_VERSION_PATCH"));
+    let lz = format!(
+        "{}.{}.{}",
+        num("LZMA_VERSION_MAJOR"),
+        num("LZMA_VERSION_MINOR"),
+        num("LZMA_VERSION_PATCH")
+    );
     if lz != "5.4.5" {
         return Err(format!("lzma headers are {lz}, expected 5.4.5"));
     }
@@ -200,7 +255,12 @@ fn verify_versions(inc: &Path) -> Res<()> {
             .unwrap_or("?")
             .to_string()
     };
-    let l4v = format!("{}.{}.{}", lv("LZ4_VERSION_MAJOR"), lv("LZ4_VERSION_MINOR"), lv("LZ4_VERSION_RELEASE"));
+    let l4v = format!(
+        "{}.{}.{}",
+        lv("LZ4_VERSION_MAJOR"),
+        lv("LZ4_VERSION_MINOR"),
+        lv("LZ4_VERSION_RELEASE")
+    );
     if l4v != "1.9.4" {
         return Err(format!("lz4 headers are {l4v}, expected 1.9.4"));
     }

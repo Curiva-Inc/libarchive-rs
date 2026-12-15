@@ -1,31 +1,54 @@
 //! Raw `extern "C"` bindings for `archive.h` and `archive_entry.h` of the pinned C libarchive (3.8.4).
 //!
 //! GENERATED once from the preprocessed headers (see docs/oracle.md); do not edit by hand.
-#![allow(non_camel_case_types, non_upper_case_globals, dead_code, clippy::missing_safety_doc, clippy::too_many_arguments)]
+#![allow(
+    non_camel_case_types,
+    non_upper_case_globals,
+    dead_code,
+    clippy::missing_safety_doc,
+    clippy::too_many_arguments
+)]
 
-pub use core::ffi::{c_char, c_int, c_long, c_longlong, c_short, c_uchar, c_uint, c_ulong, c_ulonglong, c_ushort, c_void};
+pub use core::ffi::{
+    c_char, c_int, c_long, c_longlong, c_short, c_uchar, c_uint, c_ulong, c_ulonglong, c_ushort,
+    c_void,
+};
 pub use libc::{dev_t, gid_t, ino_t, mode_t, stat, time_t, uid_t, wchar_t, FILE};
 
 #[repr(C)]
-pub struct archive { _p: [u8; 0] }
+pub struct archive {
+    _p: [u8; 0],
+}
 #[repr(C)]
-pub struct archive_entry { _p: [u8; 0] }
+pub struct archive_entry {
+    _p: [u8; 0],
+}
 #[repr(C)]
-pub struct archive_acl { _p: [u8; 0] }
+pub struct archive_acl {
+    _p: [u8; 0],
+}
 #[repr(C)]
-pub struct archive_entry_linkresolver { _p: [u8; 0] }
+pub struct archive_entry_linkresolver {
+    _p: [u8; 0],
+}
 #[repr(C)]
-pub struct archive_match { _p: [u8; 0] }
+pub struct archive_match {
+    _p: [u8; 0],
+}
 
-pub type archive_read_callback = unsafe extern "C" fn(*mut archive, *mut c_void, *mut *const c_void) -> isize;
+pub type archive_read_callback =
+    unsafe extern "C" fn(*mut archive, *mut c_void, *mut *const c_void) -> isize;
 pub type archive_skip_callback = unsafe extern "C" fn(*mut archive, *mut c_void, i64) -> i64;
 pub type archive_seek_callback = unsafe extern "C" fn(*mut archive, *mut c_void, i64, c_int) -> i64;
-pub type archive_write_callback = unsafe extern "C" fn(*mut archive, *mut c_void, *const c_void, usize) -> isize;
+pub type archive_write_callback =
+    unsafe extern "C" fn(*mut archive, *mut c_void, *const c_void, usize) -> isize;
 pub type archive_open_callback = unsafe extern "C" fn(*mut archive, *mut c_void) -> c_int;
 pub type archive_close_callback = unsafe extern "C" fn(*mut archive, *mut c_void) -> c_int;
 pub type archive_free_callback = unsafe extern "C" fn(*mut archive, *mut c_void) -> c_int;
-pub type archive_switch_callback = unsafe extern "C" fn(*mut archive, *mut c_void, *mut c_void) -> c_int;
-pub type archive_passphrase_callback = unsafe extern "C" fn(*mut archive, *mut c_void) -> *const c_char;
+pub type archive_switch_callback =
+    unsafe extern "C" fn(*mut archive, *mut c_void, *mut c_void) -> c_int;
+pub type archive_passphrase_callback =
+    unsafe extern "C" fn(*mut archive, *mut c_void) -> *const c_char;
 
 pub const AE_IFBLK: i32 = 24576;
 pub const AE_IFCHR: i32 = 8192;
@@ -232,7 +255,12 @@ extern "C" {
     pub fn archive_read_support_compression_lzma(a0: *mut archive) -> c_int;
     pub fn archive_read_support_compression_none(a0: *mut archive) -> c_int;
     pub fn archive_read_support_compression_program(a0: *mut archive, a1: *const c_char) -> c_int;
-    pub fn archive_read_support_compression_program_signature(a0: *mut archive, a1: *const c_char, a2: *const c_void, a3: usize) -> c_int;
+    pub fn archive_read_support_compression_program_signature(
+        a0: *mut archive,
+        a1: *const c_char,
+        a2: *const c_void,
+        a3: usize,
+    ) -> c_int;
     pub fn archive_read_support_compression_rpm(a0: *mut archive) -> c_int;
     pub fn archive_read_support_compression_uu(a0: *mut archive) -> c_int;
     pub fn archive_read_support_compression_xz(a0: *mut archive) -> c_int;
@@ -249,7 +277,12 @@ extern "C" {
     pub fn archive_read_support_filter_lzop(a0: *mut archive) -> c_int;
     pub fn archive_read_support_filter_none(a0: *mut archive) -> c_int;
     pub fn archive_read_support_filter_program(a0: *mut archive, a1: *const c_char) -> c_int;
-    pub fn archive_read_support_filter_program_signature(a0: *mut archive, a1: *const c_char, a2: *const c_void, a3: usize) -> c_int;
+    pub fn archive_read_support_filter_program_signature(
+        a0: *mut archive,
+        a1: *const c_char,
+        a2: *const c_void,
+        a3: usize,
+    ) -> c_int;
     pub fn archive_read_support_filter_rpm(a0: *mut archive) -> c_int;
     pub fn archive_read_support_filter_uu(a0: *mut archive) -> c_int;
     pub fn archive_read_support_filter_xz(a0: *mut archive) -> c_int;
@@ -277,21 +310,48 @@ extern "C" {
     pub fn archive_read_set_format(a0: *mut archive, a1: c_int) -> c_int;
     pub fn archive_read_append_filter(a0: *mut archive, a1: c_int) -> c_int;
     pub fn archive_read_append_filter_program(a0: *mut archive, a1: *const c_char) -> c_int;
-    pub fn archive_read_append_filter_program_signature(a0: *mut archive, a1: *const c_char, a2: *const c_void, a3: usize) -> c_int;
+    pub fn archive_read_append_filter_program_signature(
+        a0: *mut archive,
+        a1: *const c_char,
+        a2: *const c_void,
+        a3: usize,
+    ) -> c_int;
     pub fn archive_read_set_callback_data(a0: *mut archive, a1: *mut c_void) -> c_int;
     pub fn archive_read_set_callback_data2(a0: *mut archive, a1: *mut c_void, a2: c_uint) -> c_int;
     pub fn archive_read_add_callback_data(a0: *mut archive, a1: *mut c_void, a2: c_uint) -> c_int;
     pub fn archive_read_append_callback_data(a0: *mut archive, a1: *mut c_void) -> c_int;
     pub fn archive_read_prepend_callback_data(a0: *mut archive, a1: *mut c_void) -> c_int;
     pub fn archive_read_open1(a0: *mut archive) -> c_int;
-    pub fn archive_read_open(a0: *mut archive, a1: *mut c_void, a2: Option<archive_open_callback>, a3: Option<archive_read_callback>, a4: Option<archive_close_callback>) -> c_int;
-    pub fn archive_read_open2(a0: *mut archive, a1: *mut c_void, a2: Option<archive_open_callback>, a3: Option<archive_read_callback>, a4: Option<archive_skip_callback>, a5: Option<archive_close_callback>) -> c_int;
+    pub fn archive_read_open(
+        a0: *mut archive,
+        a1: *mut c_void,
+        a2: Option<archive_open_callback>,
+        a3: Option<archive_read_callback>,
+        a4: Option<archive_close_callback>,
+    ) -> c_int;
+    pub fn archive_read_open2(
+        a0: *mut archive,
+        a1: *mut c_void,
+        a2: Option<archive_open_callback>,
+        a3: Option<archive_read_callback>,
+        a4: Option<archive_skip_callback>,
+        a5: Option<archive_close_callback>,
+    ) -> c_int;
     pub fn archive_read_open_filename(a0: *mut archive, a1: *const c_char, a2: usize) -> c_int;
-    pub fn archive_read_open_filenames(a0: *mut archive, a1: *mut *const c_char, a2: usize) -> c_int;
+    pub fn archive_read_open_filenames(
+        a0: *mut archive,
+        a1: *mut *const c_char,
+        a2: usize,
+    ) -> c_int;
     pub fn archive_read_open_filename_w(a0: *mut archive, a1: *const wchar_t, a2: usize) -> c_int;
     pub fn archive_read_open_file(a0: *mut archive, a1: *const c_char, a2: usize) -> c_int;
     pub fn archive_read_open_memory(a0: *mut archive, a1: *const c_void, a2: usize) -> c_int;
-    pub fn archive_read_open_memory2(a0: *mut archive, a1: *const c_void, a2: usize, a3: usize) -> c_int;
+    pub fn archive_read_open_memory2(
+        a0: *mut archive,
+        a1: *const c_void,
+        a2: usize,
+        a3: usize,
+    ) -> c_int;
     pub fn archive_read_open_fd(a0: *mut archive, a1: c_int, a2: usize) -> c_int;
     pub fn archive_read_open_FILE(a0: *mut archive, a1: *mut FILE) -> c_int;
     pub fn archive_read_next_header(a0: *mut archive, a1: *mut *mut archive_entry) -> c_int;
@@ -301,16 +361,40 @@ extern "C" {
     pub fn archive_read_format_capabilities(a0: *mut archive) -> c_int;
     pub fn archive_read_data(a0: *mut archive, a1: *mut c_void, a2: usize) -> isize;
     pub fn archive_seek_data(a0: *mut archive, a1: i64, a2: c_int) -> i64;
-    pub fn archive_read_data_block(a0: *mut archive, a1: *mut *const c_void, a2: *mut usize, a3: *mut i64) -> c_int;
+    pub fn archive_read_data_block(
+        a0: *mut archive,
+        a1: *mut *const c_void,
+        a2: *mut usize,
+        a3: *mut i64,
+    ) -> c_int;
     pub fn archive_read_data_skip(a0: *mut archive) -> c_int;
     pub fn archive_read_data_into_fd(a0: *mut archive, a1: c_int) -> c_int;
-    pub fn archive_read_set_format_option(a0: *mut archive, a1: *const c_char, a2: *const c_char, a3: *const c_char) -> c_int;
-    pub fn archive_read_set_filter_option(a0: *mut archive, a1: *const c_char, a2: *const c_char, a3: *const c_char) -> c_int;
-    pub fn archive_read_set_option(a0: *mut archive, a1: *const c_char, a2: *const c_char, a3: *const c_char) -> c_int;
+    pub fn archive_read_set_format_option(
+        a0: *mut archive,
+        a1: *const c_char,
+        a2: *const c_char,
+        a3: *const c_char,
+    ) -> c_int;
+    pub fn archive_read_set_filter_option(
+        a0: *mut archive,
+        a1: *const c_char,
+        a2: *const c_char,
+        a3: *const c_char,
+    ) -> c_int;
+    pub fn archive_read_set_option(
+        a0: *mut archive,
+        a1: *const c_char,
+        a2: *const c_char,
+        a3: *const c_char,
+    ) -> c_int;
     pub fn archive_read_set_options(a0: *mut archive, a1: *const c_char) -> c_int;
     pub fn archive_read_add_passphrase(a0: *mut archive, a1: *const c_char) -> c_int;
     pub fn archive_read_extract(a0: *mut archive, a1: *mut archive_entry, a2: c_int) -> c_int;
-    pub fn archive_read_extract2(a0: *mut archive, a1: *mut archive_entry, a2: *mut archive) -> c_int;
+    pub fn archive_read_extract2(
+        a0: *mut archive,
+        a1: *mut archive_entry,
+        a2: *mut archive,
+    ) -> c_int;
     pub fn archive_read_extract_set_skip_file(a0: *mut archive, a1: i64, a2: i64);
     pub fn archive_read_close(a0: *mut archive) -> c_int;
     pub fn archive_read_free(a0: *mut archive) -> c_int;
@@ -371,52 +455,119 @@ extern "C" {
     pub fn archive_write_set_format_xar(a0: *mut archive) -> c_int;
     pub fn archive_write_set_format_zip(a0: *mut archive) -> c_int;
     pub fn archive_write_set_format_filter_by_ext(a0: *mut archive, a1: *const c_char) -> c_int;
-    pub fn archive_write_set_format_filter_by_ext_def(a0: *mut archive, a1: *const c_char, a2: *const c_char) -> c_int;
+    pub fn archive_write_set_format_filter_by_ext_def(
+        a0: *mut archive,
+        a1: *const c_char,
+        a2: *const c_char,
+    ) -> c_int;
     pub fn archive_write_zip_set_compression_deflate(a0: *mut archive) -> c_int;
     pub fn archive_write_zip_set_compression_store(a0: *mut archive) -> c_int;
     pub fn archive_write_zip_set_compression_lzma(a0: *mut archive) -> c_int;
     pub fn archive_write_zip_set_compression_xz(a0: *mut archive) -> c_int;
     pub fn archive_write_zip_set_compression_bzip2(a0: *mut archive) -> c_int;
     pub fn archive_write_zip_set_compression_zstd(a0: *mut archive) -> c_int;
-    pub fn archive_write_open(a0: *mut archive, a1: *mut c_void, a2: Option<archive_open_callback>, a3: Option<archive_write_callback>, a4: Option<archive_close_callback>) -> c_int;
-    pub fn archive_write_open2(a0: *mut archive, a1: *mut c_void, a2: Option<archive_open_callback>, a3: Option<archive_write_callback>, a4: Option<archive_close_callback>, a5: Option<archive_free_callback>) -> c_int;
+    pub fn archive_write_open(
+        a0: *mut archive,
+        a1: *mut c_void,
+        a2: Option<archive_open_callback>,
+        a3: Option<archive_write_callback>,
+        a4: Option<archive_close_callback>,
+    ) -> c_int;
+    pub fn archive_write_open2(
+        a0: *mut archive,
+        a1: *mut c_void,
+        a2: Option<archive_open_callback>,
+        a3: Option<archive_write_callback>,
+        a4: Option<archive_close_callback>,
+        a5: Option<archive_free_callback>,
+    ) -> c_int;
     pub fn archive_write_open_fd(a0: *mut archive, a1: c_int) -> c_int;
     pub fn archive_write_open_filename(a0: *mut archive, a1: *const c_char) -> c_int;
     pub fn archive_write_open_filename_w(a0: *mut archive, a1: *const wchar_t) -> c_int;
     pub fn archive_write_open_file(a0: *mut archive, a1: *const c_char) -> c_int;
     pub fn archive_write_open_FILE(a0: *mut archive, a1: *mut FILE) -> c_int;
-    pub fn archive_write_open_memory(a0: *mut archive, a1: *mut c_void, a2: usize, a3: *mut usize) -> c_int;
+    pub fn archive_write_open_memory(
+        a0: *mut archive,
+        a1: *mut c_void,
+        a2: usize,
+        a3: *mut usize,
+    ) -> c_int;
     pub fn archive_write_header(a0: *mut archive, a1: *mut archive_entry) -> c_int;
     pub fn archive_write_data(a0: *mut archive, a1: *const c_void, a2: usize) -> isize;
-    pub fn archive_write_data_block(a0: *mut archive, a1: *const c_void, a2: usize, a3: i64) -> isize;
+    pub fn archive_write_data_block(
+        a0: *mut archive,
+        a1: *const c_void,
+        a2: usize,
+        a3: i64,
+    ) -> isize;
     pub fn archive_write_finish_entry(a0: *mut archive) -> c_int;
     pub fn archive_write_close(a0: *mut archive) -> c_int;
     pub fn archive_write_fail(a0: *mut archive) -> c_int;
     pub fn archive_write_free(a0: *mut archive) -> c_int;
     pub fn archive_write_finish(a0: *mut archive) -> c_int;
-    pub fn archive_write_set_format_option(a0: *mut archive, a1: *const c_char, a2: *const c_char, a3: *const c_char) -> c_int;
-    pub fn archive_write_set_filter_option(a0: *mut archive, a1: *const c_char, a2: *const c_char, a3: *const c_char) -> c_int;
-    pub fn archive_write_set_option(a0: *mut archive, a1: *const c_char, a2: *const c_char, a3: *const c_char) -> c_int;
+    pub fn archive_write_set_format_option(
+        a0: *mut archive,
+        a1: *const c_char,
+        a2: *const c_char,
+        a3: *const c_char,
+    ) -> c_int;
+    pub fn archive_write_set_filter_option(
+        a0: *mut archive,
+        a1: *const c_char,
+        a2: *const c_char,
+        a3: *const c_char,
+    ) -> c_int;
+    pub fn archive_write_set_option(
+        a0: *mut archive,
+        a1: *const c_char,
+        a2: *const c_char,
+        a3: *const c_char,
+    ) -> c_int;
     pub fn archive_write_set_options(a0: *mut archive, a1: *const c_char) -> c_int;
     pub fn archive_write_set_passphrase(a0: *mut archive, a1: *const c_char) -> c_int;
     pub fn archive_write_disk_new() -> *mut archive;
     pub fn archive_write_disk_set_skip_file(a0: *mut archive, a1: i64, a2: i64) -> c_int;
     pub fn archive_write_disk_set_options(a0: *mut archive, a1: c_int) -> c_int;
     pub fn archive_write_disk_set_standard_lookup(a0: *mut archive) -> c_int;
-    pub fn archive_write_disk_set_group_lookup(a0: *mut archive, a1: *mut c_void, a2: Option<unsafe extern "C" fn(*mut c_void, *const c_char, i64) -> i64>, a3: Option<unsafe extern "C" fn(*mut c_void)>) -> c_int;
-    pub fn archive_write_disk_set_user_lookup(a0: *mut archive, a1: *mut c_void, a2: Option<unsafe extern "C" fn(*mut c_void, *const c_char, i64) -> i64>, a3: Option<unsafe extern "C" fn(*mut c_void)>) -> c_int;
+    pub fn archive_write_disk_set_group_lookup(
+        a0: *mut archive,
+        a1: *mut c_void,
+        a2: Option<unsafe extern "C" fn(*mut c_void, *const c_char, i64) -> i64>,
+        a3: Option<unsafe extern "C" fn(*mut c_void)>,
+    ) -> c_int;
+    pub fn archive_write_disk_set_user_lookup(
+        a0: *mut archive,
+        a1: *mut c_void,
+        a2: Option<unsafe extern "C" fn(*mut c_void, *const c_char, i64) -> i64>,
+        a3: Option<unsafe extern "C" fn(*mut c_void)>,
+    ) -> c_int;
     pub fn archive_write_disk_gid(a0: *mut archive, a1: *const c_char, a2: i64) -> i64;
     pub fn archive_write_disk_uid(a0: *mut archive, a1: *const c_char, a2: i64) -> i64;
     pub fn archive_read_disk_new() -> *mut archive;
     pub fn archive_read_disk_set_symlink_logical(a0: *mut archive) -> c_int;
     pub fn archive_read_disk_set_symlink_physical(a0: *mut archive) -> c_int;
     pub fn archive_read_disk_set_symlink_hybrid(a0: *mut archive) -> c_int;
-    pub fn archive_read_disk_entry_from_file(a0: *mut archive, a1: *mut archive_entry, a2: c_int, a3: *const stat) -> c_int;
+    pub fn archive_read_disk_entry_from_file(
+        a0: *mut archive,
+        a1: *mut archive_entry,
+        a2: c_int,
+        a3: *const stat,
+    ) -> c_int;
     pub fn archive_read_disk_gname(a0: *mut archive, a1: i64) -> *const c_char;
     pub fn archive_read_disk_uname(a0: *mut archive, a1: i64) -> *const c_char;
     pub fn archive_read_disk_set_standard_lookup(a0: *mut archive) -> c_int;
-    pub fn archive_read_disk_set_gname_lookup(a0: *mut archive, a1: *mut c_void, a2: Option<unsafe extern "C" fn(*mut c_void, i64) -> *const c_char>, a3: Option<unsafe extern "C" fn(*mut c_void)>) -> c_int;
-    pub fn archive_read_disk_set_uname_lookup(a0: *mut archive, a1: *mut c_void, a2: Option<unsafe extern "C" fn(*mut c_void, i64) -> *const c_char>, a3: Option<unsafe extern "C" fn(*mut c_void)>) -> c_int;
+    pub fn archive_read_disk_set_gname_lookup(
+        a0: *mut archive,
+        a1: *mut c_void,
+        a2: Option<unsafe extern "C" fn(*mut c_void, i64) -> *const c_char>,
+        a3: Option<unsafe extern "C" fn(*mut c_void)>,
+    ) -> c_int;
+    pub fn archive_read_disk_set_uname_lookup(
+        a0: *mut archive,
+        a1: *mut c_void,
+        a2: Option<unsafe extern "C" fn(*mut c_void, i64) -> *const c_char>,
+        a3: Option<unsafe extern "C" fn(*mut c_void)>,
+    ) -> c_int;
     pub fn archive_read_disk_open(a0: *mut archive, a1: *const c_char) -> c_int;
     pub fn archive_read_disk_open_w(a0: *mut archive, a1: *const wchar_t) -> c_int;
     pub fn archive_read_disk_descend(a0: *mut archive) -> c_int;
@@ -426,7 +577,12 @@ extern "C" {
     pub fn archive_read_disk_current_filesystem_is_remote(a0: *mut archive) -> c_int;
     pub fn archive_read_disk_set_atime_restored(a0: *mut archive) -> c_int;
     pub fn archive_read_disk_set_behavior(a0: *mut archive, a1: c_int) -> c_int;
-    pub fn archive_read_disk_set_matching(a0: *mut archive, a1: *mut archive_match, a2: Option<unsafe extern "C" fn(*mut archive, *mut c_void, *mut archive_entry)>, a3: *mut c_void) -> c_int;
+    pub fn archive_read_disk_set_matching(
+        a0: *mut archive,
+        a1: *mut archive_match,
+        a2: Option<unsafe extern "C" fn(*mut archive, *mut c_void, *mut archive_entry)>,
+        a3: *mut c_void,
+    ) -> c_int;
     pub fn archive_free(a0: *mut archive) -> c_int;
     pub fn archive_filter_count(a0: *mut archive) -> c_int;
     pub fn archive_filter_bytes(a0: *mut archive, a1: c_int) -> i64;
@@ -452,22 +608,58 @@ extern "C" {
     pub fn archive_match_set_inclusion_recursion(a0: *mut archive, a1: c_int) -> c_int;
     pub fn archive_match_exclude_pattern(a0: *mut archive, a1: *const c_char) -> c_int;
     pub fn archive_match_exclude_pattern_w(a0: *mut archive, a1: *const wchar_t) -> c_int;
-    pub fn archive_match_exclude_pattern_from_file(a0: *mut archive, a1: *const c_char, a2: c_int) -> c_int;
-    pub fn archive_match_exclude_pattern_from_file_w(a0: *mut archive, a1: *const wchar_t, a2: c_int) -> c_int;
+    pub fn archive_match_exclude_pattern_from_file(
+        a0: *mut archive,
+        a1: *const c_char,
+        a2: c_int,
+    ) -> c_int;
+    pub fn archive_match_exclude_pattern_from_file_w(
+        a0: *mut archive,
+        a1: *const wchar_t,
+        a2: c_int,
+    ) -> c_int;
     pub fn archive_match_include_pattern(a0: *mut archive, a1: *const c_char) -> c_int;
     pub fn archive_match_include_pattern_w(a0: *mut archive, a1: *const wchar_t) -> c_int;
-    pub fn archive_match_include_pattern_from_file(a0: *mut archive, a1: *const c_char, a2: c_int) -> c_int;
-    pub fn archive_match_include_pattern_from_file_w(a0: *mut archive, a1: *const wchar_t, a2: c_int) -> c_int;
+    pub fn archive_match_include_pattern_from_file(
+        a0: *mut archive,
+        a1: *const c_char,
+        a2: c_int,
+    ) -> c_int;
+    pub fn archive_match_include_pattern_from_file_w(
+        a0: *mut archive,
+        a1: *const wchar_t,
+        a2: c_int,
+    ) -> c_int;
     pub fn archive_match_path_unmatched_inclusions(a0: *mut archive) -> c_int;
-    pub fn archive_match_path_unmatched_inclusions_next(a0: *mut archive, a1: *mut *const c_char) -> c_int;
-    pub fn archive_match_path_unmatched_inclusions_next_w(a0: *mut archive, a1: *mut *const wchar_t) -> c_int;
+    pub fn archive_match_path_unmatched_inclusions_next(
+        a0: *mut archive,
+        a1: *mut *const c_char,
+    ) -> c_int;
+    pub fn archive_match_path_unmatched_inclusions_next_w(
+        a0: *mut archive,
+        a1: *mut *const wchar_t,
+    ) -> c_int;
     pub fn archive_match_time_excluded(a0: *mut archive, a1: *mut archive_entry) -> c_int;
-    pub fn archive_match_include_time(a0: *mut archive_match, a1: c_int, a2: time_t, a3: c_long) -> c_int;
+    pub fn archive_match_include_time(
+        a0: *mut archive_match,
+        a1: c_int,
+        a2: time_t,
+        a3: c_long,
+    ) -> c_int;
     pub fn archive_match_include_date(a0: *mut archive, a1: c_int, a2: *const c_char) -> c_int;
     pub fn archive_match_include_date_w(a0: *mut archive, a1: c_int, a2: *const wchar_t) -> c_int;
-    pub fn archive_match_include_file_time(a0: *mut archive, a1: c_int, a2: *const c_char) -> c_int;
-    pub fn archive_match_include_file_time_w(a0: *mut archive, a1: c_int, a2: *const wchar_t) -> c_int;
-    pub fn archive_match_exclude_entry(a0: *mut archive, a1: c_int, a2: *mut archive_entry) -> c_int;
+    pub fn archive_match_include_file_time(a0: *mut archive, a1: c_int, a2: *const c_char)
+        -> c_int;
+    pub fn archive_match_include_file_time_w(
+        a0: *mut archive,
+        a1: c_int,
+        a2: *const wchar_t,
+    ) -> c_int;
+    pub fn archive_match_exclude_entry(
+        a0: *mut archive,
+        a1: c_int,
+        a2: *mut archive_entry,
+    ) -> c_int;
     pub fn archive_match_owner_excluded(a0: *mut archive, a1: *mut archive_entry) -> c_int;
     pub fn archive_match_include_uid(a0: *mut archive, a1: i64) -> c_int;
     pub fn archive_match_include_gid(a0: *mut archive, a1: i64) -> c_int;
@@ -554,9 +746,19 @@ extern "C" {
     pub fn archive_entry_set_devminor(a0: *mut archive_entry, a1: dev_t);
     pub fn archive_entry_set_filetype(a0: *mut archive_entry, a1: c_uint);
     pub fn archive_entry_set_fflags(a0: *mut archive_entry, a1: c_ulong, a2: c_ulong);
-    pub fn archive_entry_copy_fflags_text(a0: *mut archive_entry, a1: *const c_char) -> *const c_char;
-    pub fn archive_entry_copy_fflags_text_len(a0: *mut archive_entry, a1: *const c_char, a2: usize) -> *const c_char;
-    pub fn archive_entry_copy_fflags_text_w(a0: *mut archive_entry, a1: *const wchar_t) -> *const wchar_t;
+    pub fn archive_entry_copy_fflags_text(
+        a0: *mut archive_entry,
+        a1: *const c_char,
+    ) -> *const c_char;
+    pub fn archive_entry_copy_fflags_text_len(
+        a0: *mut archive_entry,
+        a1: *const c_char,
+        a2: usize,
+    ) -> *const c_char;
+    pub fn archive_entry_copy_fflags_text_w(
+        a0: *mut archive_entry,
+        a1: *const wchar_t,
+    ) -> *const wchar_t;
     pub fn archive_entry_set_gid(a0: *mut archive_entry, a1: i64);
     pub fn archive_entry_set_gname(a0: *mut archive_entry, a1: *const c_char);
     pub fn archive_entry_set_gname_utf8(a0: *mut archive_entry, a1: *const c_char);
@@ -611,26 +813,75 @@ extern "C" {
     pub fn archive_entry_mac_metadata(a0: *mut archive_entry, a1: *mut usize) -> *const c_void;
     pub fn archive_entry_copy_mac_metadata(a0: *mut archive_entry, a1: *const c_void, a2: usize);
     pub fn archive_entry_digest(a0: *mut archive_entry, a1: c_int) -> *const c_uchar;
-    pub fn archive_entry_set_digest(a0: *mut archive_entry, a1: c_int, a2: *const c_uchar) -> c_int;
+    pub fn archive_entry_set_digest(a0: *mut archive_entry, a1: c_int, a2: *const c_uchar)
+        -> c_int;
     pub fn archive_entry_acl_clear(a0: *mut archive_entry);
-    pub fn archive_entry_acl_add_entry(a0: *mut archive_entry, a1: c_int, a2: c_int, a3: c_int, a4: c_int, a5: *const c_char) -> c_int;
-    pub fn archive_entry_acl_add_entry_w(a0: *mut archive_entry, a1: c_int, a2: c_int, a3: c_int, a4: c_int, a5: *const wchar_t) -> c_int;
+    pub fn archive_entry_acl_add_entry(
+        a0: *mut archive_entry,
+        a1: c_int,
+        a2: c_int,
+        a3: c_int,
+        a4: c_int,
+        a5: *const c_char,
+    ) -> c_int;
+    pub fn archive_entry_acl_add_entry_w(
+        a0: *mut archive_entry,
+        a1: c_int,
+        a2: c_int,
+        a3: c_int,
+        a4: c_int,
+        a5: *const wchar_t,
+    ) -> c_int;
     pub fn archive_entry_acl_reset(a0: *mut archive_entry, a1: c_int) -> c_int;
-    pub fn archive_entry_acl_next(a0: *mut archive_entry, a1: c_int, a2: *mut c_int, a3: *mut c_int, a4: *mut c_int, a5: *mut c_int, a6: *mut *const c_char) -> c_int;
-    pub fn archive_entry_acl_to_text_w(a0: *mut archive_entry, a1: *mut isize, a2: c_int) -> *mut wchar_t;
-    pub fn archive_entry_acl_to_text(a0: *mut archive_entry, a1: *mut isize, a2: c_int) -> *mut c_char;
-    pub fn archive_entry_acl_from_text_w(a0: *mut archive_entry, a1: *const wchar_t, a2: c_int) -> c_int;
-    pub fn archive_entry_acl_from_text(a0: *mut archive_entry, a1: *const c_char, a2: c_int) -> c_int;
+    pub fn archive_entry_acl_next(
+        a0: *mut archive_entry,
+        a1: c_int,
+        a2: *mut c_int,
+        a3: *mut c_int,
+        a4: *mut c_int,
+        a5: *mut c_int,
+        a6: *mut *const c_char,
+    ) -> c_int;
+    pub fn archive_entry_acl_to_text_w(
+        a0: *mut archive_entry,
+        a1: *mut isize,
+        a2: c_int,
+    ) -> *mut wchar_t;
+    pub fn archive_entry_acl_to_text(
+        a0: *mut archive_entry,
+        a1: *mut isize,
+        a2: c_int,
+    ) -> *mut c_char;
+    pub fn archive_entry_acl_from_text_w(
+        a0: *mut archive_entry,
+        a1: *const wchar_t,
+        a2: c_int,
+    ) -> c_int;
+    pub fn archive_entry_acl_from_text(
+        a0: *mut archive_entry,
+        a1: *const c_char,
+        a2: c_int,
+    ) -> c_int;
     pub fn archive_entry_acl_text_w(a0: *mut archive_entry, a1: c_int) -> *const wchar_t;
     pub fn archive_entry_acl_text(a0: *mut archive_entry, a1: c_int) -> *const c_char;
     pub fn archive_entry_acl_types(a0: *mut archive_entry) -> c_int;
     pub fn archive_entry_acl_count(a0: *mut archive_entry, a1: c_int) -> c_int;
     pub fn archive_entry_acl(a0: *mut archive_entry) -> *mut archive_acl;
     pub fn archive_entry_xattr_clear(a0: *mut archive_entry);
-    pub fn archive_entry_xattr_add_entry(a0: *mut archive_entry, a1: *const c_char, a2: *const c_void, a3: usize);
+    pub fn archive_entry_xattr_add_entry(
+        a0: *mut archive_entry,
+        a1: *const c_char,
+        a2: *const c_void,
+        a3: usize,
+    );
     pub fn archive_entry_xattr_count(a0: *mut archive_entry) -> c_int;
     pub fn archive_entry_xattr_reset(a0: *mut archive_entry) -> c_int;
-    pub fn archive_entry_xattr_next(a0: *mut archive_entry, a1: *mut *const c_char, a2: *mut *const c_void, a3: *mut usize) -> c_int;
+    pub fn archive_entry_xattr_next(
+        a0: *mut archive_entry,
+        a1: *mut *const c_char,
+        a2: *mut *const c_void,
+        a3: *mut usize,
+    ) -> c_int;
     pub fn archive_entry_sparse_clear(a0: *mut archive_entry);
     pub fn archive_entry_sparse_add_entry(a0: *mut archive_entry, a1: i64, a2: i64);
     pub fn archive_entry_sparse_count(a0: *mut archive_entry) -> c_int;
@@ -639,6 +890,13 @@ extern "C" {
     pub fn archive_entry_linkresolver_new() -> *mut archive_entry_linkresolver;
     pub fn archive_entry_linkresolver_set_strategy(a0: *mut archive_entry_linkresolver, a1: c_int);
     pub fn archive_entry_linkresolver_free(a0: *mut archive_entry_linkresolver);
-    pub fn archive_entry_linkify(a0: *mut archive_entry_linkresolver, a1: *mut *mut archive_entry, a2: *mut *mut archive_entry);
-    pub fn archive_entry_partial_links(a0: *mut archive_entry_linkresolver, a1: *mut c_uint) -> *mut archive_entry;
+    pub fn archive_entry_linkify(
+        a0: *mut archive_entry_linkresolver,
+        a1: *mut *mut archive_entry,
+        a2: *mut *mut archive_entry,
+    );
+    pub fn archive_entry_partial_links(
+        a0: *mut archive_entry_linkresolver,
+        a1: *mut c_uint,
+    ) -> *mut archive_entry;
 }

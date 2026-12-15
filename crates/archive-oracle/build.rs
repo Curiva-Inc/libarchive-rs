@@ -29,16 +29,18 @@ fn find(rel: &str, env: &str, ws: &Path) -> PathBuf {
             return c.clone();
         }
     }
-    panic!(
-        "{rel} not found (looked in {cands:?}); run `cargo xtask fetch-oracle` or set {env}"
-    );
+    panic!("{rel} not found (looked in {cands:?}); run `cargo xtask fetch-oracle` or set {env}");
 }
 
 fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let ws = manifest.join("../..").canonicalize().unwrap();
     let src = find("oracle/libarchive", "LIBARCHIVE_RS_ORACLE_SRC", &ws);
-    let inc = find("third_party/include", "LIBARCHIVE_RS_THIRD_PARTY_INCLUDE", &ws);
+    let inc = find(
+        "third_party/include",
+        "LIBARCHIVE_RS_THIRD_PARTY_INCLUDE",
+        &ws,
+    );
     let cfg = manifest.join("config");
     let list = std::fs::read_to_string(cfg.join("lists/archive_static.txt")).unwrap();
 

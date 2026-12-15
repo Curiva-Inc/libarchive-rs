@@ -35,18 +35,22 @@ struct Opts {
     retry: bool,
     keep: bool,
     locales: bool,
+    locpath: Option<PathBuf>,
 }
 
 fn parse(args: &[String]) -> Res<Opts> {
     let mut o = Opts {
         lib: Lib::COracle,
         suites: Suite::ALL.to_vec(),
-        jobs: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4),
+        jobs: std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4),
         only: Vec::new(),
         timeout: 300,
         retry: true,
         keep: false,
         locales: true,
+        locpath: None,
     };
     let mut i = 0;
     let val = |i: &mut usize, name: &str| -> Res<String> {
@@ -68,13 +72,27 @@ fn parse(args: &[String]) -> Res<Opts> {
                     Suite::ALL.to_vec()
                 } else {
                     v.split(',')
-                        .map(|s| Suite::parse(s).ok_or(format!("--suite: unknown {s:?} (libarchive|tar|cpio|cat|unzip|all)")))
+                        .map(|s| {
+                            Suite::parse(s).ok_or(format!(
+                                "--suite: unknown {s:?} (libarchive|tar|cpio|cat|unzip|all)"
+                            ))
+                        })
                         .collect::<Res<Vec<_>>>()?
                 };
             }
-            "--jobs" | "-j" => o.jobs = val(&mut i, "--jobs")?.parse().map_err(|e| format!("--jobs: {e}"))?,
-            "--only" => o.only.extend(val(&mut i, "--only")?.split(',').map(String::from)),
-            "--timeout" => o.timeout = val(&mut i, "--timeout")?.parse().map_err(|e| format!("--timeout: {e}"))?,
+            "--jobs" | "-j" => {
+                o.jobs = val(&mut i, "--jobs")?
+                    .parse()
+                    .map_err(|e| format!("--jobs: {e}"))?
+            }
+            "--only" => o
+                .only
+                .extend(val(&mut i, "--only")?.split(',').map(String::from)),
+            "--timeout" => {
+                o.timeout = val(&mut i, "--timeout")?
+                    .parse()
+                    .map_err(|e| format!("--timeout: {e}"))?
+            }
             "--no-retry" => o.retry = false,
             "--keep" => o.keep = true,
             "--no-locales" => o.locales = false,
@@ -107,11 +125,15 @@ fn glob_match(p: &str, t: &str) -> bool {
 }
 
 pub fn run(args: &[String]) -> Res<u8> {
-    let o = parse(args)?;
+    let mut o = parse(args)?;
     let env = Env::locate()?;
     let mut any_fail = false;
-    let locpath = if o.locales { ensure_locales(&env) } else { None };
-    LOCALES_USED.store(usize::from(locpath.is_some()), Ordering::Relaxed);
+    o.locpath = if o.locales {
+        ensure_locales(&env)
+    } else {
+        None
+    };
+    LOCALES_USED.store(usize::from(o.locpath.is_some()), Ordering::Relaxed);
 
     // Library under test.
     let (lib_link, rust_tools) = match o.lib {
@@ -127,7 +149,12 @@ pub fn run(args: &[String]) -> Res<u8> {
         let runner = link_test_runner(&env, s, o.lib.name(), &lib_link, o.jobs)?;
         let program: Option<PathBuf> = match (s.tool(), o.lib) {
             (None, _) => None,
-            (Some(_), Lib::COracle) => Some(build_c_tool(&env, s, &c_oracle_link(&env.build.join("c-oracle/libarchive.a")), o.jobs)?),
+            (Some(_), Lib::COracle) => Some(build_c_tool(
+                &env,
+                s,
+                &c_oracle_link(&env.build.join("c-oracle/libarchive.a")),
+                o.jobs,
+            )?),
             (Some(t), Lib::Rust) => {
                 let p = rust_tools.as_ref().and_then(|d: &PathBuf| {
                     let p = d.join(t);
@@ -137,7 +164,13 @@ pub fn run(args: &[String]) -> Res<u8> {
                     Some(p) => Some(p),
                     None => {
                         println!("SKIPSUITE {}: Rust tool binary `{t}` not built yet (crates/{t} absent or not a bin)", s.name());
-                        write_json(&env, s, o.lib, &[], Some(&format!("Rust tool binary `{t}` not available")))?;
+                        write_json(
+                            &env,
+                            s,
+                            o.lib,
+                            &[],
+                            Some(&format!("Rust tool binary `{t}` not available")),
+                        )?;
                         any_fail = true;
                         continue;
                     }
@@ -148,10 +181,14 @@ pub fn run(args: &[String]) -> Res<u8> {
         if !o.only.is_empty() {
             names.retain(|n| o.only.iter().any(|p| glob_match(p, n)));
             if names.is_empty() {
-                return Err(format!("--only {:?} matches no test in suite {}", o.only, s.name()));
+                return Err(format!(
+                    "--only {:?} matches no test in suite {}",
+                    o.only,
+                    s.name()
+                ));
             }
         }
-        let results = run_suite(&env, &locpath, s, o.lib, &runner, program.as_deref(), &names, &o)?;
+        let results = run_suite(&env, s, o.lib, &runner, program.as_deref(), &names, &o)?;
         let (mut p, mut f, mut k, mut t) = (0, 0, 0, 0);
         for r in &results {
             match r.status {
@@ -160,7 +197,11 @@ pub fn run(args: &[String]) -> Res<u8> {
                 "TIMEOUT" => t += 1,
                 _ => f += 1,
             }
-            let extra = if r.retried { " (passed/failed on serial retry)" } else { "" };
+            let extra = if r.retried {
+                " (passed/failed on serial retry)"
+            } else {
+                ""
+            };
             println!("{:<7}{:<56}{:>7.2}s{}", r.status, r.name, r.secs, extra);
             if r.status != "PASS" && !r.detail.is_empty() {
                 println!("         -> {}", r.detail.lines().next().unwrap_or(""));
@@ -207,8 +248,14 @@ fn rust_link(env: &Env, suites: &[Suite]) -> Res<(LibLink, Option<PathBuf>)> {
     exec(&mut c)?;
     let rel = env.root.join("target/release");
     let mut args = Vec::new();
-    let stat = ["libarchive_capi.a", "libarchive.a"].iter().map(|n| rel.join(n)).find(|p| p.exists());
-    let dynl = ["libarchive_capi.so", "libarchive.so"].iter().map(|n| rel.join(n)).find(|p| p.exists());
+    let stat = ["libarchive_capi.a", "libarchive.a"]
+        .iter()
+        .map(|n| rel.join(n))
+        .find(|p| p.exists());
+    let dynl = ["libarchive_capi.so", "libarchive.so"]
+        .iter()
+        .map(|n| rel.join(n))
+        .find(|p| p.exists());
     match (stat, dynl) {
         (Some(a), _) => {
             args.push(a.display().to_string());
@@ -218,14 +265,22 @@ fn rust_link(env: &Env, suites: &[Suite]) -> Res<(LibLink, Option<PathBuf>)> {
             args.push(so.display().to_string());
             args.push(format!("-Wl,-rpath,{}", rel.display()));
         }
-        _ => return Err(format!("--lib rust: no libarchive_capi.{{a,so}} in {}", rel.display())),
+        _ => {
+            return Err(format!(
+                "--lib rust: no libarchive_capi.{{a,so}} in {}",
+                rel.display()
+            ))
+        }
+    }
+    // Escape hatch for experiments (e.g. smoke-testing the harness with a stand-in library).
+    if let Ok(x) = std::env::var("ARCHIVE_RS_EXTRA_LDFLAGS") {
+        args.extend(x.split_whitespace().map(String::from));
     }
     Ok((LibLink { args }, Some(rel)))
 }
 
 fn run_suite(
     env: &Env,
-    locpath: &Option<PathBuf>,
     s: Suite,
     lib: Lib,
     runner: &Path,
@@ -234,11 +289,16 @@ fn run_suite(
     o: &Opts,
 ) -> Res<Vec<TestResult>> {
     let refdir = env.src.join(s.test_dir());
-    let rundir = env.root.join("out-upstream/run").join(lib.name()).join(s.name());
+    let rundir = env
+        .root
+        .join("out-upstream/run")
+        .join(lib.name())
+        .join(s.name());
     let _ = fs::remove_dir_all(&rundir);
     fs::create_dir_all(&rundir).map_err(|e| e.to_string())?;
-    let queue: Arc<Mutex<Vec<(usize, String)>>> =
-        Arc::new(Mutex::new(names.iter().cloned().enumerate().rev().collect()));
+    let queue: Arc<Mutex<Vec<(usize, String)>>> = Arc::new(Mutex::new(
+        names.iter().cloned().enumerate().rev().collect(),
+    ));
     let results: Arc<Mutex<Vec<(usize, TestResult)>>> = Arc::new(Mutex::new(Vec::new()));
     let done = Arc::new(AtomicUsize::new(0));
     let total = names.len();
@@ -249,7 +309,7 @@ fn run_suite(
         rundir: rundir.clone(),
         timeout: o.timeout,
         keep: o.keep,
-        locpath: locpath.clone(),
+        locpath: o.locpath.clone(),
     });
     let mut hs = Vec::new();
     for _ in 0..o.jobs.min(total.max(1)) {
@@ -273,7 +333,9 @@ fn run_suite(
     let mut out: Vec<TestResult> = res.into_iter().map(|x| x.1).collect();
     if o.retry {
         // Tests that failed under parallel load get one serial retry; the serial result is final.
-        let bad: Vec<usize> = (0..out.len()).filter(|&i| matches!(out[i].status, "FAIL" | "TIMEOUT")).collect();
+        let bad: Vec<usize> = (0..out.len())
+            .filter(|&i| matches!(out[i].status, "FAIL" | "TIMEOUT"))
+            .collect();
         if !bad.is_empty() {
             eprintln!("  retrying {} failed test(s) serially", bad.len());
         }
@@ -301,10 +363,19 @@ impl OneTest {
         let dir = self.rundir.join(format!("{name}.{tag}"));
         let _ = fs::remove_dir_all(&dir);
         if let Err(e) = fs::create_dir_all(&dir) {
-            return TestResult { name: name.into(), status: "FAIL", secs: 0.0, detail: format!("mkdir: {e}"), retried: false };
+            return TestResult {
+                name: name.into(),
+                status: "FAIL",
+                secs: 0.0,
+                detail: format!("mkdir: {e}"),
+                retried: false,
+            };
         }
         let mut c = Command::new("timeout");
-        c.arg("-s").arg("KILL").arg(self.timeout.to_string()).arg(&self.runner);
+        c.arg("-s")
+            .arg("KILL")
+            .arg(self.timeout.to_string())
+            .arg(&self.runner);
         c.arg("-vv").arg("-s").arg("-r").arg(&self.refdir);
         if let Some(p) = &self.program {
             c.arg("-p").arg(p);
@@ -328,7 +399,10 @@ impl OneTest {
                 match o.status.code() {
                     Some(0) => ("PASS", String::new()),
                     Some(2) => ("SKIP", skip_reason(&text)),
-                    Some(137) | None => ("TIMEOUT", format!("killed after {}s (or signal)", self.timeout)),
+                    Some(137) | None => (
+                        "TIMEOUT",
+                        format!("killed after {}s (or signal)", self.timeout),
+                    ),
                     Some(_) => ("FAIL", first_failure(&text)),
                 }
             }
@@ -336,7 +410,13 @@ impl OneTest {
         if status == "PASS" && !self.keep {
             let _ = fs::remove_dir_all(&dir);
         }
-        TestResult { name: name.into(), status, secs, detail, retried: false }
+        TestResult {
+            name: name.into(),
+            status,
+            secs,
+            detail,
+            retried: false,
+        }
     }
 }
 
@@ -387,11 +467,19 @@ fn ensure_locales(env: &Env) -> Option<PathBuf> {
 
 fn first_failure(text: &str) -> String {
     for l in text.lines() {
-        if l.contains("Assertion failed") || l.contains(": Assertion") || l.contains("failed") && l.contains(".c:") {
+        if l.contains("Assertion failed")
+            || l.contains(": Assertion")
+            || l.contains("failed") && l.contains(".c:")
+        {
             return l.trim().to_string();
         }
     }
-    text.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim().to_string()
+    text.lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("")
+        .trim()
+        .to_string()
 }
 
 fn write_json(env: &Env, s: Suite, lib: Lib, rs: &[TestResult], err: Option<&str>) -> Res<()> {
@@ -400,14 +488,25 @@ fn write_json(env: &Env, s: Suite, lib: Lib, rs: &[TestResult], err: Option<&str
     let cnt = |st: &str| rs.iter().filter(|r| r.status == st).count();
     let mut j = String::new();
     j.push_str("{\n");
-    j.push_str(&format!("  \"suite\": \"{}\",\n  \"lib\": \"{}\",\n", s.name(), lib.name()));
-    j.push_str(&format!("  \"locales_built\": {},\n", LOCALES_USED.load(Ordering::Relaxed)));
+    j.push_str(&format!(
+        "  \"suite\": \"{}\",\n  \"lib\": \"{}\",\n",
+        s.name(),
+        lib.name()
+    ));
+    j.push_str(&format!(
+        "  \"locales_built\": {},\n",
+        LOCALES_USED.load(Ordering::Relaxed)
+    ));
     j.push_str("  \"libarchive_commit\": \"d114ceee6de08a7a60ff1209492ba38bf9436f79\",\n");
     j.push_str(&format!(
         "  \"env\": {{\"LANG\": \"{}\", \"LC_ALL\": \"{}\", \"uid\": \"{}\"}},\n",
         json_escape(&std::env::var("LANG").unwrap_or_default()),
         json_escape(&std::env::var("LC_ALL").unwrap_or_default()),
-        json_escape(&output(Command::new("id").arg("-u")).unwrap_or_default().trim().to_string())
+        json_escape(
+            output(Command::new("id").arg("-u"))
+                .unwrap_or_default()
+                .trim()
+        )
     ));
     if let Some(e) = err {
         j.push_str(&format!("  \"error\": \"{}\",\n", json_escape(e)));

@@ -13,7 +13,12 @@ fn cstr_s(s: &str) -> CString {
     cs(s.as_bytes())
 }
 
-unsafe extern "C" fn sink(_a: *mut archive, cd: *mut c_void, buf: *const c_void, len: usize) -> isize {
+unsafe extern "C" fn sink(
+    _a: *mut archive,
+    cd: *mut c_void,
+    buf: *const c_void,
+    len: usize,
+) -> isize {
     // SAFETY: `cd` is the `&mut Vec<u8>` passed to archive_write_open2; `buf` has `len` bytes.
     let v = &mut *(cd as *mut Vec<u8>);
     if len != 0 {
@@ -122,20 +127,40 @@ pub fn write_archive(entries: &[EntrySpec], opts: &WriteOptions) -> WriteReport 
                 rc
             }};
         }
-        chk!(format!("set_format_by_name {}", opts.format), None, archive_write_set_format_by_name(a, cstr_s(&opts.format).as_ptr()));
+        chk!(
+            format!("set_format_by_name {}", opts.format),
+            None,
+            archive_write_set_format_by_name(a, cstr_s(&opts.format).as_ptr())
+        );
         rep.format_code = archive_format(a);
         rep.format_name = cstr(archive_format_name(a));
         for f in &opts.filters {
-            chk!(format!("add_filter_by_name {f}"), None, archive_write_add_filter_by_name(a, cstr_s(f).as_ptr()));
+            chk!(
+                format!("add_filter_by_name {f}"),
+                None,
+                archive_write_add_filter_by_name(a, cstr_s(f).as_ptr())
+            );
         }
         if let Some(p) = &opts.passphrase {
-            chk!("set_passphrase", None, archive_write_set_passphrase(a, cstr_s(p).as_ptr()));
+            chk!(
+                "set_passphrase",
+                None,
+                archive_write_set_passphrase(a, cstr_s(p).as_ptr())
+            );
         }
         for o in &opts.options {
-            chk!(format!("set_options {o}"), None, archive_write_set_options(a, cstr_s(o).as_ptr()));
+            chk!(
+                format!("set_options {o}"),
+                None,
+                archive_write_set_options(a, cstr_s(o).as_ptr())
+            );
         }
         let opt3 = |m: &Option<String>, o: &str, v: &Option<String>| {
-            (m.as_ref().map(|s| cstr_s(s)), cstr_s(o), v.as_ref().map(|s| cstr_s(s)))
+            (
+                m.as_ref().map(|s| cstr_s(s)),
+                cstr_s(o),
+                v.as_ref().map(|s| cstr_s(s)),
+            )
         };
         for (m, o, v) in &opts.format_options {
             let (m_, o_, v_) = opt3(m, o, v);
@@ -164,16 +189,31 @@ pub fn write_archive(entries: &[EntrySpec], opts: &WriteOptions) -> WriteReport 
             );
         }
         if let Some(n) = opts.bytes_per_block {
-            chk!("set_bytes_per_block", None, archive_write_set_bytes_per_block(a, n));
+            chk!(
+                "set_bytes_per_block",
+                None,
+                archive_write_set_bytes_per_block(a, n)
+            );
         }
         if let Some(n) = opts.bytes_in_last_block {
-            chk!("set_bytes_in_last_block", None, archive_write_set_bytes_in_last_block(a, n));
+            chk!(
+                "set_bytes_in_last_block",
+                None,
+                archive_write_set_bytes_in_last_block(a, n)
+            );
         }
         let open_rc = if let Some(cap) = opts.memory_cap {
             mem_buf = vec![0u8; cap];
             archive_write_open_memory(a, mem_buf.as_mut_ptr() as *mut c_void, cap, &mut mem_used)
         } else {
-            archive_write_open2(a, &mut out as *mut Vec<u8> as *mut c_void, None, Some(sink), None, None)
+            archive_write_open2(
+                a,
+                &mut out as *mut Vec<u8> as *mut c_void,
+                None,
+                Some(sink),
+                None,
+                None,
+            )
         };
         let opened = chk!("open", None, open_rc) == ARCHIVE_OK;
         if opened {
@@ -181,7 +221,8 @@ pub fn write_archive(entries: &[EntrySpec], opts: &WriteOptions) -> WriteReport 
                 let e = build_entry(s);
                 let rc = archive_write_header(a, e);
                 if rc != ARCHIVE_OK {
-                    rep.errors.push(("write_header".to_string(), Some(i), status(a, rc)));
+                    rep.errors
+                        .push(("write_header".to_string(), Some(i), status(a, rc)));
                 }
                 if rc == ARCHIVE_FATAL {
                     archive_entry_free(e);
@@ -190,16 +231,29 @@ pub fn write_archive(entries: &[EntrySpec], opts: &WriteOptions) -> WriteReport 
                 if (rc == ARCHIVE_OK || rc == ARCHIVE_WARN) && !s.data.is_empty() {
                     match s.write_mode {
                         WriteMode::Whole => {
-                            let r = archive_write_data(a, s.data.as_ptr() as *const c_void, s.data.len());
+                            let r = archive_write_data(
+                                a,
+                                s.data.as_ptr() as *const c_void,
+                                s.data.len(),
+                            );
                             if r < 0 {
-                                rep.errors.push(("write_data".to_string(), Some(i), status(a, r as i32)));
+                                rep.errors.push((
+                                    "write_data".to_string(),
+                                    Some(i),
+                                    status(a, r as i32),
+                                ));
                             }
                         }
                         WriteMode::Chunked(n) => {
                             for ch in s.data.chunks(n.max(1)) {
-                                let r = archive_write_data(a, ch.as_ptr() as *const c_void, ch.len());
+                                let r =
+                                    archive_write_data(a, ch.as_ptr() as *const c_void, ch.len());
                                 if r < 0 {
-                                    rep.errors.push(("write_data".to_string(), Some(i), status(a, r as i32)));
+                                    rep.errors.push((
+                                        "write_data".to_string(),
+                                        Some(i),
+                                        status(a, r as i32),
+                                    ));
                                     break;
                                 }
                             }
@@ -216,7 +270,11 @@ pub fn write_archive(entries: &[EntrySpec], opts: &WriteOptions) -> WriteReport 
                                 );
                                 pos += l;
                                 if r < 0 {
-                                    rep.errors.push(("write_data_block".to_string(), Some(i), status(a, r as i32)));
+                                    rep.errors.push((
+                                        "write_data_block".to_string(),
+                                        Some(i),
+                                        status(a, r as i32),
+                                    ));
                                     break;
                                 }
                             }
@@ -225,7 +283,8 @@ pub fn write_archive(entries: &[EntrySpec], opts: &WriteOptions) -> WriteReport 
                 }
                 let fr = archive_write_finish_entry(a);
                 if fr != ARCHIVE_OK {
-                    rep.errors.push(("finish_entry".to_string(), Some(i), status(a, fr)));
+                    rep.errors
+                        .push(("finish_entry".to_string(), Some(i), status(a, fr)));
                 }
                 archive_entry_free(e);
                 if fr == ARCHIVE_FATAL {

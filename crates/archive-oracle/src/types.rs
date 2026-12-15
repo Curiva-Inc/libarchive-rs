@@ -22,7 +22,12 @@ impl Deref for Bytes {
 impl fmt::Debug for Bytes {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.0.len() > 96 {
-            write!(f, "b{:?}..(+{} bytes)", String::from_utf8_lossy(&self.0[..96]), self.0.len() - 96)
+            write!(
+                f,
+                "b{:?}..(+{} bytes)",
+                String::from_utf8_lossy(&self.0[..96]),
+                self.0.len() - 96
+            )
         } else {
             write!(f, "b{:?}", String::from_utf8_lossy(&self.0))
         }
@@ -394,7 +399,9 @@ impl ReadReport {
     /// is in the TAR family (an inode carried explicitly by a pax header is lost too).
     pub fn mask_tar_synthetic_ino(mut self) -> Self {
         for e in &mut self.entries {
-            if (e.format_code as i64 & ffi::ARCHIVE_FORMAT_BASE_MASK as i64) == ffi::ARCHIVE_FORMAT_TAR as i64 {
+            if (e.format_code as i64 & ffi::ARCHIVE_FORMAT_BASE_MASK as i64)
+                == ffi::ARCHIVE_FORMAT_TAR as i64
+            {
                 e.entry.ino = None;
             }
         }

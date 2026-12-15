@@ -8,14 +8,20 @@ use archive_oracle::*;
 
 fn tiny_tar() -> (Vec<EntrySpec>, WriteReport) {
     let mut f = EntrySpec::file("dir/hello.txt", b"hello, oracle\n");
-    f.mtime = Some(Timespec { sec: 1_700_000_000, nsec: 0 });
+    f.mtime = Some(Timespec {
+        sec: 1_700_000_000,
+        nsec: 0,
+    });
     f.uid = 1000;
     f.gid = 100;
     f.uname = Some("alice".into());
     f.gname = Some("staff".into());
     f.perm = 0o640;
     let mut d = EntrySpec::dir("dir/");
-    d.mtime = Some(Timespec { sec: 1_700_000_000, nsec: 0 });
+    d.mtime = Some(Timespec {
+        sec: 1_700_000_000,
+        nsec: 0,
+    });
     let l = EntrySpec::symlink("dir/link", "hello.txt");
     let entries = vec![d, f, l];
     let w = write_archive(&entries, &WriteOptions::new("ustar"));
@@ -35,7 +41,11 @@ fn oracle_reads_back_what_oracle_wrote() {
     assert!(r.setup_errors.is_empty(), "{:?}", r.setup_errors);
     assert_eq!(r.entries.len(), 3);
 
-    let names: Vec<_> = r.entries.iter().map(|e| e.entry.pathname.mbs.clone().unwrap().lossy()).collect();
+    let names: Vec<_> = r
+        .entries
+        .iter()
+        .map(|e| e.entry.pathname.mbs.clone().unwrap().lossy())
+        .collect();
     assert_eq!(names, ["dir/", "dir/hello.txt", "dir/link"]);
 
     let file = &r.entries[1];
@@ -46,9 +56,18 @@ fn oracle_reads_back_what_oracle_wrote() {
     assert_eq!(file.entry.uid, 1000);
     assert_eq!(file.entry.gid, 100);
     assert_eq!(file.entry.uname.mbs.as_deref(), Some(&b"alice"[..]));
-    assert_eq!(file.entry.mtime, Some(Timespec { sec: 1_700_000_000, nsec: 0 }));
+    assert_eq!(
+        file.entry.mtime,
+        Some(Timespec {
+            sec: 1_700_000_000,
+            nsec: 0
+        })
+    );
     assert_eq!(file.data, b"hello, oracle\n");
-    assert_eq!(file.format_name.as_deref(), Some(&b"POSIX ustar format"[..]));
+    assert_eq!(
+        file.format_name.as_deref(),
+        Some(&b"POSIX ustar format"[..])
+    );
 
     let link = &r.entries[2];
     assert_eq!(link.entry.filetype, AE_IFLNK as u32);
@@ -63,9 +82,19 @@ fn whole_buffer_and_tiny_chunks_agree() {
     // The C tar reader numbers entries from a process-global counter: mask it before comparing.
     // Block boundaries of `DataMode::Blocks` legitimately follow the input chunking, so compare the
     // reassembled `archive_read_data` stream instead.
-    let base = ReadOptions { data_mode: DataMode::Read(4096), ..Default::default() };
+    let base = ReadOptions {
+        data_mode: DataMode::Read(4096),
+        ..Default::default()
+    };
     let whole = read_archive(&w.bytes, &base).mask_tar_synthetic_ino();
-    let chunked = read_archive(&w.bytes, &ReadOptions { chunk_size: Some(7), ..base }).mask_tar_synthetic_ino();
+    let chunked = read_archive(
+        &w.bytes,
+        &ReadOptions {
+            chunk_size: Some(7),
+            ..base
+        },
+    )
+    .mask_tar_synthetic_ino();
     assert_reports_equal("whole vs 7-byte chunks", &whole, &chunked);
 }
 

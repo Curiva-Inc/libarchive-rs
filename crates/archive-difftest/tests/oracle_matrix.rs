@@ -10,11 +10,20 @@ fn sample() -> Vec<EntrySpec> {
         big.extend_from_slice(format!("line {i} of the oracle sample file\n").as_bytes());
     }
     let mut a = EntrySpec::file("a.txt", b"alpha\n");
-    a.mtime = Some(Timespec { sec: 1_600_000_000, nsec: 0 });
+    a.mtime = Some(Timespec {
+        sec: 1_600_000_000,
+        nsec: 0,
+    });
     let mut b = EntrySpec::file("sub/b.bin", &big);
-    b.mtime = Some(Timespec { sec: 1_600_000_001, nsec: 0 });
+    b.mtime = Some(Timespec {
+        sec: 1_600_000_001,
+        nsec: 0,
+    });
     let mut d = EntrySpec::dir("sub/");
-    d.mtime = Some(Timespec { sec: 1_600_000_002, nsec: 0 });
+    d.mtime = Some(Timespec {
+        sec: 1_600_000_002,
+        nsec: 0,
+    });
     vec![a, d, b]
 }
 
@@ -22,7 +31,10 @@ fn roundtrip(fmt: &str, filters: &[&str]) -> Result<(), String> {
     let entries = sample();
     // Default tar-style padding of the last block to 10240 bytes makes the C zstd *reader* fail on the
     // trailing zeros ("Truncated tar archive"), so filtered writes use bytes_in_last_block=1 as bsdtar does.
-    let mut wo = WriteOptions { bytes_in_last_block: Some(1), ..WriteOptions::new(fmt) };
+    let mut wo = WriteOptions {
+        bytes_in_last_block: Some(1),
+        ..WriteOptions::new(fmt)
+    };
     for f in filters {
         wo = wo.filter(f);
     }
@@ -34,8 +46,11 @@ fn roundtrip(fmt: &str, filters: &[&str]) -> Result<(), String> {
     if r.end.code != ARCHIVE_EOF {
         return Err(format!("read end {:?} setup {:?}", r.end, r.setup_errors));
     }
-    let want: Vec<(&str, &[u8])> =
-        entries.iter().filter(|e| e.filetype == AE_IFREG as u32).map(|e| (e.pathname.as_ref().unwrap().as_str_lossy(), &e.data[..])).collect();
+    let want: Vec<(&str, &[u8])> = entries
+        .iter()
+        .filter(|e| e.filetype == AE_IFREG as u32)
+        .map(|e| (e.pathname.as_ref().unwrap().as_str_lossy(), &e.data[..]))
+        .collect();
     let got: Vec<(String, &[u8])> = r
         .entries
         .iter()
@@ -48,11 +63,19 @@ fn roundtrip(fmt: &str, filters: &[&str]) -> Result<(), String> {
     for ((gn, gd), (wn, wd)) in got.iter().zip(want.iter()) {
         let gn = gn.trim_start_matches("./");
         if gn != *wn || gd != wd {
-            return Err(format!("entry mismatch {gn} ({} bytes) vs {wn} ({} bytes)", gd.len(), wd.len()));
+            return Err(format!(
+                "entry mismatch {gn} ({} bytes) vs {wn} ({} bytes)",
+                gd.len(),
+                wd.len()
+            ));
         }
     }
     // the filter chain must be what we asked for (innermost last)
-    let names: Vec<_> = r.filters.iter().filter_map(|f| f.1.as_ref().map(|b| b.lossy())).collect();
+    let names: Vec<_> = r
+        .filters
+        .iter()
+        .filter_map(|f| f.1.as_ref().map(|b| b.lossy()))
+        .collect();
     if names.len() < filters.iter().filter(|f| **f != "none").count() {
         return Err(format!("filters read back {names:?}, wrote {filters:?}"));
     }
@@ -71,7 +94,10 @@ impl AsStrLossy for Bytes {
 #[test]
 fn formats_roundtrip_uncompressed() {
     let mut bad = Vec::new();
-    for fmt in ["pax", "ustar", "gnutar", "v7tar", "zip", "7zip", "cpio", "newc", "odc", "bin", "arbsd", "arsvr4", "iso9660", "mtree"] {
+    for fmt in [
+        "pax", "ustar", "gnutar", "v7tar", "zip", "7zip", "cpio", "newc", "odc", "bin", "arbsd",
+        "arsvr4", "iso9660", "mtree",
+    ] {
         // ar and iso9660 cannot hold the nested sample names; they get their own flat sample below.
         if matches!(fmt, "arbsd" | "arsvr4" | "iso9660" | "mtree") {
             continue;
@@ -86,7 +112,18 @@ fn formats_roundtrip_uncompressed() {
 #[test]
 fn every_filter_roundtrips_through_pax() {
     let mut bad = Vec::new();
-    for f in ["gzip", "bzip2", "xz", "lzma", "lz4", "zstd", "compress", "lzip", "uuencode", "b64encode"] {
+    for f in [
+        "gzip",
+        "bzip2",
+        "xz",
+        "lzma",
+        "lz4",
+        "zstd",
+        "compress",
+        "lzip",
+        "uuencode",
+        "b64encode",
+    ] {
         // reading back b64encode output is not supported by libarchive (write-only filter)
         if f == "b64encode" {
             let w = write_archive(&sample(), &WriteOptions::new("pax").filter(f));
@@ -126,7 +163,11 @@ fn zip_and_7zip_methods_roundtrip() {
         }
         let r = read_archive(&w.bytes, &ReadOptions::default());
         let ok = r.end.code == ARCHIVE_EOF
-            && r.entries.iter().filter(|e| e.entry.filetype == AE_IFREG as u32).map(|e| e.data.len()).sum::<usize>()
+            && r.entries
+                .iter()
+                .filter(|e| e.entry.filetype == AE_IFREG as u32)
+                .map(|e| e.data.len())
+                .sum::<usize>()
                 == entries.iter().map(|e| e.data.len()).sum::<usize>();
         if !ok {
             bad.push(format!("{opt}: read end {:?}", r.end));
@@ -140,17 +181,32 @@ fn flat_formats_roundtrip() {
     // ar / iso9660 / mtree with flat names
     let mut bad = Vec::new();
     for fmt in ["arbsd", "arsvr4", "iso9660", "mtree"] {
-        let entries = vec![EntrySpec::file("a.txt", b"alpha\n"), EntrySpec::file("b.dat", &vec![7u8; 5000])];
+        let entries = vec![
+            EntrySpec::file("a.txt", b"alpha\n"),
+            EntrySpec::file("b.dat", &vec![7u8; 5000]),
+        ];
         // ar does not tolerate the default zero padding of the last 10240-byte block
-        let w = write_archive(&entries, &WriteOptions { bytes_in_last_block: Some(1), ..WriteOptions::new(fmt) });
+        let w = write_archive(
+            &entries,
+            &WriteOptions {
+                bytes_in_last_block: Some(1),
+                ..WriteOptions::new(fmt)
+            },
+        );
         if !w.is_ok() {
             bad.push(format!("{fmt}: write {:?} {:?}", w.errors, w.close));
             continue;
         }
         let r = read_archive(&w.bytes, &ReadOptions::default());
-        let files: Vec<_> = r.entries.iter().filter(|e| e.entry.filetype == AE_IFREG as u32).collect();
+        let files: Vec<_> = r
+            .entries
+            .iter()
+            .filter(|e| e.entry.filetype == AE_IFREG as u32)
+            .collect();
         // mtree format stores only metadata, not data
-        let ok = r.end.code == ARCHIVE_EOF && files.len() == 2 && (fmt == "mtree" || files[1].data == vec![7u8; 5000]);
+        let ok = r.end.code == ARCHIVE_EOF
+            && files.len() == 2
+            && (fmt == "mtree" || files[1].data == vec![7u8; 5000]);
         if !ok {
             bad.push(format!("{fmt}: end {:?} files {}", r.end, files.len()));
         }
@@ -161,14 +217,26 @@ fn flat_formats_roundtrip() {
 #[test]
 fn version_string_names_the_reference_codecs() {
     let v = version_details();
-    for needle in ["libarchive 3.8.4", "zlib/1.3", "liblzma/5.4.5", "bz2lib/1.0.8", "liblz4/1.9.4", "libzstd/1.5.5", "expat/", "openssl/"] {
+    for needle in [
+        "libarchive 3.8.4",
+        "zlib/1.3",
+        "liblzma/5.4.5",
+        "bz2lib/1.0.8",
+        "liblz4/1.9.4",
+        "libzstd/1.5.5",
+        "expat/",
+        "openssl/",
+    ] {
         assert!(v.contains(needle), "{needle} missing from {v:?}");
     }
 }
 
 #[test]
 fn error_text_for_bad_option() {
-    let w = write_archive(&sample(), &WriteOptions::new("zip").option("zip:no-such-option=1"));
+    let w = write_archive(
+        &sample(),
+        &WriteOptions::new("zip").option("zip:no-such-option=1"),
+    );
     let e = w.first_error().expect("an error");
     assert_eq!(e.2.code, ARCHIVE_FAILED);
     assert!(e.2.message.is_some() || e.2.code != ARCHIVE_OK);

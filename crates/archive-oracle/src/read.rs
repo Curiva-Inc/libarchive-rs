@@ -29,7 +29,11 @@ unsafe fn wstr(p: *const wchar_t) -> Option<Vec<u32>> {
 }
 
 pub(crate) unsafe fn status(a: *mut archive, code: i32) -> Status {
-    Status { code, errno: archive_errno(a), message: cstr(archive_error_string(a)) }
+    Status {
+        code,
+        errno: archive_errno(a),
+        message: cstr(archive_error_string(a)),
+    }
 }
 
 fn cs(s: &str) -> CString {
@@ -39,12 +43,19 @@ fn cs(s: &str) -> CString {
 /// `archive_version_details()` of the oracle build.
 pub fn version_details() -> String {
     // SAFETY: returns a static string.
-    unsafe { cstr(archive_version_details()).map(|b| b.lossy()).unwrap_or_default() }
+    unsafe {
+        cstr(archive_version_details())
+            .map(|b| b.lossy())
+            .unwrap_or_default()
+    }
 }
 
 unsafe fn ts(sec: i64, nsec: c_long, set: bool) -> Option<Timespec> {
     if set {
-        Some(Timespec { sec, nsec: nsec as i64 })
+        Some(Timespec {
+            sec,
+            nsec: nsec as i64,
+        })
     } else {
         None
     }
@@ -97,14 +108,26 @@ pub(crate) unsafe fn entry_record(e: *mut archive_entry) -> EntryRecord {
     if archive_entry_size_is_set(e) != 0 {
         r.size = Some(archive_entry_size(e));
     }
-    r.atime = ts(archive_entry_atime(e), archive_entry_atime_nsec(e), archive_entry_atime_is_set(e) != 0);
+    r.atime = ts(
+        archive_entry_atime(e),
+        archive_entry_atime_nsec(e),
+        archive_entry_atime_is_set(e) != 0,
+    );
     r.birthtime = ts(
         archive_entry_birthtime(e),
         archive_entry_birthtime_nsec(e),
         archive_entry_birthtime_is_set(e) != 0,
     );
-    r.ctime = ts(archive_entry_ctime(e), archive_entry_ctime_nsec(e), archive_entry_ctime_is_set(e) != 0);
-    r.mtime = ts(archive_entry_mtime(e), archive_entry_mtime_nsec(e), archive_entry_mtime_is_set(e) != 0);
+    r.ctime = ts(
+        archive_entry_ctime(e),
+        archive_entry_ctime_nsec(e),
+        archive_entry_ctime_is_set(e) != 0,
+    );
+    r.mtime = ts(
+        archive_entry_mtime(e),
+        archive_entry_mtime_nsec(e),
+        archive_entry_mtime_is_set(e) != 0,
+    );
     if archive_entry_dev_is_set(e) != 0 {
         r.dev = Some(archive_entry_dev(e) as u64);
     }
@@ -129,7 +152,8 @@ pub(crate) unsafe fn entry_record(e: *mut archive_entry) -> EntryRecord {
 
     archive_entry_xattr_reset(e);
     loop {
-        let (mut name, mut val, mut len): (*const c_char, *const c_void, usize) = (ptr::null(), ptr::null(), 0);
+        let (mut name, mut val, mut len): (*const c_char, *const c_void, usize) =
+            (ptr::null(), ptr::null(), 0);
         if archive_entry_xattr_next(e, &mut name, &mut val, &mut len) != ARCHIVE_OK {
             break;
         }
@@ -159,23 +183,39 @@ pub(crate) unsafe fn entry_record(e: *mut archive_entry) -> EntryRecord {
     ] {
         let p = archive_entry_digest(e, ty);
         // SAFETY: a non-NULL digest pointer addresses `n` bytes inside the entry.
-        let d = if p.is_null() { None } else { Some(std::slice::from_raw_parts(p, n).to_vec()) };
+        let d = if p.is_null() {
+            None
+        } else {
+            Some(std::slice::from_raw_parts(p, n).to_vec())
+        };
         r.digests.push((name, d));
     }
     // ACL
     r.acl.types = archive_entry_acl_types(e);
-    let all = ARCHIVE_ENTRY_ACL_TYPE_ACCESS | ARCHIVE_ENTRY_ACL_TYPE_DEFAULT | ARCHIVE_ENTRY_ACL_TYPE_NFS4;
+    let all = ARCHIVE_ENTRY_ACL_TYPE_ACCESS
+        | ARCHIVE_ENTRY_ACL_TYPE_DEFAULT
+        | ARCHIVE_ENTRY_ACL_TYPE_NFS4;
     archive_entry_acl_reset(e, all);
     loop {
         let (mut t, mut p, mut tag, mut q): (c_int, c_int, c_int, c_int) = (0, 0, 0, 0);
         let mut name: *const c_char = ptr::null();
-        if archive_entry_acl_next(e, all, &mut t, &mut p, &mut tag, &mut q, &mut name) != ARCHIVE_OK {
+        if archive_entry_acl_next(e, all, &mut t, &mut p, &mut tag, &mut q, &mut name) != ARCHIVE_OK
+        {
             break;
         }
-        r.acl.entries.push(AclEntry { atype: t, permset: p, tag, qual: q, name: cstr(name) });
+        r.acl.entries.push(AclEntry {
+            atype: t,
+            permset: p,
+            tag,
+            qual: q,
+            name: cstr(name),
+        });
     }
     for (flags, slot) in [
-        (ARCHIVE_ENTRY_ACL_TYPE_ACCESS | ARCHIVE_ENTRY_ACL_TYPE_DEFAULT, 0),
+        (
+            ARCHIVE_ENTRY_ACL_TYPE_ACCESS | ARCHIVE_ENTRY_ACL_TYPE_DEFAULT,
+            0,
+        ),
         (ARCHIVE_ENTRY_ACL_TYPE_NFS4, 1),
     ] {
         let mut len: isize = 0;
@@ -198,7 +238,9 @@ pub(crate) unsafe fn entry_record(e: *mut archive_entry) -> EntryRecord {
     let m = archive_entry_mac_metadata(e, &mut mlen);
     if !m.is_null() {
         // SAFETY: `mlen` readable bytes at `m`.
-        r.mac_metadata = Some(Bytes(std::slice::from_raw_parts(m as *const u8, mlen).to_vec()));
+        r.mac_metadata = Some(Bytes(
+            std::slice::from_raw_parts(m as *const u8, mlen).to_vec(),
+        ));
     }
     r
 }
@@ -256,8 +298,11 @@ unsafe fn support_filter(a: *mut archive, name: &str) -> c_int {
     )
 }
 
+/// `(data, blocks, error)` of one entry.
+type EntryData = (Vec<u8>, Vec<(i64, Vec<u8>)>, Option<Status>);
+
 /// Read the data of the current entry as `mode` says; returns `(data, blocks, error)`.
-unsafe fn read_entry_data(a: *mut archive, mode: DataMode) -> (Vec<u8>, Vec<(i64, Vec<u8>)>, Option<Status>) {
+unsafe fn read_entry_data(a: *mut archive, mode: DataMode) -> EntryData {
     let mut data = Vec::new();
     let mut blocks = Vec::new();
     match mode {
@@ -276,7 +321,11 @@ unsafe fn read_entry_data(a: *mut archive, mode: DataMode) -> (Vec<u8>, Vec<(i64
                     return (data, blocks, Some(status(a, rc)));
                 }
                 // SAFETY: on ARCHIVE_OK `len` bytes at `buf` are valid until the next call.
-                let b = if len == 0 { Vec::new() } else { std::slice::from_raw_parts(buf as *const u8, len).to_vec() };
+                let b = if len == 0 {
+                    Vec::new()
+                } else {
+                    std::slice::from_raw_parts(buf as *const u8, len).to_vec()
+                };
                 if off > pos {
                     data.resize(data.len() + (off - pos) as usize, 0);
                     pos = off;
@@ -285,7 +334,15 @@ unsafe fn read_entry_data(a: *mut archive, mode: DataMode) -> (Vec<u8>, Vec<(i64
                 data.extend_from_slice(&b);
                 blocks.push((off, b));
             }
-            (data, blocks, Some(Status { code: -1000, errno: 0, message: Some("oracle: block loop cap".into()) }))
+            (
+                data,
+                blocks,
+                Some(Status {
+                    code: -1000,
+                    errno: 0,
+                    message: Some("oracle: block loop cap".into()),
+                }),
+            )
         }
         DataMode::Read(n) => {
             let mut buf = vec![0u8; n.max(1)];
@@ -299,7 +356,15 @@ unsafe fn read_entry_data(a: *mut archive, mode: DataMode) -> (Vec<u8>, Vec<(i64
                 }
                 data.extend_from_slice(&buf[..rc as usize]);
             }
-            (data, blocks, Some(Status { code: -1000, errno: 0, message: Some("oracle: read loop cap".into()) }))
+            (
+                data,
+                blocks,
+                Some(Status {
+                    code: -1000,
+                    errno: 0,
+                    message: Some("oracle: read loop cap".into()),
+                }),
+            )
         }
     }
 }
@@ -339,24 +404,39 @@ pub fn read_archive(bytes: &[u8], opts: &ReadOptions) -> ReadReport {
         }
         for o in &opts.options {
             let c = cs(o);
-            chk!(format!("set_options {o}"), archive_read_set_options(a, c.as_ptr()));
+            chk!(
+                format!("set_options {o}"),
+                archive_read_set_options(a, c.as_ptr())
+            );
         }
         if let Some(code) = opts.set_format {
             chk!("set_format", archive_read_set_format(a, code));
         }
-        let ptr_ = if bytes.is_empty() { ptr::NonNull::<u8>::dangling().as_ptr() as *const c_void } else { bytes.as_ptr() as *const c_void };
+        let ptr_ = if bytes.is_empty() {
+            ptr::NonNull::<u8>::dangling().as_ptr() as *const c_void
+        } else {
+            bytes.as_ptr() as *const c_void
+        };
         let orc = match opts.chunk_size {
             None => archive_read_open_memory(a, ptr_, bytes.len()),
             Some(c) => archive_read_open_memory2(a, ptr_, bytes.len(), c),
         };
         let opened = chk!("open_memory", orc) == ARCHIVE_OK;
         if opened {
-            let shared = if opts.header2 { archive_entry_new() } else { ptr::null_mut() };
+            let shared = if opts.header2 {
+                archive_entry_new()
+            } else {
+                ptr::null_mut()
+            };
             let mut calls = 0usize;
             loop {
                 calls += 1;
                 if calls > opts.max_entries {
-                    rep.end = Status { code: -1001, errno: 0, message: Some("oracle: max_entries reached".into()) };
+                    rep.end = Status {
+                        code: -1001,
+                        errno: 0,
+                        message: Some("oracle: max_entries reached".into()),
+                    };
                     break;
                 }
                 let mut e: *mut archive_entry = ptr::null_mut();
@@ -370,7 +450,10 @@ pub fn read_archive(bytes: &[u8], opts: &ReadOptions) -> ReadReport {
                     rep.end = status(a, rc);
                     break;
                 }
-                let mut re = ReadEntry { header: status(a, rc), ..Default::default() };
+                let mut re = ReadEntry {
+                    header: status(a, rc),
+                    ..Default::default()
+                };
                 if !e.is_null() {
                     re.entry = entry_record(e);
                 }
@@ -380,7 +463,10 @@ pub fn read_archive(bytes: &[u8], opts: &ReadOptions) -> ReadReport {
                 re.data = d;
                 re.blocks = b;
                 re.data_error = err;
-                let fatal = re.data_error.as_ref().is_some_and(|s| s.code == ARCHIVE_FATAL);
+                let fatal = re
+                    .data_error
+                    .as_ref()
+                    .is_some_and(|s| s.code == ARCHIVE_FATAL);
                 rep.entries.push(re);
                 if fatal {
                     rep.end = status(a, ARCHIVE_FATAL);
@@ -394,11 +480,16 @@ pub fn read_archive(bytes: &[u8], opts: &ReadOptions) -> ReadReport {
             rep.format_name = cstr(archive_format_name(a));
             let n = archive_filter_count(a);
             for i in 0..n {
-                rep.filters.push((archive_filter_code(a, i), cstr(archive_filter_name(a, i))));
+                rep.filters
+                    .push((archive_filter_code(a, i), cstr(archive_filter_name(a, i))));
             }
             rep.file_count = archive_file_count(a);
         } else {
-            rep.end = rep.setup_errors.last().map(|(_, s)| s.clone()).unwrap_or_default();
+            rep.end = rep
+                .setup_errors
+                .last()
+                .map(|(_, s)| s.clone())
+                .unwrap_or_default();
         }
         let crc = archive_read_close(a);
         rep.close = status(a, crc);

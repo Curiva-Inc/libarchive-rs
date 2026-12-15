@@ -31,7 +31,13 @@ pub enum Suite {
 }
 
 impl Suite {
-    pub const ALL: [Suite; 5] = [Suite::Libarchive, Suite::Tar, Suite::Cpio, Suite::Cat, Suite::Unzip];
+    pub const ALL: [Suite; 5] = [
+        Suite::Libarchive,
+        Suite::Tar,
+        Suite::Cpio,
+        Suite::Cat,
+        Suite::Unzip,
+    ];
     pub fn name(self) -> &'static str {
         match self {
             Suite::Libarchive => "libarchive",
@@ -95,13 +101,22 @@ impl Env {
         let config_dir = root.join("crates/archive-oracle/config");
         let build = root.join("out-upstream/build");
         fs::create_dir_all(&build).map_err(|e| e.to_string())?;
-        Ok(Env { root, src, third_party, config_dir, build })
+        Ok(Env {
+            root,
+            src,
+            third_party,
+            config_dir,
+            build,
+        })
     }
 
     pub fn list(&self, name: &str) -> Res<Vec<String>> {
         let p = self.config_dir.join(format!("lists/{name}.txt"));
         let s = fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-        Ok(s.lines().filter(|l| !l.is_empty()).map(String::from).collect())
+        Ok(s.lines()
+            .filter(|l| !l.is_empty())
+            .map(String::from)
+            .collect())
     }
 }
 
@@ -152,10 +167,11 @@ fn compile(jobs_list: Vec<Job>, nthreads: usize, newer_than: SystemTime) -> Res<
                 Ok(o) if o.status.success() => {
                     done.fetch_add(1, Ordering::Relaxed);
                 }
-                Ok(o) => errs
-                    .lock()
-                    .unwrap()
-                    .push(format!("{}:\n{}", j.src.display(), String::from_utf8_lossy(&o.stderr))),
+                Ok(o) => errs.lock().unwrap().push(format!(
+                    "{}:\n{}",
+                    j.src.display(),
+                    String::from_utf8_lossy(&o.stderr)
+                )),
                 Err(e) => errs.lock().unwrap().push(format!("spawn cc: {e}")),
             }
         }));
@@ -167,7 +183,11 @@ fn compile(jobs_list: Vec<Job>, nthreads: usize, newer_than: SystemTime) -> Res<
     if errs.is_empty() {
         Ok(())
     } else {
-        Err(format!("{} C compile error(s):\n{}", errs.len(), errs.join("\n")))
+        Err(format!(
+            "{} C compile error(s):\n{}",
+            errs.len(),
+            errs.join("\n")
+        ))
     }
 }
 
@@ -200,13 +220,20 @@ fn link(out: &Path, objs: &[PathBuf], extra: &[String]) -> Res<()> {
     c.arg("-o").arg(out).args(objs).args(extra);
     let o = c.output().map_err(|e| format!("spawn cc: {e}"))?;
     if !o.status.success() {
-        return Err(format!("link {} failed:\n{}", out.display(), String::from_utf8_lossy(&o.stderr)));
+        return Err(format!(
+            "link {} failed:\n{}",
+            out.display(),
+            String::from_utf8_lossy(&o.stderr)
+        ));
     }
     Ok(())
 }
 
 pub fn system_libs() -> Vec<String> {
-    SYSTEM_LIBS.iter().map(|l| format!("{LIBDIR}/{l}")).collect()
+    SYSTEM_LIBS
+        .iter()
+        .map(|l| format!("{LIBDIR}/{l}"))
+        .collect()
 }
 
 /// Build the C libarchive as `out-upstream/build/c-oracle/libarchive.a`.
@@ -220,9 +247,16 @@ pub fn build_c_oracle_lib(e: &Env, jobs: usize) -> Res<PathBuf> {
     let mut objs = Vec::new();
     let mut js = Vec::new();
     for f in &list {
-        let obj = dir.join("obj").join(f.replace('/', "__")).with_extension("o");
+        let obj = dir
+            .join("obj")
+            .join(f.replace('/', "__"))
+            .with_extension("o");
         objs.push(obj.clone());
-        js.push(Job { src: e.src.join(f), obj, flags: fl.clone() });
+        js.push(Job {
+            src: e.src.join(f),
+            obj,
+            flags: fl.clone(),
+        });
     }
     compile(js, jobs, config_mtime(e))?;
     let lib = dir.join("libarchive.a");
@@ -258,7 +292,10 @@ pub fn generate_list_h(e: &Env, s: Suite) -> Res<(PathBuf, Vec<String>)> {
     for f in e.list(s.test_list())? {
         let p = Path::new(&f);
         let fname = p.file_name().and_then(|x| x.to_str()).unwrap_or("");
-        let in_test_dir = p.parent().map(|d| d == Path::new(s.test_dir())).unwrap_or(false);
+        let in_test_dir = p
+            .parent()
+            .map(|d| d == Path::new(s.test_dir()))
+            .unwrap_or(false);
         // same rule as the CMake macro: ^test_[^/]+[.]c$ inside the suite's own test dir
         if !(in_test_dir && fname.starts_with("test_") && fname.ends_with(".c")) {
             continue;
@@ -296,18 +333,32 @@ pub fn build_test_objs(e: &Env, s: Suite, jobs: usize) -> Res<Vec<PathBuf>> {
     for f in e.list(s.test_list())? {
         let obj = dir.join(f.replace('/', "__")).with_extension("o");
         objs.push(obj.clone());
-        js.push(Job { src: e.src.join(&f), obj, flags: fl.clone() });
+        js.push(Job {
+            src: e.src.join(&f),
+            obj,
+            flags: fl.clone(),
+        });
     }
     compile(js, jobs, config_mtime(e))?;
     Ok(objs)
 }
 
 /// Link the test runner of `s` against `lib` into `out-upstream/build/<libname>/<suite>_test`.
-pub fn link_test_runner(e: &Env, s: Suite, libname: &str, lib: &LibLink, jobs: usize) -> Res<PathBuf> {
+pub fn link_test_runner(
+    e: &Env,
+    s: Suite,
+    libname: &str,
+    lib: &LibLink,
+    jobs: usize,
+) -> Res<PathBuf> {
     eprintln!("[build] {} test runner ({libname})", s.name());
     let objs = build_test_objs(e, s, jobs)?;
     let out = e.build.join(libname).join(format!("{}_test", s.name()));
-    let extra: Vec<String> = if s == Suite::Libarchive { lib.args.clone() } else { Vec::new() };
+    let extra: Vec<String> = if s == Suite::Libarchive {
+        lib.args.clone()
+    } else {
+        Vec::new()
+    };
     link(&out, &objs, &extra)?;
     Ok(out)
 }
@@ -326,7 +377,11 @@ pub fn build_c_tool(e: &Env, s: Suite, lib: &LibLink, jobs: usize) -> Res<PathBu
     for f in e.list(tool)? {
         let obj = dir.join(f.replace('/', "__")).with_extension("o");
         objs.push(obj.clone());
-        js.push(Job { src: e.src.join(&f), obj, flags: fl.clone() });
+        js.push(Job {
+            src: e.src.join(&f),
+            obj,
+            flags: fl.clone(),
+        });
     }
     compile(js, jobs, config_mtime(e))?;
     let out = e.build.join("c-oracle").join(tool);
