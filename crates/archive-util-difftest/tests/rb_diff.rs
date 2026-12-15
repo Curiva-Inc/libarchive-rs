@@ -50,13 +50,19 @@ fn c_keys(rev: bool) -> Vec<i32> {
 /// in-order, so rebuild the pre-order from depths.
 fn rust_preorder(t: &RbTree<i32, i32>) -> Vec<(i32, i32, i32)> {
     // structure() yields (depth, is_red, id) in pre-order, matching the C dump.
-    t.structure().into_iter().map(|(d, red, id)| (d as i32, red as i32, *t.get(id))).collect()
+    t.structure()
+        .into_iter()
+        .map(|(d, red, id)| (d as i32, red as i32, *t.get(id)))
+        .collect()
 }
 
 #[test]
 fn rb_random_ops_match_c() {
-    let mut r = Rng::new(0xdb_1);
-    let ops = RbTreeOps { compare_nodes: cmp_nodes, compare_key: cmp_key };
+    let mut r = Rng::new(0x0db1);
+    let ops = RbTreeOps {
+        compare_nodes: cmp_nodes,
+        compare_key: cmp_key,
+    };
     let mut total_ops = 0u64;
     for round in 0..60 {
         let mut t: RbTree<i32, i32> = RbTree::new(ops);
@@ -93,24 +99,42 @@ fn rb_random_ops_match_c() {
                         _ => t.find_node_leq(&key),
                     }
                     .map(|id| *t.get(id));
-                    assert_eq!(rs, if c { Some(out) } else { None }, "find mode {mode} key {key}");
+                    assert_eq!(
+                        rs,
+                        if c { Some(out) } else { None },
+                        "find mode {mode} key {key}"
+                    );
                 }
                 for dir in 0..2 {
                     let mut out = 0;
                     let c = unsafe { shim_rb_neighbour(key, dir, &mut out) } != 0;
-                    let rs = t.find_node(&key).and_then(|id| if dir == 0 { t.prev(id) } else { t.next(id) }).map(|id| *t.get(id));
+                    let rs = t
+                        .find_node(&key)
+                        .and_then(|id| if dir == 0 { t.prev(id) } else { t.next(id) })
+                        .map(|id| *t.get(id));
                     // C: only defined when the key exists; both give None otherwise.
-                    assert_eq!(rs, if c { Some(out) } else { None }, "neighbour dir {dir} key {key}");
+                    assert_eq!(
+                        rs,
+                        if c { Some(out) } else { None },
+                        "neighbour dir {dir} key {key}"
+                    );
                 }
             }
             total_ops += 1;
             if step % 7 == 0 || universe <= 40 {
-                assert_eq!(rust_preorder(&t), c_dump(), "shape after step {step} (round {round})");
+                assert_eq!(
+                    rust_preorder(&t),
+                    c_dump(),
+                    "shape after step {step} (round {round})"
+                );
             }
         }
         assert_eq!(rust_preorder(&t), c_dump());
         assert_eq!(t.iter().map(|(_, v)| *v).collect::<Vec<_>>(), c_keys(false));
-        assert_eq!(t.iter_rev().map(|(_, v)| *v).collect::<Vec<_>>(), c_keys(true));
+        assert_eq!(
+            t.iter_rev().map(|(_, v)| *v).collect::<Vec<_>>(),
+            c_keys(true)
+        );
         assert_eq!(t.len(), c_keys(false).len());
         unsafe { shim_rb_clear() };
     }

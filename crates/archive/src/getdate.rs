@@ -15,7 +15,7 @@
 //! * `Convert`'s "add 365/366 days per year since 1970" loop is evaluated in
 //!   closed form (same value, including the wrap-around of huge years).
 
-use crate::time::{gmtime, Tm, TimeZone};
+use crate::time::{gmtime, TimeZone, Tm};
 
 const EPOCH: i64 = 1970;
 const MINUTE: i64 = 60;
@@ -139,7 +139,9 @@ fn timephrase(g: &mut GdState, tk: &[Token; TOKEN_SLOTS]) -> bool {
         g.have_zone += 1;
         g.dst_mode = DstMode::Off;
         let v = g.t(tk, 1).value;
-        g.timezone = -((v / 100).wrapping_mul(HOUR).wrapping_add((v % 100).wrapping_mul(MINUTE)));
+        g.timezone = -((v / 100)
+            .wrapping_mul(HOUR)
+            .wrapping_add((v % 100).wrapping_mul(MINUTE)));
         g.tokenp += 2;
     }
     if g.t(tk, 0).token == i32::from(b'-') && g.t(tk, 1).token == T_UNUMBER {
@@ -147,7 +149,9 @@ fn timephrase(g: &mut GdState, tk: &[Token; TOKEN_SLOTS]) -> bool {
         g.have_zone += 1;
         g.dst_mode = DstMode::Off;
         let v = g.t(tk, 1).value;
-        g.timezone = (v / 100).wrapping_mul(HOUR).wrapping_add((v % 100).wrapping_mul(MINUTE));
+        g.timezone = (v / 100)
+            .wrapping_mul(HOUR)
+            .wrapping_add((v % 100).wrapping_mul(MINUTE));
         g.tokenp += 2;
     }
     true
@@ -292,7 +296,8 @@ fn datephrase(g: &mut GdState, tk: &[Token; TOKEN_SLOTS]) -> bool {
         return true;
     }
 
-    if g.t(tk, 0).token == T_UNUMBER && g.t(tk, 1).token == T_MONTH && g.t(tk, 2).token == T_UNUMBER {
+    if g.t(tk, 0).token == T_UNUMBER && g.t(tk, 1).token == T_MONTH && g.t(tk, 2).token == T_UNUMBER
+    {
         // "12 Sept 1997"
         g.have_year += 1;
         g.have_month += 1;
@@ -322,45 +327,62 @@ fn datephrase(g: &mut GdState, tk: &[Token; TOKEN_SLOTS]) -> bool {
 fn relunitphrase(g: &mut GdState, tk: &[Token; TOKEN_SLOTS]) -> bool {
     let minus = i32::from(b'-');
     let plus = i32::from(b'+');
-    if g.t(tk, 0).token == minus && g.t(tk, 1).token == T_UNUMBER && g.t(tk, 2).token == T_SEC_UNIT {
+    if g.t(tk, 0).token == minus && g.t(tk, 1).token == T_UNUMBER && g.t(tk, 2).token == T_SEC_UNIT
+    {
         // "-3 hours"
         g.have_rel += 1;
-        g.rel_seconds = g.rel_seconds.wrapping_sub(g.t(tk, 1).value.wrapping_mul(g.t(tk, 2).value));
+        g.rel_seconds = g
+            .rel_seconds
+            .wrapping_sub(g.t(tk, 1).value.wrapping_mul(g.t(tk, 2).value));
         g.tokenp += 3;
         return true;
     }
     if g.t(tk, 0).token == plus && g.t(tk, 1).token == T_UNUMBER && g.t(tk, 2).token == T_SEC_UNIT {
         // "+1 minute"
         g.have_rel += 1;
-        g.rel_seconds = g.rel_seconds.wrapping_add(g.t(tk, 1).value.wrapping_mul(g.t(tk, 2).value));
+        g.rel_seconds = g
+            .rel_seconds
+            .wrapping_add(g.t(tk, 1).value.wrapping_mul(g.t(tk, 2).value));
         g.tokenp += 3;
         return true;
     }
     if g.t(tk, 0).token == T_UNUMBER && g.t(tk, 1).token == T_SEC_UNIT {
         // "1 day"
         g.have_rel += 1;
-        g.rel_seconds = g.rel_seconds.wrapping_add(g.t(tk, 0).value.wrapping_mul(g.t(tk, 1).value));
+        g.rel_seconds = g
+            .rel_seconds
+            .wrapping_add(g.t(tk, 0).value.wrapping_mul(g.t(tk, 1).value));
         g.tokenp += 2;
         return true;
     }
-    if g.t(tk, 0).token == minus && g.t(tk, 1).token == T_UNUMBER && g.t(tk, 2).token == T_MONTH_UNIT {
+    if g.t(tk, 0).token == minus
+        && g.t(tk, 1).token == T_UNUMBER
+        && g.t(tk, 2).token == T_MONTH_UNIT
+    {
         // "-3 months"
         g.have_rel += 1;
-        g.rel_month = g.rel_month.wrapping_sub(g.t(tk, 1).value.wrapping_mul(g.t(tk, 2).value));
+        g.rel_month = g
+            .rel_month
+            .wrapping_sub(g.t(tk, 1).value.wrapping_mul(g.t(tk, 2).value));
         g.tokenp += 3;
         return true;
     }
-    if g.t(tk, 0).token == plus && g.t(tk, 1).token == T_UNUMBER && g.t(tk, 2).token == T_MONTH_UNIT {
+    if g.t(tk, 0).token == plus && g.t(tk, 1).token == T_UNUMBER && g.t(tk, 2).token == T_MONTH_UNIT
+    {
         // "+5 years"
         g.have_rel += 1;
-        g.rel_month = g.rel_month.wrapping_add(g.t(tk, 1).value.wrapping_mul(g.t(tk, 2).value));
+        g.rel_month = g
+            .rel_month
+            .wrapping_add(g.t(tk, 1).value.wrapping_mul(g.t(tk, 2).value));
         g.tokenp += 3;
         return true;
     }
     if g.t(tk, 0).token == T_UNUMBER && g.t(tk, 1).token == T_MONTH_UNIT {
         // "2 years"
         g.have_rel += 1;
-        g.rel_month = g.rel_month.wrapping_add(g.t(tk, 0).value.wrapping_mul(g.t(tk, 1).value));
+        g.rel_month = g
+            .rel_month
+            .wrapping_add(g.t(tk, 0).value.wrapping_mul(g.t(tk, 1).value));
         g.tokenp += 2;
         return true;
     }
@@ -485,7 +507,12 @@ struct Lexicon {
 
 macro_rules! lx {
     ($a:expr, $n:expr, $t:expr, $v:expr) => {
-        Lexicon { abbrev: $a, name: $n, typ: $t, value: $v }
+        Lexicon {
+            abbrev: $a,
+            name: $n,
+            typ: $t,
+            value: $v,
+        }
     };
 }
 
@@ -682,13 +709,15 @@ fn convert(
     // for (i = EPOCH; i < Year; i++) Julian += 365 + (i % 4 == 0);
     let nyears = year - EPOCH;
     let leaps = (year - 1).div_euclid(4) - (EPOCH - 1).div_euclid(4);
-    julian = julian.wrapping_add(nyears.wrapping_mul(365)).wrapping_add(leaps);
+    julian = julian
+        .wrapping_add(nyears.wrapping_mul(365))
+        .wrapping_add(leaps);
     julian = julian.wrapping_mul(DAY);
     julian = julian.wrapping_add(timezone);
     julian = julian.wrapping_add(hours * HOUR + minutes * MINUTE + seconds);
-    if dst_mode == DstMode::On {
-        julian = julian.wrapping_sub(HOUR);
-    } else if dst_mode == DstMode::Maybe && tz.localtime(julian)?.tm_isdst != 0 {
+    if dst_mode == DstMode::On
+        || (dst_mode == DstMode::Maybe && tz.localtime(julian)?.tm_isdst != 0)
+    {
         julian = julian.wrapping_sub(HOUR);
     }
     Some(julian)
@@ -718,9 +747,11 @@ fn relative_date(
     let tm = gmtime(t)?;
     let mut now = start;
     now = now.wrapping_add(DAY.wrapping_mul((day_number - i64::from(tm.tm_wday) + 7) % 7));
-    now = now.wrapping_add(
-        (7 * DAY).wrapping_mul(if day_ordinal <= 0 { day_ordinal } else { day_ordinal - 1 }),
-    );
+    now = now.wrapping_add((7 * DAY).wrapping_mul(if day_ordinal <= 0 {
+        day_ordinal
+    } else {
+        day_ordinal - 1
+    }));
     if dst_mode == DstMode::Maybe {
         return dst_correct(tz, start, now);
     }
@@ -834,7 +865,11 @@ fn nexttoken(s: &[u8], pos: &mut usize, value: &mut i64) -> i32 {
             // Find the first match.  If the word can be abbreviated, make
             // sure we match at least the minimum abbreviation.
             for tp in TIME_WORDS {
-                let abbrev = if tp.abbrev == 0 { tp.name.len() } else { tp.abbrev };
+                let abbrev = if tp.abbrev == 0 {
+                    tp.name.len()
+                } else {
+                    tp.abbrev
+                };
                 if word.len() >= abbrev && tp.name.as_bytes().starts_with(word) {
                     // Skip over token.
                     *pos = src;
@@ -871,8 +906,7 @@ const TM_YEAR_ORIGIN: i64 = 1900;
 fn difftm(a: &Tm, b: &Tm) -> i64 {
     let ay = i64::from(a.tm_year) + (TM_YEAR_ORIGIN - 1);
     let by = i64::from(b.tm_year) + (TM_YEAR_ORIGIN - 1);
-    let days = i64::from(a.tm_yday) - i64::from(b.tm_yday)
-        + ((ay >> 2) - (by >> 2))
+    let days = i64::from(a.tm_yday) - i64::from(b.tm_yday) + ((ay >> 2) - (by >> 2))
         - (ay / 100 - by / 100)
         + (((ay / 100) >> 2) - ((by / 100) >> 2))
         + (ay - by) * 365;
@@ -1060,7 +1094,9 @@ pub fn archive_parse_date_tz(tz: &TimeZone, mut now: i64, p: &[u8]) -> i64 {
         start = now;
         if gds.have_rel == 0 {
             start = start.wrapping_sub(
-                i64::from(local.tm_hour) * HOUR + i64::from(local.tm_min) * MINUTE + i64::from(local.tm_sec),
+                i64::from(local.tm_hour) * HOUR
+                    + i64::from(local.tm_min) * MINUTE
+                    + i64::from(local.tm_sec),
             );
         }
     }
@@ -1074,7 +1110,14 @@ pub fn archive_parse_date_tz(tz: &TimeZone, mut now: i64, p: &[u8]) -> i64 {
 
     // Adjust for day-of-week offsets.
     if gds.have_week_day != 0 && !(gds.have_year != 0 || gds.have_month != 0 || gds.have_day != 0) {
-        match relative_date(tz, start, gds.timezone, gds.dst_mode, gds.day_ordinal, gds.day_number) {
+        match relative_date(
+            tz,
+            start,
+            gds.timezone,
+            gds.dst_mode,
+            gds.day_ordinal,
+            gds.day_number,
+        ) {
             Some(tod) => start = start.wrapping_add(tod),
             None => return -1,
         }
