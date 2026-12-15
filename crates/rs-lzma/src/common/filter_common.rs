@@ -42,7 +42,8 @@ pub fn lzma_validate_chain(filters: &[Filter]) -> Result<usize, Ret> {
     }
     let mut changes_size_count = 0;
     let mut non_last_ok = true;
-    let last_ok;
+    #[allow(unused_assignments)]
+    let mut last_ok = false;
     let mut i = 0;
     loop {
         let feat = match FEATURES.iter().find(|x| x.id == filters[i].id) {
