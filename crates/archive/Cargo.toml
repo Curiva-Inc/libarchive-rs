@@ -1,0 +1,13 @@
+[package]
+name = "archive"
+description = "Rust port of libarchive 3.8.4 (read/write archive framework, formats, filters)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# Wave-2 workers: add exactly your own dependency lines below (path deps on the
+# leaf codec crates, e.g. `rs-zlib = { path = "../rs-zlib" }`). `libc` is the only
+# permitted third-party crate (PORTING.md rule 4/13).
+[dependencies]
+rs-zlib = { path = "../rs-zlib" }
