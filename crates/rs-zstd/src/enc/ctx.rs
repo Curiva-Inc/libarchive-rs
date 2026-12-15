@@ -875,7 +875,8 @@ impl CCtx {
         Ok(c_size + fh_size)
     }
 
-    fn compress_continue(&mut self, dst: &mut [u8], src: &[u8]) -> Res<usize> {
+    /// C: ZSTD_compressContinue_public
+    pub fn compress_continue(&mut self, dst: &mut [u8], src: &[u8]) -> Res<usize> {
         self.compress_continue_internal(dst, src, false)
     }
 
@@ -911,7 +912,7 @@ impl CCtx {
     }
 
     /// C: ZSTD_compressEnd_public
-    fn compress_end(&mut self, dst: &mut [u8], src: &[u8]) -> Res<usize> {
+    pub fn compress_end(&mut self, dst: &mut [u8], src: &[u8]) -> Res<usize> {
         let c_size = self.compress_continue_internal(dst, src, true)?;
         let end = self.write_epilogue(&mut dst[c_size..])?;
         if self.pledged_src_size_plus_one != 0 && self.pledged_src_size_plus_one != self.consumed_src_size + 1 {
@@ -939,6 +940,15 @@ impl CCtx {
     // -----------------------------------------------------------------
     // one-shot API
 
+    /// C: ZSTD_compressBegin (unknown content size, no dictionary).
+    pub fn compress_begin(&mut self, level: i32) -> Res<()> {
+        let cparams = get_cparams_internal(level, ZSTD_CONTENTSIZE_UNKNOWN, 0, CParamMode::NoAttachDict);
+        let base = CCtxParams::new(0);
+        let lvl = if level == 0 { ZSTD_CLEVEL_DEFAULT } else { level };
+        let params = resolve_params(&base, cparams, lvl);
+        self.compress_begin_internal(None, None, &params, ZSTD_CONTENTSIZE_UNKNOWN, BufferedPolicy::NotBuffered)
+    }
+
     /// C: ZSTD_compressCCtx / ZSTD_compress
     pub fn compress_level(&mut self, dst: &mut [u8], src: &[u8], level: i32) -> Res<usize> {
         let cparams = get_cparams_internal(level, src.len() as u64, 0, CParamMode::NoAttachDict);
@@ -965,9 +975,9 @@ fn run_block_compressor(
     ms: &mut MatchState,
     seq: &mut SeqStore,
     rep: &mut [u32; 3],
-    _prev_entropy: &EntropyCTables,
+    prev_entropy: &EntropyCTables,
     strategy: Strategy,
-    _use_row: ParamSwitch,
+    use_row: ParamSwitch,
     dict_mode: DictMode,
     src_idx: usize,
     src_size: usize,
@@ -976,7 +986,13 @@ fn run_block_compressor(
         (Strategy::Fast, DictMode::NoDict) => fast::compress_block_fast(ms, seq, rep, src_idx, src_size),
         (Strategy::Fast, DictMode::ExtDict) => fast::compress_block_fast_ext_dict(ms, seq, rep, src_idx, src_size),
         (Strategy::Fast, DictMode::DictMatchState) => fast::compress_block_fast_dict_match_state(ms, seq, rep, src_idx, src_size),
-        _ => return Err(ZErr::ParameterUnsupported),
+        (_, DictMode::DedicatedDictSearch) => return Err(ZErr::ParameterUnsupported),
+        (Strategy::DFast, dm) => super::dfast::compress_block(ms, seq, rep, dm, src_idx, src_size),
+        (Strategy::Greedy | Strategy::Lazy | Strategy::Lazy2 | Strategy::BtLazy2, dm) => {
+            let row = row_match_finder_used(strategy, use_row);
+            super::lazy::compress_block(ms, seq, rep, strategy, row, dm, src_idx, src_size)
+        }
+        (_, dm) => super::opt::compress_block(ms, seq, rep, prev_entropy, strategy, dm, src_idx, src_size),
     })
 }
 

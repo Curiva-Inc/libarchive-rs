@@ -14,6 +14,10 @@ pub mod util;
 pub mod window;
 pub mod cdict;
 pub mod ctx;
+pub mod dfast;
+pub mod lazy;
+pub mod ldm;
+pub mod opt;
 
 pub use crate::common::error::ErrorCode as ZErr;
 
