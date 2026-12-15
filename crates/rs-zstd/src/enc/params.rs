@@ -169,6 +169,7 @@ pub struct LdmParams {
     pub bucket_size_log: u32,
     pub min_match_length: u32,
     pub hash_rate_log: u32,
+    pub window_log: u32,
 }
 
 /// `ZSTD_format_e`.
@@ -260,6 +261,7 @@ impl CCtxParams {
                 bucket_size_log: 0,
                 min_match_length: 0,
                 hash_rate_log: 0,
+                window_log: 0,
             },
             enable_dedicated_dict_search: false,
             in_buffer_mode: 0,

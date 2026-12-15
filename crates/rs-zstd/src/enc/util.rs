@@ -59,3 +59,31 @@ pub fn common_prefix(a: &[u8], ia: usize, b: &[u8], ib: usize, limit: usize) -> 
     }
     n
 }
+
+/// Little-endian 64-bit read that zero-extends past the end of the slice
+/// (C reads up to HASH_READ_SIZE bytes of slack; the extra bytes never influence results).
+/// Out-of-range start positions read as zero.
+#[inline(always)]
+pub fn rd64z(b: &[u8], p: usize) -> u64 {
+    if p <= b.len() && b.len() - p >= 8 {
+        rd64(b, p)
+    } else {
+        let mut v = [0u8; 8];
+        let n = if p < b.len() { (b.len() - p).min(8) } else { 0 };
+        v[..n].copy_from_slice(&b[p..p + n]);
+        u64::from_le_bytes(v)
+    }
+}
+
+/// Little-endian 32-bit read that zero-extends past the end of the slice.
+#[inline(always)]
+pub fn rd32z(b: &[u8], p: usize) -> u32 {
+    if p <= b.len() && b.len() - p >= 4 {
+        rd32(b, p)
+    } else {
+        let mut v = [0u8; 4];
+        let n = if p < b.len() { (b.len() - p).min(4) } else { 0 };
+        v[..n].copy_from_slice(&b[p..p + n]);
+        u32::from_le_bytes(v)
+    }
+}

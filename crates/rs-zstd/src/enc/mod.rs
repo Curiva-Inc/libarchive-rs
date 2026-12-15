@@ -1,13 +1,19 @@
 //! zstd encoder (port of libzstd 1.5.5 lib/compress/*).
 #![allow(dead_code)]
 
+pub mod entropy;
+pub mod fast;
 pub mod fse;
 pub mod hist;
 pub mod huf;
 pub mod literals;
 pub mod params;
+pub mod seqstore;
 pub mod sequences;
 pub mod util;
+pub mod window;
+pub mod cdict;
+pub mod ctx;
 
 pub use crate::common::error::ErrorCode as ZErr;
 
