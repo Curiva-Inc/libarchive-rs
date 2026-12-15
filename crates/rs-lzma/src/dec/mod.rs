@@ -6,6 +6,7 @@ pub mod block_decoder;
 pub mod filter_decoder;
 pub mod index_hash;
 pub mod lz_decoder;
+pub mod lzip_decoder;
 pub mod lzma2_decoder;
 pub mod lzma_decoder;
 pub mod stream_decoder;

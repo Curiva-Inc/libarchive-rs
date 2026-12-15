@@ -33,8 +33,8 @@ static TABLE: [[u32; 256]; 8] = make_table();
 /// `lzma_crc32(buf, size, crc)`.
 pub fn lzma_crc32(buf: &[u8], crc: u32) -> u32 {
     let mut crc = !crc;
-    let mut chunks = buf.chunks_exact(8);
-    for c in &mut chunks {
+    let (chunks, remainder) = buf.as_chunks::<8>();
+    for c in chunks {
         let a = u32::from_le_bytes([c[0], c[1], c[2], c[3]]) ^ crc;
         let b = u32::from_le_bytes([c[4], c[5], c[6], c[7]]);
         crc = TABLE[7][(a & 0xFF) as usize]
@@ -46,7 +46,7 @@ pub fn lzma_crc32(buf: &[u8], crc: u32) -> u32 {
             ^ TABLE[1][((b >> 16) & 0xFF) as usize]
             ^ TABLE[0][(b >> 24) as usize];
     }
-    for &b in chunks.remainder() {
+    for &b in remainder {
         crc = TABLE[0][((crc ^ b as u32) & 0xFF) as usize] ^ (crc >> 8);
     }
     !crc

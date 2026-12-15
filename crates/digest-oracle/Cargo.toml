@@ -1,0 +1,16 @@
+[package]
+name = "digest-oracle"
+description = "Dev-only oracle for rs-digest: system libcrypto.so.3 plus the in-tree libarchive BLAKE2 C files."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+rs-digest = { path = "../rs-digest" }
+
+[[bench]]
+name = "throughput"
+harness = false

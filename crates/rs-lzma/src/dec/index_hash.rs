@@ -102,8 +102,7 @@ impl IndexHash {
     /// `lzma_index_hash_append`.
     pub fn append(&mut self, unpadded_size: u64, uncompressed_size: u64) -> Ret {
         if self.sequence != Seq::Block
-            || unpadded_size < UNPADDED_SIZE_MIN
-            || unpadded_size > UNPADDED_SIZE_MAX
+            || !(UNPADDED_SIZE_MIN..=UNPADDED_SIZE_MAX).contains(&unpadded_size)
             || uncompressed_size > VLI_MAX
         {
             return Ret::ProgError;

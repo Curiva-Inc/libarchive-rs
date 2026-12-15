@@ -3,6 +3,7 @@ use super::alone_decoder::AloneDecoder;
 use super::auto_decoder::AutoDecoder;
 use super::block_decoder::BlockDecoder;
 use super::filter_decoder::lzma_raw_decoder_init;
+use super::lzip_decoder::LzipDecoder;
 use super::stream_decoder::StreamDecoder;
 use crate::common::stream::Stream;
 use crate::common::types::*;
@@ -36,6 +37,18 @@ impl Stream {
     pub fn auto_decoder(&mut self, memlimit: u64, flags: u32) -> Ret {
         self.end();
         match AutoDecoder::new(memlimit, flags) {
+            Ok(d) => {
+                self.install(Box::new(d), &RUN_FINISH);
+                Ret::Ok
+            }
+            Err(r) => r,
+        }
+    }
+
+    /// `lzma_lzip_decoder`.
+    pub fn lzip_decoder(&mut self, memlimit: u64, flags: u32) -> Ret {
+        self.end();
+        match LzipDecoder::new(memlimit, flags) {
             Ok(d) => {
                 self.install(Box::new(d), &RUN_FINISH);
                 Ret::Ok
