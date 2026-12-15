@@ -405,7 +405,10 @@ mod sz_common;
 /// Output of the Rust writer read back by the Rust reader and by the C reader must agree.
 #[test]
 fn roundtrip_through_rust_reader() {
-    let ro = ReadOptions { formats: vec!["7zip".into()], ..Default::default() };
+    let ro = ReadOptions {
+        formats: vec!["7zip".into()],
+        ..Default::default()
+    };
     let mut n = 0;
     for m in METHODS {
         for (name, entries) in sets() {
@@ -415,7 +418,9 @@ fn roundtrip_through_rust_reader() {
             let o = WriteOptions::new("7zip").option(&format!("7zip:compression={m}"));
             let r = rs_write_archive(&entries, &o);
             if let Some(d) = sz_common::diff_read(&r.bytes, &ro) {
-                panic!("{name} [{m}]: Rust reader differs from C reader on Rust-written archive: {d}");
+                panic!(
+                    "{name} [{m}]: Rust reader differs from C reader on Rust-written archive: {d}"
+                );
             }
             n += 1;
         }
