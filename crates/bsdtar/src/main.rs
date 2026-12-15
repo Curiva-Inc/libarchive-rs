@@ -747,30 +747,32 @@ fn version() -> ! {
 }
 
 // C: tar/bsdtar.c:807
-static LONG_HELP_MSG: &str = "First option must be a mode specifier:\n\
-  -c Create  -r Add/Replace  -t List  -u Update  -x Extract\n\
-Common Options:\n\
-  -b #  Use # 512-byte records per I/O block\n\
-  -f <filename>  Location of archive (default /dev/st0)\n\
-  -v    Verbose\n\
-  -w    Interactive\n\
-Create: %p -c [options] [<file> | <dir> | @<archive> | -C <dir> ]\n\
-  <file>, <dir>  add these items to archive\n\
-  -z, -j, -J, --lzma  Compress archive with gzip/bzip2/xz/lzma\n\
-  --format {ustar|pax|cpio|shar}  Select archive format\n\
-  --exclude <pattern>  Skip files that match pattern\n\
-  --mtime <date>  Set modification times for added files\n\
-  --clamp-mtime   Only set modification times for files newer than --mtime\n\
-  -C <dir>  Change to <dir> before processing remaining files\n\
-  @<archive>  Add entries from <archive> to output\n\
-List: %p -t [options] [<patterns>]\n\
-  <patterns>  If specified, list only entries that match\n\
-Extract: %p -x [options] [<patterns>]\n\
-  <patterns>  If specified, extract only entries that match\n\
-  -k    Keep (don't overwrite) existing files\n\
-  -m    Don't restore modification times\n\
-  -O    Write entries to stdout, don't restore to disk\n\
-  -p    Restore permissions (including ACLs, owner, file flags)\n";
+static LONG_HELP_LINES: &[&str] = &[
+    "First option must be a mode specifier:",
+    "  -c Create  -r Add/Replace  -t List  -u Update  -x Extract",
+    "Common Options:",
+    "  -b #  Use # 512-byte records per I/O block",
+    "  -f <filename>  Location of archive (default /dev/st0)",
+    "  -v    Verbose",
+    "  -w    Interactive",
+    "Create: %p -c [options] [<file> | <dir> | @<archive> | -C <dir> ]",
+    "  <file>, <dir>  add these items to archive",
+    "  -z, -j, -J, --lzma  Compress archive with gzip/bzip2/xz/lzma",
+    "  --format {ustar|pax|cpio|shar}  Select archive format",
+    "  --exclude <pattern>  Skip files that match pattern",
+    "  --mtime <date>  Set modification times for added files",
+    "  --clamp-mtime   Only set modification times for files newer than --mtime",
+    "  -C <dir>  Change to <dir> before processing remaining files",
+    "  @<archive>  Add entries from <archive> to output",
+    "List: %p -t [options] [<patterns>]",
+    "  <patterns>  If specified, list only entries that match",
+    "Extract: %p -x [options] [<patterns>]",
+    "  <patterns>  If specified, extract only entries that match",
+    "  -k    Keep (don't overwrite) existing files",
+    "  -m    Don't restore modification times",
+    "  -O    Write entries to stdout, don't restore to disk",
+    "  -p    Restore permissions (including ACLs, owner, file flags)",
+];
 
 // Note that the word 'bsdtar' will always appear in the first line of output.
 // C: tar/bsdtar.c:849
@@ -781,7 +783,10 @@ fn long_help() -> ! {
 
     let p = if prog != "bsdtar" { "(bsdtar)" } else { "" };
     let mut s = format!("{}{}: manipulate archive files\n", prog, p);
-    s.push_str(&LONG_HELP_MSG.replace("%p", &prog));
+    for l in LONG_HELP_LINES {
+        s.push_str(&l.replace("%p", &prog));
+        s.push('\n');
+    }
     out_write(Stream::Stdout, s.as_bytes());
     version();
 }
