@@ -491,6 +491,7 @@ impl CCtx {
             }
         }
         let dict_mode = self.ms.dict_mode();
+        let dict_limit_before = self.ms.window.dict_limit;
         self.next_cblock.rep = self.prev_cblock.rep;
         let last_ll_size: usize;
         if self.applied.ldm_params.enable_ldm == ParamSwitch::Enable {
@@ -510,6 +511,8 @@ impl CCtx {
             )?;
         }
         {
+            // btultra2 first-pass stats rebase the window (C: base -= srcSize); follow the block's index.
+            let src_idx = src_idx.wrapping_add(self.ms.window.dict_limit.wrapping_sub(dict_limit_before) as usize);
             let start = src_idx + src_size - last_ll_size;
             let pre = self.ms.window.pre();
             let lits = pre.slice(start, last_ll_size);

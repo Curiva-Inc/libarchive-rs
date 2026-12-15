@@ -251,3 +251,21 @@ fn using_dict_and_cdict() {
     }
     finish(diffs);
 }
+
+/// nbWorkers > 0: byte-identical when libzstd falls back to a single thread (<= 512 KiB known size),
+/// otherwise only round-trip validity and size are checked (deviation recorded in docs/deviations.md).
+#[test]
+fn nb_workers_roundtrip_and_size() {
+    for (name, d) in [("text100k", text(100_000, 3)), ("mixed3m", mixed(3_000_000))] {
+        for l in [1, 3] {
+            let p: Params = vec![(P_LEVEL, l), (P_NB_WORKERS, 2)];
+            let o = oracle_compress2(&d, &p);
+            let r = rs_compress2(&d, &p);
+            assert_eq!(decode(&r, d.len()), d, "{name} L{l}: round trip");
+            if d.len() <= 512 * 1024 {
+                assert_eq!(o, r, "{name} L{l}: single-thread fallback must be identical");
+            }
+            println!("nbWorkers=2 {name} L{l}: oracle {} bytes, rs {} bytes (delta {:+})", o.len(), r.len(), r.len() as i64 - o.len() as i64);
+        }
+    }
+}

@@ -292,9 +292,9 @@ pub fn cparam_bounds(param: i32) -> Res<(i32, i32)> {
         C_TARGET_LENGTH => (ZSTD_TARGETLENGTH_MIN as i32, ZSTD_TARGETLENGTH_MAX as i32),
         C_STRATEGY => (1, 9),
         C_CONTENT_SIZE_FLAG | C_CHECKSUM_FLAG | C_DICT_ID_FLAG => (0, 1),
-        // Built without multithreading semantics for the port: workers fixed at 0.
-        C_NB_WORKERS | C_JOB_SIZE => (0, 0),
-        C_OVERLAP_LOG => (0, 0),
+        C_NB_WORKERS => (0, 256),
+        C_JOB_SIZE => (0, 1 << 30),
+        C_OVERLAP_LOG => (0, 9),
         C_ENABLE_DEDICATED_DICT_SEARCH => (0, 1),
         C_ENABLE_LDM => (0, 2),
         C_LDM_HASH_LOG => (ZSTD_LDM_HASHLOG_MIN as i32, ZSTD_LDM_HASHLOG_MAX as i32),
@@ -450,11 +450,29 @@ pub fn set_parameter(p: &mut CCtxParams, param: i32, value: i32) -> Res<usize> {
             p.literal_compression_mode = ParamSwitch::from_i32(value);
             Ok(value as usize)
         }
-        C_NB_WORKERS | C_JOB_SIZE | C_OVERLAP_LOG | C_RSYNCABLE => {
-            if value != 0 {
-                return Err(ZErr::ParameterUnsupported);
+        // DEVIATION: multithreaded compression is accepted and recorded but not executed
+        // (the single-threaded encoder produces the frame); see docs/deviations.md.
+        C_NB_WORKERS => {
+            p.nb_workers = value.clamp(0, 256);
+            Ok(p.nb_workers as usize)
+        }
+        C_JOB_SIZE => {
+            if value != 0 && value < (512 << 10) {
+                value = 512 << 10;
             }
-            Ok(0)
+            boundcheck(param, value)?;
+            p.job_size = value as usize;
+            Ok(value as usize)
+        }
+        C_OVERLAP_LOG => {
+            boundcheck(param, value)?;
+            p.overlap_log = value;
+            Ok(value as usize)
+        }
+        C_RSYNCABLE => {
+            boundcheck(param, value)?;
+            p.rsyncable = value;
+            Ok(value as usize)
         }
         C_ENABLE_DEDICATED_DICT_SEARCH => {
             p.enable_dedicated_dict_search = value != 0;
