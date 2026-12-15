@@ -68,6 +68,12 @@ int shim_strncat_l(struct archive_string_conv *sc, const void *p, size_t n,
 	struct archive_string as;
 	int r;
 	memset(&as, 0, sizeof(as));
+	/* The C code underflows `avail` (and then lets iconv write past the end of
+	 * the buffer) when a '?' substitution lands exactly on a full buffer, e.g.
+	 * for UTF-32 targets. Give the output generous room up front so the oracle
+	 * stays defined; conversion results do not depend on the buffer size. */
+	if (archive_string_ensure(&as, n * 16 + 64) == NULL)
+		return -1;
 	r = archive_strncat_l(&as, p, n, sc);
 	*outlen = as.length;
 	*out = malloc(as.length + 2);

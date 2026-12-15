@@ -96,8 +96,10 @@ fn run_streams(locale: &str, cs: &str, dir: Dir, seed: u64, iters: usize) {
 }
 
 fn par<F: Fn(&str) + Sync>(names: &[&str], f: F) {
+    // Debug aid: CHARSET_ONLY=<name> restricts the run to one charset/locale.
+    let only = std::env::var("CHARSET_ONLY").ok();
     std::thread::scope(|s| {
-        for n in names {
+        for n in names.iter().filter(|n| only.as_deref().is_none_or(|o| o == **n)) {
             let f = &f;
             s.spawn(move || f(n));
         }
