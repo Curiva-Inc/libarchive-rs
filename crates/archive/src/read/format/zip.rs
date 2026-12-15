@@ -93,8 +93,9 @@ struct RsrcNode {
     idx: usize,
 }
 
+// C: archive_read_support_format_zip.c:3785 cmp_node (Rust helper / trait glue)
 fn cmp_node(a: &OffNode, b: &OffNode) -> i32 {
-    // C: cmp_node
+    // C: archive_read_support_format_zip.c:3785 cmp_node
     if a.off > b.off {
         return -1;
     }
@@ -104,8 +105,9 @@ fn cmp_node(a: &OffNode, b: &OffNode) -> i32 {
     0
 }
 
+// C: archive_read_support_format_zip.c:3798 cmp_key (Rust helper / trait glue)
 fn cmp_key(_n: &OffNode, _key: &i64) -> i32 {
-    // C: cmp_key (never called)
+    // C: archive_read_support_format_zip.c:3798 cmp_key (never called)
     1
 }
 
@@ -118,10 +120,12 @@ fn strcmp(a: &[u8], b: &[u8]) -> i32 {
     }
 }
 
+// C: archive_read_support_format_zip.c:3811 rsrc_cmp_node (Rust helper / trait glue)
 fn rsrc_cmp_node(n1: &RsrcNode, n2: &RsrcNode) -> i32 {
     strcmp(&n2.name, &n1.name)
 }
 
+// C: archive_read_support_format_zip.c:3821 rsrc_cmp_key (Rust helper / trait glue)
 fn rsrc_cmp_key(n: &RsrcNode, key: &[u8]) -> i32 {
     strcmp(key, &n.name)
 }
@@ -154,6 +158,7 @@ const fn make_crc_table() -> [u32; 256] {
 
 static CRC_TABLE: [u32; 256] = make_crc_table();
 
+// C: archive_read_support_format_zip.c:344 trad_enc_init (Rust helper / trait glue)
 /// `CRC32(c, b)` of `trad_enc_update_keys`: one byte of the raw CRC register.
 #[inline]
 fn crc32_byte(c: u32, b: u8) -> u32 {
@@ -161,7 +166,7 @@ fn crc32_byte(c: u32, b: u8) -> u32 {
 }
 
 impl TradEncCtx {
-    // C: trad_enc_update_keys
+    // C: archive_read_support_format_zip.c:309 trad_enc_update_keys
     fn update_keys(&mut self, c: u8) {
         self.keys[0] = crc32_byte(self.keys[0], c);
         self.keys[1] = self.keys[1]
@@ -172,13 +177,13 @@ impl TradEncCtx {
         self.keys[2] = crc32_byte(self.keys[2], t);
     }
 
-    // C: trad_enc_decrypt_byte
+    // C: archive_read_support_format_zip.c:322 trad_enc_decrypt_byte
     fn decrypt_byte(&self) -> u8 {
         let temp = self.keys[2] | 2;
         (temp.wrapping_mul(temp ^ 1) >> 8) as u8
     }
 
-    // C: trad_enc_decrypt_update
+    // C: archive_read_support_format_zip.c:329 trad_enc_decrypt_update
     fn decrypt_update(&mut self, input: &[u8], out: &mut [u8]) {
         let max = input.len().min(out.len());
         for i in 0..max {
@@ -188,7 +193,7 @@ impl TradEncCtx {
         }
     }
 
-    // C: trad_enc_init
+    // C: archive_read_support_format_zip.c:344 trad_enc_init
     fn init(&mut self, pw: &[u8], key: &[u8], crcchk: &mut u8) -> i32 {
         if key.len() < 12 {
             *crcchk = 0xff;
@@ -234,7 +239,7 @@ const COMPRESSION_METHODS: &[(i32, &str)] = &[
     (99, "aes"),
 ];
 
-// C: compression_name
+// C: archive_read_support_format_zip.c:461 compression_name
 fn compression_name(compression: i32) -> &'static str {
     if compression >= 0 {
         for (id, name) in COMPRESSION_METHODS {
@@ -246,6 +251,7 @@ fn compression_name(compression: i32) -> &'static str {
     "??"
 }
 
+// C: archive_read_support_format_zip.c:1599 zip_read_data_none (Rust helper / trait glue)
 /// Bytes of `s` up to (not including) the first NUL: what a C string function sees.
 fn cstr(s: &[u8]) -> &[u8] {
     match s.iter().position(|&b| b == 0) {
@@ -254,11 +260,13 @@ fn cstr(s: &[u8]) -> &[u8] {
     }
 }
 
+// C: archive_read_support_format_zip.c:912 zip_read_local_file_header (Rust helper / trait glue)
 /// `archive_strncat`: append at most `n` bytes of `s`, stopping at a NUL.
 fn strncat(dst: &mut Vec<u8>, s: &[u8]) {
     dst.extend_from_slice(cstr(s));
 }
 
+// C: archive_read_support_format_zip.c:912 zip_read_local_file_header (Rust helper / trait glue)
 /// Copy `n` bytes of look-ahead (None where `__archive_read_ahead` gives NULL).
 fn peek(ar: &mut ArchiveRead, n: usize) -> Option<Vec<u8>> {
     let a = ar.read_ahead(n);
@@ -273,7 +281,7 @@ struct PpmdIn<'a> {
 }
 
 impl ByteIn for PpmdIn<'_> {
-    // C: ppmd_read
+    // C: archive_read_support_format_zip.c:280 ppmd_read
     fn read_byte(&mut self) -> u8 {
         let a = self.ar.read_ahead(1);
         let byte = match a.data {
@@ -360,6 +368,7 @@ pub struct Zip {
     v_crc32: u32,
 }
 
+// C: archive_read_support_format_zip.c:4366 archive_read_support_format_zip_seekable (Rust helper / trait glue)
 fn new_tree() -> RbTree<OffNode, i64> {
     RbTree::new(RbTreeOps {
         compare_nodes: cmp_node,
@@ -367,6 +376,7 @@ fn new_tree() -> RbTree<OffNode, i64> {
     })
 }
 
+// C: archive_read_support_format_zip.c:4366 archive_read_support_format_zip_seekable (Rust helper / trait glue)
 fn new_rsrc_tree() -> RbTree<RsrcNode, [u8]> {
     RbTree::new(RbTreeOps {
         compare_nodes: rsrc_cmp_node,
@@ -375,6 +385,7 @@ fn new_rsrc_tree() -> RbTree<RsrcNode, [u8]> {
 }
 
 impl Zip {
+    // C: archive_read_support_format_zip.c:3574 archive_read_support_format_zip_streamable (Rust helper / trait glue)
     fn new(streamable: bool, seekable: bool) -> Zip {
         Zip {
             streamable,
@@ -430,6 +441,7 @@ impl Zip {
         }
     }
 
+    // C: archive_read_support_format_zip.c:412 real_crc32 (Rust helper / trait glue)
     /// `zip->crc32func` (real or the `ignorecrc32` fake).
     fn crc32func(&self, crc: u32, buf: &[u8]) -> u32 {
         if self.ignore_crc32 {
@@ -439,17 +451,19 @@ impl Zip {
         }
     }
 
+    // C: archive_read_support_format_zip.c:912 zip_read_local_file_header (Rust helper / trait glue)
     fn ei(&self) -> usize {
         self.entry.unwrap_or(0)
     }
 
+    // C: archive_read_support_format_zip.c:3078 zip_read_data (Rust helper / trait glue)
     fn drop_crypto(&mut self) {
         self.cctx = None;
         self.hctx = None;
         self.tctx_valid = false;
     }
 
-    // C: process_extra
+    // C: archive_read_support_format_zip.c:481 process_extra
     fn process_extra(
         &mut self,
         ar: &mut ArchiveRead,
@@ -787,6 +801,7 @@ impl Zip {
         Status::Ok
     }
 
+    // C: archive_read_support_format_zip.c:912 zip_read_local_file_header (Rust helper / trait glue)
     /// The charset converter chosen for a header name (`zip_read_local_file_header`).
     fn name_sconv(&self, zip_flags: u16) -> Result<Option<Rc<StringConv>>, ()> {
         if zip_flags & ZIP_UTF8_NAME != 0 {
@@ -802,7 +817,7 @@ impl Zip {
         }
     }
 
-    // C: zip_read_local_file_header
+    // C: archive_read_support_format_zip.c:912 zip_read_local_file_header
     // Assumes file pointer is at beginning of local file header.
     fn zip_read_local_file_header(&mut self, ar: &mut ArchiveRead, entry: &mut Entry) -> Status {
         let ei = self.ei();
@@ -1190,7 +1205,7 @@ impl Zip {
         ret
     }
 
-    // C: check_authentication_code
+    // C: archive_read_support_format_zip.c:1296 check_authentication_code
     fn check_authentication_code(
         &mut self,
         ar: &mut ArchiveRead,
@@ -1226,7 +1241,7 @@ impl Zip {
         Status::Ok
     }
 
-    // C: consume_end_of_file_marker
+    // C: archive_read_support_format_zip.c:1401 consume_end_of_file_marker
     fn consume_end_of_file_marker(&mut self, ar: &mut ArchiveRead) {
         const PK78: u32 = 0x0807_4B50;
         let ei = self.ei();
@@ -1362,7 +1377,7 @@ impl Zip {
         }
     }
 
-    // C: zip_read_data_none
+    // C: archive_read_support_format_zip.c:1599 zip_read_data_none
     fn zip_read_data_none(&mut self, ar: &mut ArchiveRead, out: &mut Vec<u8>) -> Status {
         let ei = self.ei();
         let trailing_extra: isize = if self.hctx.is_some() {
@@ -1489,12 +1504,13 @@ impl Zip {
         Status::Ok
     }
 
+    // C: archive_read_support_format_zip.c:1886 zip_read_data_zipx_xz (Rust helper / trait glue)
     /// (Re)allocate the uncompressed buffer at a new size (`free` + `malloc`).
     fn ubuf_realloc(&mut self, size: usize) {
         self.ubuf_size = size;
     }
 
-    // C: zipx_xz_init
+    // C: archive_read_support_format_zip.c:1716 zipx_xz_init
     fn zipx_xz_init(&mut self, ar: &mut ArchiveRead) -> Status {
         if self.lzma.is_some() {
             self.lzma = None;
@@ -1518,7 +1534,7 @@ impl Zip {
         Status::Ok
     }
 
-    // C: zipx_lzma_alone_init
+    // C: archive_read_support_format_zip.c:1752 zipx_lzma_alone_init
     fn zipx_lzma_alone_init(&mut self, ar: &mut ArchiveRead) -> Status {
         use rs_lzma::common::types::{Action, Ret};
 
@@ -1588,7 +1604,7 @@ impl Zip {
         Status::Ok
     }
 
-    // C: zip_read_data_zipx_xz
+    // C: archive_read_support_format_zip.c:1886 zip_read_data_zipx_xz
     fn zip_read_data_zipx_xz(&mut self, ar: &mut ArchiveRead, out: &mut Vec<u8>) -> Status {
         use rs_lzma::common::types::{Action, Ret};
 
@@ -1663,7 +1679,7 @@ impl Zip {
         Status::Ok
     }
 
-    // C: zip_read_data_zipx_lzma_alone
+    // C: archive_read_support_format_zip.c:271 zip_read_data_zipx_lzma_alone
     fn zip_read_data_zipx_lzma_alone(&mut self, ar: &mut ArchiveRead, out: &mut Vec<u8>) -> Status {
         use rs_lzma::common::types::{Action, Ret};
 
@@ -1755,7 +1771,7 @@ impl Zip {
         Status::Ok
     }
 
-    // C: zipx_ppmd8_init
+    // C: archive_read_support_format_zip.c:2078 zipx_ppmd8_init
     fn zipx_ppmd8_init(&mut self, ar: &mut ArchiveRead) -> Status {
         // Remove previous decompression context if it exists.
         if self.ppmd8_valid {
@@ -1850,7 +1866,7 @@ impl Zip {
         Status::Ok
     }
 
-    // C: zip_read_data_zipx_ppmd
+    // C: archive_read_support_format_zip.c:2175 zip_read_data_zipx_ppmd
     fn zip_read_data_zipx_ppmd(&mut self, ar: &mut ArchiveRead, out: &mut Vec<u8>) -> Status {
         // If we're here for the first time, initialize Ppmd8 decompression context.
         if !self.decompress_init {
@@ -1922,7 +1938,7 @@ impl Zip {
         Status::Ok
     }
 
-    // C: zipx_bzip2_init
+    // C: archive_read_support_format_zip.c:2248 zipx_bzip2_init
     fn zipx_bzip2_init(&mut self, ar: &mut ArchiveRead) -> Status {
         // Deallocate already existing BZ2 decompression context if it exists.
         self.bzstream = None;
@@ -1947,7 +1963,7 @@ impl Zip {
         Status::Ok
     }
 
-    // C: zip_read_data_zipx_bzip2
+    // C: archive_read_support_format_zip.c:2290 zip_read_data_zipx_bzip2
     fn zip_read_data_zipx_bzip2(&mut self, ar: &mut ArchiveRead, out: &mut Vec<u8>) -> Status {
         // Initialize decompression context if we're here for the first time.
         if !self.decompress_init {
@@ -2011,7 +2027,7 @@ impl Zip {
         Status::Ok
     }
 
-    // C: zipx_zstd_init
+    // C: archive_read_support_format_zip.c:2389 zipx_zstd_init
     fn zipx_zstd_init(&mut self, ar: &mut ArchiveRead) -> Status {
         // Deallocate already existing Zstd decompression context if it exists.
         self.zstdstream = None;
@@ -2030,7 +2046,7 @@ impl Zip {
         Status::Ok
     }
 
-    // C: zip_read_data_zipx_zstd
+    // C: archive_read_support_format_zip.c:2433 zip_read_data_zipx_zstd
     fn zip_read_data_zipx_zstd(&mut self, ar: &mut ArchiveRead, out: &mut Vec<u8>) -> Status {
         use rs_zstd::common::buffer::{InBuffer, OutBuffer};
 
@@ -2099,7 +2115,7 @@ impl Zip {
         Status::Ok
     }
 
-    // C: zip_deflate_init
+    // C: archive_read_support_format_zip.c:2517 zip_deflate_init
     fn zip_deflate_init(&mut self, ar: &mut ArchiveRead) -> Status {
         // If we haven't yet read any data, initialize the decompressor.
         if !self.decompress_init {
@@ -2124,7 +2140,7 @@ impl Zip {
         Status::Ok
     }
 
-    // C: zip_read_data_deflate
+    // C: archive_read_support_format_zip.c:266 zip_read_data_deflate
     fn zip_read_data_deflate(&mut self, ar: &mut ArchiveRead, out: &mut Vec<u8>) -> Status {
         // If the buffer hasn't been allocated, allocate it now.
         if self.ubuf_size == 0 {
@@ -2249,7 +2265,7 @@ impl Zip {
         Status::Ok
     }
 
-    // C: read_decryption_header
+    // C: archive_read_support_format_zip.c:2700 read_decryption_header
     fn read_decryption_header(&mut self, ar: &mut ArchiveRead) -> Status {
         macro_rules! truncated {
             () => {{
@@ -2381,7 +2397,7 @@ impl Zip {
         Status::Failed
     }
 
-    // C: zip_alloc_decryption_buffer
+    // C: archive_read_support_format_zip.c:2894 zip_alloc_decryption_buffer
     fn zip_alloc_decryption_buffer(&mut self) -> Status {
         let bs = 256 * 1024;
         if self.decrypted_buffer.is_empty() {
@@ -2392,7 +2408,7 @@ impl Zip {
         Status::Ok
     }
 
-    // C: init_traditional_PKWARE_decryption
+    // C: archive_read_support_format_zip.c:2913 init_traditional_PKWARE_decryption
     fn init_traditional_pkware_decryption(&mut self, ar: &mut ArchiveRead) -> Status {
         const ENC_HEADER_SIZE: usize = 12;
 
@@ -2459,7 +2475,7 @@ impl Zip {
         self.zip_alloc_decryption_buffer()
     }
 
-    // C: init_WinZip_AES_decryption
+    // C: archive_read_support_format_zip.c:2985 init_WinZip_AES_decryption
     fn init_winzip_aes_decryption(&mut self, ar: &mut ArchiveRead) -> Status {
         macro_rules! truncated {
             () => {{
@@ -2553,7 +2569,7 @@ impl Zip {
         self.zip_alloc_decryption_buffer()
     }
 
-    // C: archive_read_format_zip_read_data
+    // C: archive_read_support_format_zip.c:3078 archive_read_format_zip_read_data
     fn zip_read_data(&mut self, ar: &mut ArchiveRead, block: &mut DataBlock) -> Status {
         if self.has_encrypted_entries == ARCHIVE_READ_FORMAT_ENCRYPTION_DONT_KNOW {
             self.has_encrypted_entries = 0;
@@ -2678,7 +2694,7 @@ impl Zip {
         Status::Ok
     }
 
-    // C: archive_read_format_zip_streamable_bid
+    // C: archive_read_support_format_zip.c:3352 archive_read_format_zip_streamable_bid
     fn streamable_bid(&mut self, ar: &mut ArchiveRead, _best_bid: i32) -> i32 {
         let Some(p) = peek(ar, 4) else {
             return -1;
@@ -2702,7 +2718,7 @@ impl Zip {
         0
     }
 
-    // C: archive_read_format_zip_streamable_read_header
+    // C: archive_read_support_format_zip.c:3388 archive_read_format_zip_streamable_read_header
     fn streamable_read_header(&mut self, ar: &mut ArchiveRead, entry: &mut Entry) -> Status {
         ar.archive.archive_format = ARCHIVE_FORMAT_ZIP;
         if ar.archive.archive_format_name.is_none() {
@@ -2775,7 +2791,7 @@ impl Zip {
         }
     }
 
-    // C: archive_read_format_zip_read_data_skip_streamable
+    // C: archive_read_support_format_zip.c:3482 archive_read_format_zip_read_data_skip_streamable
     fn read_data_skip_streamable(&mut self, ar: &mut ArchiveRead) -> Status {
         let mut bytes_skipped = ar.read_consume(self.unconsumed as i64);
         self.unconsumed = 0;
@@ -2880,7 +2896,7 @@ impl Zip {
 
     // ----- seekable reader -----
 
-    // C: read_eocd
+    // C: archive_read_support_format_zip.c:3642 read_eocd
     fn read_eocd(&mut self, p: &[u8], current_offset: i64) -> i32 {
         let disk_num = archive_le16dec(&p[4..]);
         let cd_size = archive_le32dec(&p[12..]);
@@ -2915,7 +2931,7 @@ impl Zip {
         32
     }
 
-    // C: read_zip64_eocd
+    // C: archive_read_support_format_zip.c:3682 read_zip64_eocd
     // Examine Zip64 EOCD locator:  If it's valid, store the information from it.
     fn read_zip64_eocd(&mut self, ar: &mut ArchiveRead, p: &[u8]) -> i32 {
         // Sanity-check the locator record.
@@ -2968,7 +2984,7 @@ impl Zip {
         32
     }
 
-    // C: archive_read_format_zip_seekable_bid
+    // C: archive_read_support_format_zip.c:3727 archive_read_format_zip_seekable_bid
     fn seekable_bid(&mut self, ar: &mut ArchiveRead, best_bid: i32) -> i32 {
         // If someone has already bid more than 32, then avoid trashing the look-ahead
         // buffers with a seek.
@@ -3022,7 +3038,7 @@ impl Zip {
         0
     }
 
-    // C: rsrc_basename
+    // C: archive_read_support_format_zip.c:3832 rsrc_basename
     fn rsrc_basename(name: &[u8]) -> usize {
         // Index of the character after the last '/' (0 when none).
         let mut r = 0usize;
@@ -3040,7 +3056,7 @@ impl Zip {
         r
     }
 
-    // C: expose_parent_dirs
+    // C: archive_read_support_format_zip.c:3847 expose_parent_dirs
     fn expose_parent_dirs(&mut self, name: &[u8]) {
         let mut s = cstr(name).to_vec();
         loop {
@@ -3060,7 +3076,7 @@ impl Zip {
         }
     }
 
-    // C: slurp_central_directory
+    // C: archive_read_support_format_zip.c:3874 slurp_central_directory
     fn slurp_central_directory(&mut self, ar: &mut ArchiveRead, entry: &mut Entry) -> Status {
         // Find the start of the central directory.  The end-of-CD record has our
         // starting point, but there are lots of Zip archives which have had other data
@@ -3256,7 +3272,7 @@ impl Zip {
         Status::Ok
     }
 
-    // C: zip_get_local_file_header_size
+    // C: archive_read_support_format_zip.c:4101 zip_get_local_file_header_size
     fn zip_get_local_file_header_size(ar: &mut ArchiveRead, extra: usize) -> i64 {
         let Some(p) = peek(ar, extra + ZIP_LOCHDR_LEN) else {
             ar.set_error(ARCHIVE_ERRNO_FILE_FORMAT, "Truncated ZIP file header");
@@ -3274,7 +3290,7 @@ impl Zip {
         ZIP_LOCHDR_LEN as i64 + filename_length + extra_length
     }
 
-    // C: zip_read_mac_metadata
+    // C: archive_read_support_format_zip.c:4124 zip_read_mac_metadata
     fn zip_read_mac_metadata(
         &mut self,
         ar: &mut ArchiveRead,
@@ -3367,6 +3383,7 @@ impl Zip {
         ret
     }
 
+    // C: archive_read_support_format_zip.c:4124 zip_read_mac_metadata (Rust helper / trait glue)
     /// The body between the allocation and `exit_mac_metadata:` of `zip_read_mac_metadata`.
     fn mac_metadata_loop(
         &mut self,
@@ -3453,7 +3470,7 @@ impl Zip {
         Status::Ok
     }
 
-    // C: archive_read_format_zip_seekable_read_header
+    // C: archive_read_support_format_zip.c:4275 archive_read_format_zip_seekable_read_header
     fn seekable_read_header(&mut self, ar: &mut ArchiveRead, entry: &mut Entry) -> Status {
         let mut ret = Status::Ok;
 
@@ -3522,6 +3539,7 @@ impl Zip {
     }
 }
 
+// C: archive_read_support_format_zip.c:912 zip_read_local_file_header (Rust helper / trait glue)
 /// A wide string as the C `wcs*` functions see it (up to the first NUL).
 fn wide_cstr(w: &[u32]) -> &[u32] {
     match w.iter().position(|&c| c == 0) {
@@ -3530,12 +3548,14 @@ fn wide_cstr(w: &[u32]) -> &[u32] {
     }
 }
 
+// C: archive_read_support_format_zip.c:912 zip_read_local_file_header (Rust helper / trait glue)
 /// `ENOMEM` (Linux).
 fn libc_enomem() -> i32 {
     12
 }
 
 impl FormatReader for Zip {
+    // C: archive_read_support_format_zip.c:3352 archive_read_format_zip_streamable_bid (Rust helper / trait glue)
     fn bid(&mut self, ar: &mut ArchiveRead, best_bid: i32) -> i32 {
         let mut best = best_bid;
         let mut result = -1;
@@ -3557,8 +3577,9 @@ impl FormatReader for Zip {
         result
     }
 
+    // C: archive_read_support_format_zip.c:3278 archive_read_format_zip_options (Rust helper / trait glue)
     fn options(&mut self, ar: &mut ArchiveRead, key: &str, val: Option<&str>) -> Option<Status> {
-        // C: archive_read_format_zip_options
+        // C: archive_read_support_format_zip.c:3278 archive_read_format_zip_options
         let mut ret = Status::Failed;
 
         if key == "compat-2x" {
@@ -3607,6 +3628,7 @@ impl FormatReader for Zip {
         Some(Status::Warn)
     }
 
+    // C: archive_read_support_format_zip.c:3388 archive_read_format_zip_streamable_read_header (Rust helper / trait glue)
     fn read_header(&mut self, ar: &mut ArchiveRead, entry: &mut Entry) -> Status {
         if self.use_seekable {
             self.seekable_read_header(ar, entry)
@@ -3615,10 +3637,12 @@ impl FormatReader for Zip {
         }
     }
 
+    // C: archive_read_support_format_zip.c:3078 archive_read_format_zip_read_data (Rust helper / trait glue)
     fn read_data(&mut self, ar: &mut ArchiveRead, block: &mut DataBlock) -> Status {
         self.zip_read_data(ar, block)
     }
 
+    // C: archive_read_support_format_zip.c:3482 archive_read_format_zip_read_data_skip_streamable (Rust helper / trait glue)
     fn read_data_skip(&mut self, ar: &mut ArchiveRead) -> Status {
         if self.use_seekable {
             // We're going to seek for the next header anyway, so we don't need to
@@ -3630,6 +3654,7 @@ impl FormatReader for Zip {
         }
     }
 
+    // C: archive_read_support_format_zip.c:3207 archive_read_format_zip_cleanup (Rust helper / trait glue)
     fn cleanup(&mut self, _ar: &mut ArchiveRead) -> Status {
         self.inflater = None;
         self.lzma = None;
@@ -3643,10 +3668,12 @@ impl FormatReader for Zip {
         Status::Ok
     }
 
+    // C: archive_read_support_format_zip.c:3344 archive_read_support_format_zip_capabilities_streamable (Rust helper / trait glue)
     fn format_capabilities(&mut self, _ar: &mut ArchiveRead) -> i32 {
         ARCHIVE_READ_FORMAT_CAPS_ENCRYPT_DATA | ARCHIVE_READ_FORMAT_CAPS_ENCRYPT_METADATA
     }
 
+    // C: archive_read_support_format_zip.c:3266 archive_read_format_zip_has_encrypted_entries (Rust helper / trait glue)
     fn has_encrypted_entries(&mut self, _ar: &mut ArchiveRead) -> i32 {
         self.has_encrypted_entries
     }

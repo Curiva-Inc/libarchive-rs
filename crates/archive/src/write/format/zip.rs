@@ -106,6 +106,7 @@ impl TradEncCtx {
         max
     }
 
+    // C: archive_write_set_format_zip.c:2349 trad_enc_encrypt_update (Rust helper / trait glue)
     /// `trad_enc_encrypt_update` with `in == out`.
     fn encrypt_in_place(&mut self, buf: &mut [u8]) {
         for b in buf.iter_mut() {
@@ -182,6 +183,7 @@ struct ZipWriter {
     lzma_options: LzmaOptions,
 }
 
+// C: archive_write_set_format_zip.c:339 archive_write_zip_options (Rust helper / trait glue)
 /// `strtoul(val, &endptr, 10)`: `(value, erange, endptr_at_end)`.
 fn strtoul10(val: &str) -> (u64, bool, bool) {
     let b = val.as_bytes();
@@ -220,11 +222,13 @@ fn strtoul10(val: &str) -> (u64, bool, bool) {
     (v, false, i == b.len())
 }
 
+// C: archive_write_set_format_zip.c:777 is_all_ascii (Rust helper / trait glue)
 /// `zip:` option names for `archive_write_zip_set_compression_*`.
 fn is_all_ascii(p: &[u8]) -> bool {
     p.iter().all(|&c| c <= 127)
 }
 
+// C: archive_write_set_format_zip.c:2244 path_length (Rust helper / trait glue)
 /// C string view: bytes up to the first NUL.
 fn cstr(b: &[u8]) -> &[u8] {
     match b.iter().position(|&c| c == 0) {
@@ -282,6 +286,7 @@ impl ZipWriter {
         }
     }
 
+    // C: archive_write_set_format_zip.c:289 cd_alloc (Rust helper / trait glue)
     /// `cd_alloc`: append `length` zero bytes to the central directory and return their offset.
     fn cd_alloc(&mut self, length: usize) -> usize {
         let at = self.cd.len();
@@ -289,11 +294,13 @@ impl ZipWriter {
         at
     }
 
+    // C: archive_write_set_format_zip.c:289 cd_alloc (Rust helper / trait glue)
     fn fh(&mut self) -> &mut [u8] {
         let at = self.file_header;
         &mut self.cd[at..at + 46]
     }
 
+    // C: archive_write_set_format_zip.c:1477 archive_write_zip_data (Rust helper / trait glue)
     /// Encrypt `buf[..n]` in place with the active cipher (the repeated
     /// `if (tctx_valid) ... else if (cctx_valid) ...` blocks of the C).
     fn encrypt_buf(&mut self, n: usize) {
@@ -307,6 +314,7 @@ impl ZipWriter {
         }
     }
 
+    // C: archive_write_set_format_zip.c:1477 archive_write_zip_data (Rust helper / trait glue)
     /// Encrypt `input` into `buf` (the STORE / header paths); returns bytes produced.
     fn encrypt_into_buf(&mut self, input: &[u8]) -> usize {
         if let Some(t) = self.tctx.as_mut() {
@@ -406,6 +414,7 @@ impl ZipWriter {
         Status::Ok
     }
 
+    // C: archive_write_set_format_zip.c:1477 archive_write_zip_data (Rust helper / trait glue)
     /// Flush the full `buf` after the compressor filled it (the common body of the
     /// `avail_out == 0` branches in `archive_write_zip_data`).
     fn flush_full_buf(&mut self, ar: &mut ArchiveWrite) -> Status {
@@ -421,6 +430,7 @@ impl ZipWriter {
         Status::Ok
     }
 
+    // C: archive_write_set_format_zip.c:1822 archive_write_zip_finish_entry (Rust helper / trait glue)
     /// The final partial buffer flush of `archive_write_zip_finish_entry`.
     fn flush_partial_buf(&mut self, ar: &mut ArchiveWrite, remainder: usize) -> Status {
         self.encrypt_buf(remainder);
@@ -433,6 +443,7 @@ impl ZipWriter {
         Status::Ok
     }
 
+    // C: archive_write_set_format_zip.c:1477 archive_write_zip_data (Rust helper / trait glue)
     /// Write `data` through the encryption layer (STORE data, LZMA header).
     fn write_encrypted_store(&mut self, ar: &mut ArchiveWrite, data: &[u8]) -> Status {
         let mut rb = 0;
@@ -494,6 +505,7 @@ impl ZipWriter {
         written
     }
 
+    // C: archive_write_set_format_zip.c:789 archive_write_zip_header (Rust helper / trait glue)
     fn set_deflate_flags(&mut self) {
         match self.compression_level {
             1 | 2 => self.entry_flags |= ZIP_ENTRY_FLAG_DEFLATE_SUPER_FAST,
@@ -820,7 +832,7 @@ impl ZipWriter {
         }
         let e_off = self.cd_alloc(filename_length);
         {
-            // C: copy_path
+            // C: archive_write_set_format_zip.c:2293 copy_path
             let mut p = path.clone();
             if etype == AE_IFDIR && (p.is_empty() || p[p.len() - 1] != b'/') {
                 p.push(b'/');
@@ -1760,22 +1772,27 @@ impl ZipWriter {
 }
 
 impl FormatWriter for ZipWriter {
+    // C: archive_write_set_format_zip.c:339 archive_write_zip_options (Rust helper / trait glue)
     fn options(&mut self, ar: &mut ArchiveWrite, key: &str, value: Option<&str>) -> Option<Status> {
         Some(self.set_option(ar, key, value))
     }
 
+    // C: archive_write_set_format_zip.c:789 archive_write_zip_header (Rust helper / trait glue)
     fn write_header(&mut self, ar: &mut ArchiveWrite, entry: &mut Entry) -> Status {
         self.header(ar, entry)
     }
 
+    // C: archive_write_set_format_zip.c:1477 archive_write_zip_data (Rust helper / trait glue)
     fn write_data(&mut self, ar: &mut ArchiveWrite, data: &[u8]) -> isize {
         self.data(ar, data)
     }
 
+    // C: archive_write_set_format_zip.c:1822 archive_write_zip_finish_entry (Rust helper / trait glue)
     fn finish_entry(&mut self, ar: &mut ArchiveWrite) -> Status {
         ZipWriter::finish_entry(self, ar)
     }
 
+    // C: archive_write_set_format_zip.c:2146 archive_write_zip_close (Rust helper / trait glue)
     fn close(&mut self, ar: &mut ArchiveWrite) -> Status {
         ZipWriter::close(self, ar)
     }
