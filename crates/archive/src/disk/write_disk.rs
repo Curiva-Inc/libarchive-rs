@@ -2112,6 +2112,9 @@ impl ArchiveObject for ArchiveWriteDisk {
 }
 
 impl DiskWriter for ArchiveWriteDisk {
+    fn set_options(&mut self, flags: i32) -> Status {
+        ArchiveWriteDisk::set_options(self, flags)
+    }
     fn set_skip_file(&mut self, dev: i64, ino: i64) {
         ArchiveWriteDisk::set_skip_file(self, dev, ino);
     }
