@@ -360,15 +360,17 @@ fn usage() -> ! {
 }
 
 // C: cpio/cpio.c:387
-const LONG_HELP_MSG: &str = "First option must be a mode specifier:\n\
-  -i Input  -o Output  -p Pass\n\
-Common Options:\n\
-  -v Verbose filenames     -V  one dot per file\n\
-Create: %p -o [options]  < [list of files] > [archive]\n\
-  -J,-y,-z,--lzma  Compress archive with xz/bzip2/gzip/lzma\n\
-  --format {pwb|bin|odc|newc|ustar}  Select archive format\n\
-List: %p -it < [archive]\n\
-Extract: %p -i [options] < [archive]\n";
+const LONG_HELP_MSG: &str = concat!(
+    "First option must be a mode specifier:\n",
+    "  -i Input  -o Output  -p Pass\n",
+    "Common Options:\n",
+    "  -v Verbose filenames     -V  one dot per file\n",
+    "Create: %p -o [options]  < [list of files] > [archive]\n",
+    "  -J,-y,-z,--lzma  Compress archive with xz/bzip2/gzip/lzma\n",
+    "  --format {pwb|bin|odc|newc|ustar}  Select archive format\n",
+    "List: %p -it < [archive]\n",
+    "Extract: %p -i [options] < [archive]\n"
+);
 
 /// Note that the word 'bsdcpio' will always appear in the first line of output.
 // C: cpio/cpio.c:413
