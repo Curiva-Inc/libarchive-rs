@@ -5,6 +5,7 @@ pub mod fse;
 pub mod hist;
 pub mod huf;
 pub mod literals;
+pub mod params;
 pub mod sequences;
 pub mod util;
 
