@@ -62,7 +62,7 @@ fn peek_at_header(
     bits += 3;
     let header_flags = pp[3];
     // Bytes 4-7 are mod time in little endian.
-    if let Some(st) = state.as_deref_mut() {
+    if let Some(st) = &mut state {
         st.mtime = archive_le32dec(&pp[4..8]);
     }
     // Byte 8 is deflate flags. Byte 9 is OS.
@@ -101,7 +101,7 @@ fn peek_at_header(
                 break;
             }
         }
-        if let Some(st) = state.as_deref_mut() {
+        if let Some(st) = &mut state {
             // Reset the name in case of repeat header reads.
             let pp = p.unwrap();
             let fs = file_start as usize;

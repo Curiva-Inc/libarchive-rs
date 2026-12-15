@@ -1,8 +1,8 @@
 //! C: libarchive/archive_read_support_filter_grzip.c
 
+use crate::error::*;
 use crate::read::filter::program::read_program_as;
 use crate::read::{ArchiveRead, FilterBidder, FilterInit, Upstream};
-use crate::error::*;
 use crate::util::*;
 
 const GRZIP_MAGIC: [u8; 12] = [

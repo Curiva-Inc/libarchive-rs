@@ -103,8 +103,7 @@ fn lzma_bidder_bid(up: &mut Upstream<'_>) -> i32 {
             // where LZMA stream was made, lzma of XZ Utils automatically
             // decreased the dictionary size to enough memory for encoding by
             // 1Mi bytes (1 << 20).
-            if dicsize <= 0x03F00000
-                && dicsize >= 0x00300000
+            if (0x00300000..=0x03F00000).contains(&dicsize)
                 && (dicsize & ((1 << 20) - 1)) == 0
                 && bits_checked == 8 + 64
             {
@@ -192,7 +191,9 @@ impl FilterBidder for XzBidder {
 
             // Initialize compression library.
             let ret = if code == ARCHIVE_FILTER_XZ {
-                state.stream.stream_decoder(LZMA_MEMLIMIT, LZMA_CONCATENATED)
+                state
+                    .stream
+                    .stream_decoder(LZMA_MEMLIMIT, LZMA_CONCATENATED)
             } else {
                 state.stream.alone_decoder(LZMA_MEMLIMIT)
             };
@@ -314,10 +315,8 @@ impl XzFilter {
         let f = match f {
             Some(f) if avail_in >= tail as isize => f,
             _ => {
-                up.archive().set_error(
-                    ARCHIVE_ERRNO_MISC,
-                    "Lzip: Remaining data is less bytes",
-                );
+                up.archive()
+                    .set_error(ARCHIVE_ERRNO_MISC, "Lzip: Remaining data is less bytes");
                 return Status::Failed;
             }
         };

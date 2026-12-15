@@ -19,8 +19,7 @@ const LZ4_SKIPPABLE_MASK: u32 = 0xFFFFFFF0;
 
 const LEGACY_BLOCK_SIZE: usize = 8 * 1024 * 1024;
 /// `LZ4_COMPRESSBOUND(LEGACY_BLOCK_SIZE)`
-const LEGACY_COMPRESS_BOUND: u32 =
-    (LEGACY_BLOCK_SIZE + LEGACY_BLOCK_SIZE / 255 + 16) as u32;
+const LEGACY_COMPRESS_BOUND: u32 = (LEGACY_BLOCK_SIZE + LEGACY_BLOCK_SIZE / 255 + 16) as u32;
 
 /// C: `archive_read_support_filter_lz4`
 pub fn support(ar: &mut ArchiveRead) -> Status {
@@ -302,7 +301,7 @@ impl Lz4Filter {
         let db = descriptor_bytes as usize;
         let mut chsum = xxh32(&read_buf[..db - 1], 0);
         chsum = (chsum >> 8) & 0xff;
-        let chsum_verifier = (read_buf[db - 1] & 0xff) as u32;
+        let chsum_verifier = read_buf[db - 1] as u32;
         if chsum != chsum_verifier {
             return self.malformed(up);
         }
@@ -532,7 +531,10 @@ impl Lz4Filter {
             Some(b) => b,
         };
         let cap = self.out_block.len();
-        let ret = decompress_safe(&read_buf[4..4 + compressed as usize], &mut self.out_block[..cap]);
+        let ret = decompress_safe(
+            &read_buf[4..4 + compressed as usize],
+            &mut self.out_block[..cap],
+        );
         if ret < 0 {
             up.archive()
                 .set_error(ARCHIVE_ERRNO_MISC, "lz4 decompression failed");

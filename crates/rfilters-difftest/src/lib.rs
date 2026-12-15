@@ -5,9 +5,9 @@
 //! every observable: open status and message, every data block, the first
 //! error (code, errno, message), the filter chain and the close status.
 
-use archive::read::filter;
 use archive::entry::Entry;
 use archive::error::Status;
+use archive::read::filter;
 use archive::read::{DataBlock, FormatReader};
 use archive::ArchiveRead;
 use archive_oracle::{read_archive, DataMode, ReadOptions};
@@ -56,6 +56,12 @@ impl FormatReader for RawBid {
     }
 }
 
+/// The harness's `raw` stand-in as a boxed format (for tests that build the
+/// pipeline themselves).
+pub fn raw_bid() -> Box<dyn FormatReader> {
+    Box::new(RawBid)
+}
+
 fn rust_support(ar: &mut ArchiveRead, name: &str) -> Status {
     match name {
         "all" => ar.support_filter_all(),
@@ -79,6 +85,17 @@ fn rust_support(ar: &mut ArchiveRead, name: &str) -> Status {
 
 /// Read `bytes` through `filters` (empty = all) with the Rust port.
 pub fn rust_read(bytes: &[u8], filters: &[&str], chunk: Option<usize>) -> Outcome {
+    rust_read_ex(bytes, filters, chunk, true)
+}
+
+/// Like [`rust_read`]; `read_data = false` only opens (filter bidding) and
+/// reports the chain, for decompression bombs.
+pub fn rust_read_ex(
+    bytes: &[u8],
+    filters: &[&str],
+    chunk: Option<usize>,
+    read_data: bool,
+) -> Outcome {
     let mut out = Outcome::default();
     let mut ar = ArchiveRead::new();
     ar.register_format("raw", Box::new(RawBid));
@@ -100,7 +117,7 @@ pub fn rust_read(bytes: &[u8], filters: &[&str], chunk: Option<usize>) -> Outcom
         ));
         return out;
     }
-    {
+    if read_data {
         loop {
             let a = ar.read_ahead(1);
             if a.avail > 0 {
@@ -120,8 +137,10 @@ pub fn rust_read(bytes: &[u8], filters: &[&str], chunk: Option<usize>) -> Outcom
         }
     }
     for i in 0..ar.filter_count() {
-        out.filters
-            .push((ar.filter_code(i), ar.filter_name(i).unwrap_or("").to_string()));
+        out.filters.push((
+            ar.filter_code(i),
+            ar.filter_name(i).unwrap_or("").to_string(),
+        ));
     }
     out.close = ar.close() as i32;
     out
@@ -139,11 +158,22 @@ fn st_tuple(s: &archive_oracle::Status) -> (i32, i32, Option<String>) {
 
 /// Same through the C oracle (`raw` format).
 pub fn c_read(bytes: &[u8], filters: &[&str], chunk: Option<usize>) -> Outcome {
-    let mut o = ReadOptions::default();
-    o.formats = vec!["raw".to_string()];
-    o.filters = filters.iter().map(|s| s.to_string()).collect();
-    o.chunk_size = chunk;
-    o.data_mode = DataMode::Blocks;
+    c_read_ex(bytes, filters, chunk, true)
+}
+
+/// Like [`c_read`]; `read_data = false` only opens.
+pub fn c_read_ex(bytes: &[u8], filters: &[&str], chunk: Option<usize>, read_data: bool) -> Outcome {
+    let mut o = ReadOptions {
+        formats: vec!["raw".to_string()],
+        filters: filters.iter().map(|s| s.to_string()).collect(),
+        chunk_size: chunk,
+        ..Default::default()
+    };
+    o.data_mode = if read_data {
+        DataMode::Blocks
+    } else {
+        DataMode::None
+    };
     let rep = read_archive(bytes, &o);
     let mut out = Outcome::default();
     for (label, st) in &rep.setup_errors {
@@ -197,8 +227,16 @@ pub fn assert_same(what: &str, c: &Outcome, r: &Outcome) {
     {
         m += &format!(
             "block sizes: C {:?} vs Rust {:?}\n",
-            c.blocks.iter().map(|b| b.len()).take(20).collect::<Vec<_>>(),
-            r.blocks.iter().map(|b| b.len()).take(20).collect::<Vec<_>>()
+            c.blocks
+                .iter()
+                .map(|b| b.len())
+                .take(20)
+                .collect::<Vec<_>>(),
+            r.blocks
+                .iter()
+                .map(|b| b.len())
+                .take(20)
+                .collect::<Vec<_>>()
         );
     }
     if c.data_err != r.data_err {
@@ -216,7 +254,7 @@ pub fn assert_same(what: &str, c: &Outcome, r: &Outcome) {
 /// Deterministic xorshift generator for fixed-seed fuzzing.
 pub struct Rng(pub u64);
 impl Rng {
-    pub fn next(&mut self) -> u64 {
+    pub fn next_u64(&mut self) -> u64 {
         let mut x = self.0;
         x ^= x << 13;
         x ^= x >> 7;
@@ -225,7 +263,7 @@ impl Rng {
         x
     }
     pub fn below(&mut self, n: usize) -> usize {
-        (self.next() % n as u64) as usize
+        (self.next_u64() % n as u64) as usize
     }
 }
 
@@ -234,7 +272,7 @@ impl Rng {
 pub fn mutate(rng: &mut Rng, src: &[u8]) -> Vec<u8> {
     let mut v = src.to_vec();
     if v.is_empty() {
-        return vec![rng.next() as u8];
+        return vec![rng.next_u64() as u8];
     }
     let n = 1 + rng.below(3);
     for _ in 0..n {
@@ -248,7 +286,7 @@ pub fn mutate(rng: &mut Rng, src: &[u8]) -> Vec<u8> {
             }
             2 => {
                 let i = rng.below(v.len());
-                v[i] = rng.next() as u8;
+                v[i] = rng.next_u64() as u8;
             }
             3 => {
                 let i = rng.below(v.len());
@@ -260,7 +298,7 @@ pub fn mutate(rng: &mut Rng, src: &[u8]) -> Vec<u8> {
             }
             5 => {
                 let i = rng.below(v.len() + 1);
-                v.insert(i, rng.next() as u8);
+                v.insert(i, rng.next_u64() as u8);
             }
             6 => {
                 let i = rng.below(v.len());
@@ -272,7 +310,7 @@ pub fn mutate(rng: &mut Rng, src: &[u8]) -> Vec<u8> {
             _ => {
                 let l = rng.below(40);
                 for _ in 0..l {
-                    v.push(rng.next() as u8);
+                    v.push(rng.next_u64() as u8);
                 }
             }
         }
@@ -289,7 +327,7 @@ use archive_oracle::{write_archive, EntrySpec, WriteOptions};
 /// Deterministic test payloads of different compressibility.
 pub fn datasets() -> Vec<(&'static str, Vec<u8>)> {
     let mut rng = Rng(0x9E3779B97F4A7C15);
-    let random: Vec<u8> = (0..70_000).map(|_| rng.next() as u8).collect();
+    let random: Vec<u8> = (0..70_000).map(|_| rng.next_u64() as u8).collect();
     let zeros = vec![0u8; 100_000];
     let words = [
         "alpha", "beta", "gamma", "delta", "kidney", "trial", "archive", "filter", "stream",
