@@ -11,7 +11,7 @@ name = "bsdtar"
 path = "src/main.rs"
 
 [dependencies]
-archive = { path = "../archive", package = "curiva-libarchive" }
+archive = { path = "../archive", package = "rs-libarchive" }
 libarchive-fe = { path = "../libarchive-fe" }
 libc = "0.2"
 

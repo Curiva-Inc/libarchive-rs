@@ -10,5 +10,5 @@ description = "Differential tests of the disk layer (write_disk, read_disk, matc
 libc = "0.2"
 
 [dev-dependencies]
-archive = { path = "../archive", package = "curiva-libarchive" }
+archive = { path = "../archive", package = "rs-libarchive" }
 archive-oracle = { path = "../archive-oracle" }

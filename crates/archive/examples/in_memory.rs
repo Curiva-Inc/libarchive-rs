@@ -1,7 +1,7 @@
 //! Quick start: write an archive into memory, then read it back.
 //!
 //! ```text
-//! cargo run --release -p curiva-libarchive --example in_memory
+//! cargo run --release -p rs-libarchive --example in_memory
 //! ```
 //!
 //! Takes no arguments. The archive is a gzip-compressed pax tar; change the two names passed to

@@ -1,7 +1,7 @@
 //! List the contents of an archive of any supported format and compression, like `bsdtar -tv`.
 //!
 //! ```text
-//! cargo run --release -p curiva-libarchive --example list [archive]
+//! cargo run --release -p rs-libarchive --example list [archive]
 //! ```
 //!
 //! Without an argument, a small zip archive is made in a temporary directory, listed and removed.

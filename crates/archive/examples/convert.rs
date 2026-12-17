@@ -1,7 +1,7 @@
 //! Convert an archive from one format to another without unpacking it to disk, e.g. `.tar.gz` to `.zip`.
 //!
 //! ```text
-//! cargo run --release -p curiva-libarchive --example convert [input output]
+//! cargo run --release -p rs-libarchive --example convert [input output]
 //! ```
 //!
 //! The input format is detected; the output format follows the output file name (`.zip`, `.7z`, `.tar.xz`,

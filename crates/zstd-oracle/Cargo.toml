@@ -7,4 +7,4 @@ license.workspace = true
 publish = false
 
 [dev-dependencies]
-rs-zstd = { path = "../rs-zstd", package = "curiva-libarchive-zstd" }
+rs-zstd = { path = "../rs-zstd", package = "rs-zstd" }
