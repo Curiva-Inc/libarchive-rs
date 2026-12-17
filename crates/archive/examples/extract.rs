@@ -1,7 +1,7 @@
 //! Extract an archive of any supported format into a directory.
 //!
 //! ```text
-//! cargo run --release -p archive --example extract [archive [destination]]
+//! cargo run --release -p curiva-libarchive --example extract [archive [destination]]
 //! ```
 //!
 //! Without arguments, a small `.tar.xz` is made in memory and unpacked into a temporary directory, which is

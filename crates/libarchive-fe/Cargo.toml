@@ -7,5 +7,5 @@ license.workspace = true
 publish = false
 
 [dependencies]
-archive = { path = "../archive" }
+archive = { path = "../archive", package = "curiva-libarchive" }
 libc = "0.2"

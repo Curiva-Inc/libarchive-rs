@@ -13,12 +13,12 @@ plus the tools `bsdtar`, `bsdcpio`, `bsdcat` and `bsdunzip` and a C ABI.
 
 ## Install
 
-The crate is not on crates.io; use it from git:
-
 ```toml
 [dependencies]
-archive = { git = "https://github.com/Curiva-Inc/libarchive-rs" }
+curiva-libarchive = "0.1"
 ```
+
+The package is `curiva-libarchive`; the library inside it is named `archive`, so code says `use archive::...`.
 
 ## Quick start
 
@@ -67,10 +67,10 @@ writer has libarchive's message. Damaged input gives an error, not a panic.
 
 The examples are in `crates/archive/examples`. Each runs with no arguments and also accepts file paths:
 ```
-cargo run --release -p archive --example in_memory
-cargo run --release -p archive --example create -- backup.tar.xz notes.txt photo.jpg
-cargo run --release -p archive --example list -- backup.tar.xz
-cargo doc -p archive --no-deps               # API documentation
+cargo run --release -p curiva-libarchive --example in_memory
+cargo run --release -p curiva-libarchive --example create -- backup.tar.xz notes.txt photo.jpg
+cargo run --release -p curiva-libarchive --example list -- backup.tar.xz
+cargo doc -p curiva-libarchive --no-deps               # API documentation
 ```
 
 Cargo builds the C comparison library (a dev-dependency) for the examples and tests of `archive`, so they need
@@ -107,9 +107,9 @@ with a C compiler, `git`, `curl` and the zlib, bzip2, xz, lz4, zstd, expat and O
 
 ```
 cargo xtask fetch-oracle --local                         # libarchive at the pinned commit, codec headers
-cargo test --release -p archive --test api_roundtrip     # public API round trips; no comparison with C
-cargo test --release -p archive --doc
-cargo test --release -p archive                          # everything, including the comparisons with C
+cargo test --release -p curiva-libarchive --test api_roundtrip     # public API round trips; no comparison with C
+cargo test --release -p curiva-libarchive --doc
+cargo test --release -p curiva-libarchive                          # everything, including the comparisons with C
 ```
 The whole workspace and libarchive's own C test suites: [docs/oracle.md](docs/oracle.md), [docs/status.md](docs/status.md).
 
@@ -132,3 +132,6 @@ The whole workspace and libarchive's own C test suites: [docs/oracle.md](docs/or
 
 BSD-2-Clause, as libarchive. `LICENSE.libarchive` carries the libarchive copyright notices; `LICENSE.zlib` the zlib terms
 for `rs-zlib`.
+The other codec ports follow their originals and carry the upstream text in their crate directory: `rs-bzip2`
+(bzip2 licence), `rs-zstd` (BSD-3-Clause), `rs-lz4` (BSD-2-Clause), `rs-lzma` (BSD-2-Clause; liblzma 5.4.5 is in the
+public domain, see `COPYING.xz`).

@@ -10,4 +10,4 @@ build = "build.rs"
 [dependencies]
 
 [dev-dependencies]
-rs-charset = { path = "../rs-charset" }
+rs-charset = { path = "../rs-charset", package = "curiva-libarchive-charset" }

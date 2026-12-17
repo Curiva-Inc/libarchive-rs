@@ -1,7 +1,13 @@
 [package]
-name = "rs-bzip2"
+# Published as `curiva-libarchive-bzip2`: a support crate of the libarchive port. The library keeps the name `rs_bzip2`.
+name = "curiva-libarchive-bzip2"
 description = "Pure-Rust port of bzip2/libbzip2 1.0.8 (compress, decompress, streaming API), zero dependencies."
 version.workspace = true
 edition.workspace = true
-license.workspace = true
-publish = false
+license = "bzip2-1.0.6"
+repository = "https://github.com/Curiva-Inc/libarchive-rs"
+# The tests compare with the original C library and need its sources; they stay in the repository.
+exclude = ["tests/"]
+
+[lib]
+name = "rs_bzip2"

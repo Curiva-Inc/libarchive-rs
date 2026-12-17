@@ -9,7 +9,7 @@ publish = false
 [dependencies]
 
 [dev-dependencies]
-rs-digest = { path = "../rs-digest" }
+rs-digest = { path = "../rs-digest", package = "curiva-libarchive-digest" }
 
 [[bench]]
 name = "throughput"

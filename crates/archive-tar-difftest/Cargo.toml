@@ -7,7 +7,7 @@ publish = false
 description = "Differential tests of the tar-family reader/writers (port vs the C oracle)"
 
 [dependencies]
-archive = { path = "../archive" }
+archive = { path = "../archive", package = "curiva-libarchive" }
 archive-oracle = { path = "../archive-oracle" }
 
 [dev-dependencies]

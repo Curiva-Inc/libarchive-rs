@@ -1,10 +1,16 @@
 [package]
-name = "rs-lzma"
+# Published as `curiva-libarchive-lzma`: a support crate of the libarchive port. The library keeps the name `rs_lzma`.
+name = "curiva-libarchive-lzma"
 description = "Pure-Rust port of xz-utils/liblzma 5.4.5 (LZMA1/LZMA2/.lzma/.xz, BCJ and delta filters), zero dependencies."
 version.workspace = true
 edition.workspace = true
-license.workspace = true
-publish = false
+license = "BSD-2-Clause"
+repository = "https://github.com/Curiva-Inc/libarchive-rs"
+# The tests compare with the original C library and need its sources; they stay in the repository.
+exclude = ["tests/"]
+
+[lib]
+name = "rs_lzma"
 
 [dev-dependencies]
 lzma-oracle = { path = "../lzma-oracle" }

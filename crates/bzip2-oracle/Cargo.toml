@@ -7,4 +7,4 @@ license.workspace = true
 publish = false
 
 [dependencies]
-rs-bzip2 = { path = "../rs-bzip2" }
+rs-bzip2 = { path = "../rs-bzip2", package = "curiva-libarchive-bzip2" }

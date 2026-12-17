@@ -1,23 +1,33 @@
 [package]
-name = "archive"
+# The package is `curiva-libarchive` on crates.io (the names `archive` and `libarchive-rs` belong to other crates
+# there); the library is `archive`, so code says `use archive::...`.
+name = "curiva-libarchive"
+readme = "../../README.md"
+repository = "https://github.com/Curiva-Inc/libarchive-rs"
+keywords = ["archive", "libarchive", "tar", "zip", "compression"]
+categories = ["compression", "filesystem"]
+# Every test but the self-contained API one compares with the original C library and needs its sources.
+include = ["src/**", "examples/**", "tests/api_roundtrip.rs", "LICENSE.libarchive", "Cargo.toml"]
 description = "Rust port of libarchive 3.8.4 (read/write archive framework, formats, filters)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-publish = false
 
 # Wave-2 workers: add exactly your own dependency lines below (path deps on the
 # leaf codec crates, e.g. `rs-zlib = { path = "../rs-zlib" }`). `libc` is the only
 # permitted third-party crate (PORTING.md rule 4/13).
+[lib]
+name = "archive"
+
 [dependencies]
-rs-zlib = { path = "../rs-zlib" }
-rs-charset = { path = "../rs-charset" }
-rs-bzip2 = { path = "../rs-bzip2" }
-rs-lzma = { path = "../rs-lzma" }
-rs-lz4 = { path = "../rs-lz4" }
-rs-zstd = { path = "../rs-zstd" }
-rs-digest = { path = "../rs-digest" }
-rs-xml = { path = "../rs-xml" }
+rs-zlib = { path = "../rs-zlib", package = "curiva-libarchive-zlib", version = "0.1.0" }
+rs-charset = { path = "../rs-charset", package = "curiva-libarchive-charset", version = "0.1.0" }
+rs-bzip2 = { path = "../rs-bzip2", package = "curiva-libarchive-bzip2", version = "0.1.0" }
+rs-lzma = { path = "../rs-lzma", package = "curiva-libarchive-lzma", version = "0.1.0" }
+rs-lz4 = { path = "../rs-lz4", package = "curiva-libarchive-lz4", version = "0.1.0" }
+rs-zstd = { path = "../rs-zstd", package = "curiva-libarchive-zstd", version = "0.1.0" }
+rs-digest = { path = "../rs-digest", package = "curiva-libarchive-digest", version = "0.1.0" }
+rs-xml = { path = "../rs-xml", package = "curiva-libarchive-xml", version = "0.1.0" }
 
 # Only the Unix disk layer (`disk/`) uses libc; the rest of the crate is std-only and builds for Windows.
 [target.'cfg(unix)'.dependencies]

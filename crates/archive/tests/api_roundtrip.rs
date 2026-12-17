@@ -2,7 +2,7 @@
 //! the result.
 //!
 //! These need no C oracle, no downloads and no test corpus, so they run in a bare
-//! `cargo test -p archive --test api_roundtrip`. They do not show identity with the C library (that is the job
+//! `cargo test -p curiva-libarchive --test api_roundtrip`. They do not show identity with the C library (that is the job
 //! of the differential suites); they show that the documented entry points work together, that formats and
 //! filters are detected on read, and that damaged input is reported as an error instead of a panic.
 

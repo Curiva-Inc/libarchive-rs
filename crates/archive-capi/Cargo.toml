@@ -17,6 +17,6 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 test-internals = ["dep:rs-digest"]
 
 [dependencies]
-archive = { path = "../archive" }
+archive = { path = "../archive", package = "curiva-libarchive" }
 libc = "0.2"
-rs-digest = { path = "../rs-digest", optional = true }
+rs-digest = { path = "../rs-digest", package = "curiva-libarchive-digest", optional = true }
