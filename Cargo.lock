@@ -42,6 +42,9 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "libc",
+ "lz4-oracle",
+ "lzma-oracle",
+ "zstd-oracle",
 ]
 
 [[package]]
@@ -164,10 +167,16 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 [[package]]
 name = "lz4-oracle"
 version = "0.1.0"
+dependencies = [
+ "cc",
+]
 
 [[package]]
 name = "lzma-oracle"
 version = "0.1.0"
+dependencies = [
+ "cc",
+]
 
 [[package]]
 name = "rar-difftest"
@@ -245,6 +254,9 @@ version = "0.1.1"
 [[package]]
 name = "rs-zstd"
 version = "0.1.1"
+dependencies = [
+ "zstd-oracle",
+]
 
 [[package]]
 name = "shlex"
@@ -257,6 +269,9 @@ name = "tools-difftest"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "lz4-oracle",
+ "lzma-oracle",
+ "zstd-oracle",
 ]
 
 [[package]]
@@ -281,5 +296,6 @@ version = "0.1.0"
 name = "zstd-oracle"
 version = "0.1.0"
 dependencies = [
+ "cc",
  "rs-zstd",
 ]

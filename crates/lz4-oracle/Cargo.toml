@@ -1,7 +1,10 @@
 [package]
 name = "lz4-oracle"
-description = "Dev-only bindings to the system liblz4.so.1 (1.9.4) used as a differential oracle for rs-lz4."
+description = "Dev-only bindings to liblz4.so.1, built from the pinned lz4 1.9.4 tarball, used as a differential oracle for rs-lz4."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
+
+[build-dependencies]
+cc = "1"

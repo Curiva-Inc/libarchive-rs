@@ -1,6 +1,6 @@
-//! Differential CLI harness: run the original C tool (`_c-tools/<tool>`, built by
-//! `cargo xtask upstream-tests --lib c-oracle`, copied to `$LA_C_TOOLS_DIR`, default
-//! `~/curiva/libarchive-rs-worktrees/_c-tools`) and the Rust tool on the same inputs, each in its
+//! Differential CLI harness: run the original C tool (built by `cargo xtask upstream-tests --lib c-oracle`
+//! into `out-upstream/build/c-oracle/<tool>`; `$LA_C_TOOLS_DIR` overrides, and
+//! `~/curiva/libarchive-rs-worktrees/_c-tools` is the old shared location) and the Rust tool on the same inputs, each in its
 //! own fresh working directory, and compare stdout, stderr, exit code and the resulting file tree.
 //!
 //! ```ignore
@@ -16,11 +16,14 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 pub fn c_tools_dir() -> PathBuf {
-    match std::env::var_os("LA_C_TOOLS_DIR") {
-        Some(d) => PathBuf::from(d),
-        None => PathBuf::from(std::env::var("HOME").unwrap())
-            .join("curiva/libarchive-rs-worktrees/_c-tools"),
+    if let Some(d) = std::env::var_os("LA_C_TOOLS_DIR") {
+        return PathBuf::from(d);
     }
+    let built = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../out-upstream/build/c-oracle");
+    if built.is_dir() {
+        return built;
+    }
+    PathBuf::from(std::env::var("HOME").unwrap()).join("curiva/libarchive-rs-worktrees/_c-tools")
 }
 
 pub fn c_tool(name: &str) -> PathBuf {
@@ -162,7 +165,7 @@ impl Case {
         let _ = fs::remove_dir_all(&dir);
         Outcome {
             code: out.status.code(),
-            stdout: out.stdout,
+            stdout: mask_gzip_mtime(&out.stdout),
             stderr: out.stderr,
             tree,
         }
@@ -298,7 +301,7 @@ pub fn snapshot(root: &Path, mtime: bool, dir_mtime: bool) -> BTreeMap<String, S
                     let _ = write!(d, " mtime={}", md.mtime());
                 }
             } else if ft.is_file() {
-                let data = fs::read(&e).unwrap_or_default();
+                let data = mask_gzip_mtime(&fs::read(&e).unwrap_or_default());
                 let _ = write!(
                     d,
                     "file {:o} size={} nlink={} data={:016x}",
@@ -322,6 +325,17 @@ pub fn snapshot(root: &Path, mtime: bool, dir_mtime: bool) -> BTreeMap<String, S
     let mut out = BTreeMap::new();
     walk(root, root, &mut out, mtime, dir_mtime);
     out
+}
+
+/// libarchive's gzip writer stores the current time in the gzip header (bytes 4..8) unless told
+/// `gzip:!timestamp`, so a C run and a Rust run a second apart differ there and nowhere else.
+/// Zero those bytes in output that starts with a gzip header before comparing.
+pub fn mask_gzip_mtime(d: &[u8]) -> Vec<u8> {
+    let mut v = d.to_vec();
+    if v.len() >= 10 && v[..3] == [0x1f, 0x8b, 0x08] {
+        v[4..8].fill(0);
+    }
+    v
 }
 
 fn fnv(d: &[u8]) -> u64 {

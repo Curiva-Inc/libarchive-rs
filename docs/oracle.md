@@ -18,17 +18,24 @@ cargo xtask fetch-oracle [--force] [--local]
 * Clones libarchive (from `~/curiva/libarchive-rs-oracle-src/libarchive` when present, else
   `https://github.com/libarchive/libarchive`), checks out the pinned commit, verifies `HEAD`, prints the tree id and
   makes `oracle/libarchive` read-only (`chmod -R a-w`).
-* Downloads **headers only** into `third_party/include` from `bzip2-1.0.8`, `xz-5.4.5` (never 5.6.0/5.6.1) and
-  `lz4-1.9.4`, verifies each tarball's SHA-256 against a pin in `crates/xtask/src/fetch.rs`, checks
-  `LZMA_VERSION` = 5.4.5 and `LZ4_VERSION` = 1.9.4 inside the headers, and prints the SHA-256 of every installed header.
+* Downloads `bzip2-1.0.8`, `xz-5.4.5` (never 5.6.0/5.6.1), `lz4-1.9.4` and `zstd-1.5.5` into
+  `third_party/tarballs`, verifies each tarball's SHA-256 against a pin in `crates/xtask/src/fetch.rs`, copies their
+  headers into `third_party/include`, checks `LZMA_VERSION` = 5.4.5, `LZ4_VERSION` = 1.9.4 and `ZSTD_VERSION` = 1.5.5
+  inside the headers, and prints the SHA-256 of every installed header.
+* The tarballs are also built: `lzma-oracle`, `lz4-oracle` and `zstd-oracle` compile liblzma, liblz4 and libzstd
+  from them (`crates/lz4-oracle/pinned_so.rs`) as `liblzma.so.5`, `liblz4.so.1` and `libzstd.so.1` in their build
+  directories. Cargo puts those directories first on the library path of `cargo test`, so every comparison (the
+  codec crates' tests and the C libarchive of `archive-oracle`) runs against the pinned releases, whatever versions
+  the system has installed. Before this, a system with lz4 1.10, zstd 1.5.7 or xz 5.8 made byte comparisons fail.
 
   | tarball | sha256 |
   |---|---|
   | bzip2-1.0.8.tar.gz | `ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269` |
   | xz-5.4.5.tar.gz | `135c90b934aee8fbc0d467de87a05cb70d627da36abe518c357a873709e5b7d6` |
   | lz4-1.9.4.tar.gz | `0b0e3aa07c8c063ddf40b082bdf7e37a1562bda40a0ff5272957f3e987e0e54b` |
+  | zstd-1.5.5.tar.gz | `9c4396cc829cfae319a6e2615202e82aad41372073482fce286fac78646d3ee4` |
 
-  (bzip2 and lz4 match the hashes published by their projects; the xz hash was recorded from the release asset of
+  (bzip2, lz4 and zstd match the hashes published by their projects; the xz hash was recorded from the release asset of
   `tukaani-project/xz` v5.4.5 and the headers' version macros were checked against the installed liblzma 5.4.5.)
 * By default it writes into the **main checkout** (`~/curiva/libarchive-rs/{oracle,third_party}`, both gitignored) so
   every linked worktree sees it. `archive-oracle/build.rs` and xtask look in the current tree first, then in the main
@@ -45,7 +52,7 @@ and tools, so both oracles are the same library.
 
 | feature | state |
 |---|---|
-| zlib 1.3, bzip2 1.0.8, liblzma 5.4.5, liblz4 1.9.4, libzstd 1.5.5 | ON, system shared libs linked by exact file name (`libz.so.1`, `libbz2.so.1`, `liblzma.so.5`, `liblz4.so.1`, `libzstd.so.1`) |
+| zlib 1.3, bzip2 1.0.8, liblzma 5.4.5, liblz4 1.9.4, libzstd 1.5.5 | ON, shared libs linked by exact file name (`libz.so.1`, `libbz2.so.1`, `liblzma.so.5`, `liblz4.so.1`, `libzstd.so.1`); liblzma, liblz4 and libzstd are the pinned builds of the `*-oracle` crates, zlib and bzip2 the system's |
 | expat 2.6.1 (xar **read**) | ON (`libexpat.so.1`) |
 | OpenSSL 3.0.13 libcrypto digests (md5, rmd160, sha1/256/384/512) | ON (`libcrypto.so.3`) |
 | iconv | ON (glibc) |

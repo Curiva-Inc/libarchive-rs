@@ -47,6 +47,17 @@ const TARBALLS: &[Tarball] = &[
         ],
         dirs: &[],
     },
+    // The oracle crates also build lz4 and zstd from these tarballs (see crates/lz4-oracle/pinned_so.rs).
+    Tarball {
+        name: "zstd-1.5.5",
+        url: "https://github.com/facebook/zstd/releases/download/v1.5.5/zstd-1.5.5.tar.gz",
+        sha256: "9c4396cc829cfae319a6e2615202e82aad41372073482fce286fac78646d3ee4",
+        files: &[
+            ("zstd-1.5.5/lib/zstd.h", "zstd.h"),
+            ("zstd-1.5.5/lib/zstd_errors.h", "zstd_errors.h"),
+        ],
+        dirs: &[],
+    },
 ];
 
 pub fn run(args: &[String]) -> Res<u8> {
@@ -264,6 +275,23 @@ fn verify_versions(inc: &Path) -> Res<()> {
     if l4v != "1.9.4" {
         return Err(format!("lz4 headers are {l4v}, expected 1.9.4"));
     }
-    println!("header versions: lzma {lz}, lz4 {l4v}, bzip2 1.0.8");
+    let zs = fs::read_to_string(inc.join("zstd.h")).map_err(|e| e.to_string())?;
+    let zv = |k: &str| {
+        zs.lines()
+            .find(|l| l.starts_with(&format!("#define {k} ")))
+            .and_then(|l| l.split_whitespace().nth(2))
+            .unwrap_or("?")
+            .to_string()
+    };
+    let zsv = format!(
+        "{}.{}.{}",
+        zv("ZSTD_VERSION_MAJOR"),
+        zv("ZSTD_VERSION_MINOR"),
+        zv("ZSTD_VERSION_RELEASE")
+    );
+    if zsv != "1.5.5" {
+        return Err(format!("zstd headers are {zsv}, expected 1.5.5"));
+    }
+    println!("header versions: lzma {lz}, lz4 {l4v}, zstd {zsv}, bzip2 1.0.8");
     Ok(())
 }

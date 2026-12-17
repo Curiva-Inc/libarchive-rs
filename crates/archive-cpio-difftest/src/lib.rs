@@ -573,9 +573,21 @@ pub fn assert_writes_equal(what: &str, c: &WriteReport, r: &WriteReport) {
 pub fn normalize_warc(b: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
+    // The warcinfo record's Last-Modified is the time of writing too (resource records carry the
+    // entry's mtime there, which is compared).
+    let mut in_warcinfo = false;
     while i < b.len() {
         let rest = &b[i..];
-        if rest.starts_with(b"WARC-Date: ") {
+        if rest.starts_with(b"WARC/") {
+            in_warcinfo = false;
+        } else if rest.starts_with(b"WARC-Type: warcinfo") {
+            in_warcinfo = true;
+        }
+        if in_warcinfo && rest.starts_with(b"Last-Modified: ") {
+            let end = rest.iter().position(|&c| c == b'\n').unwrap_or(rest.len());
+            out.extend_from_slice(b"Last-Modified: <T>\r");
+            i += end;
+        } else if rest.starts_with(b"WARC-Date: ") {
             let end = rest.iter().position(|&c| c == b'\n').unwrap_or(rest.len());
             out.extend_from_slice(b"WARC-Date: <T>\r");
             i += end;

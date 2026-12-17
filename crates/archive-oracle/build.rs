@@ -1,5 +1,7 @@
 //! Compiles the pinned C libarchive (oracle/libarchive, v3.8.4) with the hand-kept `config/config.h`
-//! and links the system reference codecs by exact shared-object name.
+//! and links the reference codecs by exact shared-object name. liblzma.so.5, liblz4.so.1 and libzstd.so.1
+//! resolve to the pinned builds of the lzma-oracle, lz4-oracle and zstd-oracle dependencies at run time;
+//! the others are the system's.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
