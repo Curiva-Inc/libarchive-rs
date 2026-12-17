@@ -7,5 +7,5 @@ publish = false
 description = "Differential tests of the RAR / RAR5 readers: Rust port against the C oracle"
 
 [dependencies]
-archive = { path = "../archive", package = "curiva-libarchive" }
+archive = { path = "../archive", package = "rs-libarchive" }
 archive-oracle = { path = "../archive-oracle" }

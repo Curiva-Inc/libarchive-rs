@@ -1,7 +1,7 @@
 //! Create an archive file. The format and compression are chosen from the file name.
 //!
 //! ```text
-//! cargo run --release -p curiva-libarchive --example create [output [input-file ...]]
+//! cargo run --release -p rs-libarchive --example create [output [input-file ...]]
 //! ```
 //!
 //! `output` may end in `.tar`, `.tar.gz`, `.tgz`, `.tar.bz2`, `.tar.xz`, `.zip`, `.jar`, `.7z`, `.cpio`, `.iso`,

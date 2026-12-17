@@ -38,7 +38,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace --release --no-fail-fast  # unit + differential tests
 cargo xtask upstream-tests --lib rust            # the unchanged upstream C test suites against the port
 cargo xtask upstream-tests --lib c-oracle        # the same suites against the C original (the baseline)
-cargo check --target x86_64-pc-windows-gnu -p curiva-libarchive
+cargo check --target x86_64-pc-windows-gnu -p rs-libarchive
 ```
 
 `upstream-tests` accepts `--suite libarchive|tar|cpio|cat|unzip|all`, `--only NAME[,NAME|glob*]`, `--jobs N` and
@@ -95,7 +95,7 @@ Ignored (5): `fmt_xar` (the C oracle `bsdtar` has no xar writer), `differential_
 generated `SUBST_DIFF_FILE`), `survey_cross_pairs` (a survey tool, not a check), `xz_threads_probe` (documents the
 missing `lzma_stream_encoder_mt`), and one doc example. None of them hides a failure.
 
-Windows: `cargo check --target x86_64-pc-windows-gnu -p curiva-libarchive` passes (and the leaf crates build there too); that is
+Windows: `cargo check --target x86_64-pc-windows-gnu -p rs-libarchive` passes (and the leaf crates build there too); that is
 compile-checking only, nothing was run on Windows.
 
 ## What is Rust and what is not

@@ -1,6 +1,6 @@
 [package]
-# Published as `curiva-libarchive-zstd`: a support crate of the libarchive port. The library keeps the name `rs_zstd`.
-name = "curiva-libarchive-zstd"
+# Published as `rs-zstd`: a support crate of the libarchive port. The library keeps the name `rs_zstd`.
+name = "rs-zstd"
 description = "Pure-Rust port of libzstd 1.5.5 (decoder and encoder), zero dependencies."
 version.workspace = true
 edition.workspace = true

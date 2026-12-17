@@ -15,10 +15,10 @@ plus the tools `bsdtar`, `bsdcpio`, `bsdcat` and `bsdunzip` and a C ABI.
 
 ```toml
 [dependencies]
-curiva-libarchive = "0.1"
+rs-libarchive = "0.1"
 ```
 
-The package is `curiva-libarchive`; the library inside it is named `archive`, so code says `use archive::...`.
+The package is `rs-libarchive`; the library inside it is named `archive`, so code says `use archive::...`.
 
 ## Quick start
 
@@ -67,10 +67,10 @@ writer has libarchive's message. Damaged input gives an error, not a panic.
 
 The examples are in `crates/archive/examples`. Each runs with no arguments and also accepts file paths:
 ```
-cargo run --release -p curiva-libarchive --example in_memory
-cargo run --release -p curiva-libarchive --example create -- backup.tar.xz notes.txt photo.jpg
-cargo run --release -p curiva-libarchive --example list -- backup.tar.xz
-cargo doc -p curiva-libarchive --no-deps               # API documentation
+cargo run --release -p rs-libarchive --example in_memory
+cargo run --release -p rs-libarchive --example create -- backup.tar.xz notes.txt photo.jpg
+cargo run --release -p rs-libarchive --example list -- backup.tar.xz
+cargo doc -p rs-libarchive --no-deps               # API documentation
 ```
 
 Cargo builds the C comparison library (a dev-dependency) for the examples and tests of `archive`, so they need
@@ -107,9 +107,9 @@ with a C compiler, `git`, `curl` and the zlib, bzip2, xz, lz4, zstd, expat and O
 
 ```
 cargo xtask fetch-oracle --local                         # libarchive at the pinned commit, codec headers
-cargo test --release -p curiva-libarchive --test api_roundtrip     # public API round trips; no comparison with C
-cargo test --release -p curiva-libarchive --doc
-cargo test --release -p curiva-libarchive                          # everything, including the comparisons with C
+cargo test --release -p rs-libarchive --test api_roundtrip     # public API round trips; no comparison with C
+cargo test --release -p rs-libarchive --doc
+cargo test --release -p rs-libarchive                          # everything, including the comparisons with C
 ```
 The whole workspace and libarchive's own C test suites: [docs/oracle.md](docs/oracle.md), [docs/status.md](docs/status.md).
 

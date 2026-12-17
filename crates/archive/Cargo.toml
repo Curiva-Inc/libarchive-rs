@@ -1,7 +1,7 @@
 [package]
-# The package is `curiva-libarchive` on crates.io (the names `archive` and `libarchive-rs` belong to other crates
+# The package is `rs-libarchive` on crates.io (the names `archive` and `libarchive-rs` belong to other crates
 # there); the library is `archive`, so code says `use archive::...`.
-name = "curiva-libarchive"
+name = "rs-libarchive"
 readme = "../../README.md"
 repository = "https://github.com/Curiva-Inc/libarchive-rs"
 keywords = ["archive", "libarchive", "tar", "zip", "compression"]
@@ -20,14 +20,14 @@ license.workspace = true
 name = "archive"
 
 [dependencies]
-rs-zlib = { path = "../rs-zlib", package = "curiva-libarchive-zlib", version = "0.1.0" }
-rs-charset = { path = "../rs-charset", package = "curiva-libarchive-charset", version = "0.1.0" }
-rs-bzip2 = { path = "../rs-bzip2", package = "curiva-libarchive-bzip2", version = "0.1.0" }
-rs-lzma = { path = "../rs-lzma", package = "curiva-libarchive-lzma", version = "0.1.0" }
-rs-lz4 = { path = "../rs-lz4", package = "curiva-libarchive-lz4", version = "0.1.0" }
-rs-zstd = { path = "../rs-zstd", package = "curiva-libarchive-zstd", version = "0.1.0" }
-rs-digest = { path = "../rs-digest", package = "curiva-libarchive-digest", version = "0.1.0" }
-rs-xml = { path = "../rs-xml", package = "curiva-libarchive-xml", version = "0.1.0" }
+rs-zlib = { path = "../rs-zlib", package = "rs-libarchive-zlib", version = "0.1.0" }
+rs-charset = { path = "../rs-charset", package = "rs-charset", version = "0.1.0" }
+rs-bzip2 = { path = "../rs-bzip2", package = "rs-libarchive-bzip2", version = "0.1.0" }
+rs-lzma = { path = "../rs-lzma", package = "rs-lzma", version = "0.1.0" }
+rs-lz4 = { path = "../rs-lz4", package = "rs-lz4", version = "0.1.0" }
+rs-zstd = { path = "../rs-zstd", package = "rs-zstd", version = "0.1.0" }
+rs-digest = { path = "../rs-digest", package = "rs-digest", version = "0.1.0" }
+rs-xml = { path = "../rs-xml", package = "rs-xml", version = "0.1.0" }
 
 # Only the Unix disk layer (`disk/`) uses libc; the rest of the crate is std-only and builds for Windows.
 [target.'cfg(unix)'.dependencies]
