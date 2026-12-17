@@ -14,6 +14,20 @@
 //! * `frame::CompressOptions::src_contiguous` replaces the C pointer-equality test used to
 //!   detect that `src` continues the previous `src` in memory (see `block::Stream`'s
 //!   `contiguous` argument).
+//!
+//! The frame format (what the `lz4` tool reads and writes) lives in [`frame`]; raw blocks are
+//! compressed with [`block`] / [`hc`] and decoded with [`decode`].
+//!
+//! ```
+//! use rs_lz4::frame::{compress_frame, compress_frame_bound, decompress_all};
+//!
+//! let data = b"hello hello hello hello";
+//! let mut lz4 = vec![0u8; compress_frame_bound(data.len(), None)];
+//! let n = compress_frame(&mut lz4, data, None).unwrap();
+//!
+//! let out = decompress_all(&lz4[..n], data.len()).unwrap();
+//! assert_eq!(out, data);
+//! ```
 #![forbid(unsafe_code)]
 
 pub mod block;

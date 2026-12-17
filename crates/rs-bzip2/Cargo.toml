@@ -2,7 +2,7 @@
 # Published as `rs-libarchive-bzip2`: a support crate of the libarchive port. The library keeps the name `rs_bzip2`.
 name = "rs-libarchive-bzip2"
 description = "Pure-Rust port of bzip2/libbzip2 1.0.8 (compress, decompress, streaming API), zero dependencies."
-version.workspace = true
+version = "0.1.1"
 edition.workspace = true
 license = "bzip2-1.0.6"
 repository = "https://github.com/Curiva-Inc/libarchive-rs"
