@@ -4,7 +4,10 @@ use libarchive_fe::line_reader::LineReader;
 use std::fs;
 
 fn lines(content: &[u8], nul: bool) -> Vec<Vec<u8>> {
-    let dir = std::env::temp_dir().join(format!("fe-lr-{}-{}", std::process::id(), content.len()));
+    // One directory per call: tests run in parallel, and one removing a shared directory broke another.
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("fe-lr-{}-{n}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
     let p = dir.join(if nul { "n" } else { "t" });
     fs::write(&p, content).unwrap();
