@@ -30,7 +30,7 @@ pub mod time;
 pub mod xattr_names;
 
 // L3 (disk): the only module tree allowed to opt in to `unsafe` (PORTING.md rule 4).
-#[cfg(unix)]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod disk;
 pub mod plat;
 

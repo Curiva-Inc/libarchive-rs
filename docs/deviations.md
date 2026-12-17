@@ -26,6 +26,9 @@ only compiled. The platform differences are isolated in `crates/archive/src/plat
 
 ## Other platforms
 
+* `archive::disk` (and with it `ArchiveRead::extract`) is compiled on Linux and Android only: it calls Linux system
+  interfaces (`O_PATH`, `O_NOATIME`, `lgetxattr`, `__errno_location`). On macOS and the BSDs `archive` builds like on
+  Windows, without the disk layer, and `extract` returns `ARCHIVE_FATAL`; `archive-capi` and the tools do not build there.
 * macOS and BSD: HFS compression, `copyfile`/AppleDouble metadata, BSD file flags through `chflags`, `archive_disk_acl_darwin.c`,
   FreeBSD `extattr` are not ported. On Linux file flags use `FS_IOC_GETFLAGS`/`FS_IOC_SETFLAGS`, as the Linux C build does.
 * NFSv4 ACLs and RichACL are not supported (entries are ignored on write, never produced on read). POSIX.1e access and
@@ -210,7 +213,9 @@ these can be reproduced by a differential test.
   mtree remainder read, bzip2 (`perm` entries read as zero, selector indexing `pos[]`), `lz4` prefix reads, 7zip array
   indexing, `Entry` sparse/xattr slices (zero-extended).
 * Division by zero or an endless loop on corrupt data: PPMd7 and PPMd8 (RAR, zip PPMd8), `getdate`'s per-year loop
-  (evaluated in closed form with identical value, including wrap-around of huge years).
+  (evaluated in closed form with identical value, including wrap-around of huge years); the xar reader when the
+  header's compressed TOC length is larger than the zlib stream that follows (`expat_read_toc` makes no progress; the
+  port fails with "Truncated xar TOC").
 * `best_effort_strncat_in_locale` ignores its `length` argument and reads to the next NUL, so an ACL name inside a longer
   text swallows the rest when the best-effort path is used; the port never reads past the slice. Two further glibc/iconv
   bugs are not reproduced (the oracle shim pre-sizes buffers so the first cannot trigger; the harness skips the second):
