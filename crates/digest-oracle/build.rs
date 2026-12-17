@@ -6,13 +6,20 @@ use std::path::PathBuf;
 use std::process::Command;
 
 fn main() {
-    let src = PathBuf::from(env::var("LIBARCHIVE_ORACLE_SRC").unwrap_or_else(|_| {
-        format!(
-            "{}/curiva/libarchive-rs-oracle-src/libarchive/libarchive",
-            env::var("HOME").unwrap()
-        )
-    }));
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
+    // The workspace's oracle/ (`cargo xtask fetch-oracle --local`), else the shared copy under $HOME.
+    let src = PathBuf::from(env::var("LIBARCHIVE_ORACLE_SRC").unwrap_or_else(|_| {
+        let local = manifest.join("../../oracle/libarchive/libarchive");
+        if local.is_dir() {
+            local.display().to_string()
+        } else {
+            format!(
+                "{}/curiva/libarchive-rs-oracle-src/libarchive/libarchive",
+                env::var("HOME").unwrap()
+            )
+        }
+    }));
+    println!("cargo:rerun-if-env-changed=LIBARCHIVE_ORACLE_SRC");
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
     let mut objs = Vec::new();
     // "archive_platform.h" is found next to the .c file first, so build from

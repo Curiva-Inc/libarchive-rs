@@ -122,10 +122,11 @@ code.
 What is not Rust, all of it test-side:
 
 * The C original, compiled by `archive-oracle/build.rs` (and by `xtask` for the upstream test runners and the reference
-  tools) from `oracle/libarchive`; the system libz/libbz2/liblzma/liblz4/libzstd/OpenSSL linked into that build. The
+  tools) from `oracle/libarchive`; liblzma, liblz4 and libzstd built from the pinned tarballs by `lzma-oracle`,
+  `lz4-oracle` and `zstd-oracle`, and the system libz/libbz2/OpenSSL, linked into that build. The
   `*-oracle` and `archive-oracle` crates are dev-dependencies of the shipped crates (`archive`, `rs-lzma`, `rs-lz4`,
   `archive-disk-difftest`); the `*-difftest` crates are unpublished test harnesses. `rs-lzma` and `rs-zstd`
-  tests also declare FFI to the system libraries directly.
+  tests also declare FFI to those libraries directly, by file name, so they load the same pinned builds.
 * The upstream C test programs (`libarchive/test`, `tar/test`, `cpio/test`, `cat/test`, `unzip/test`) and their `.uu`
   data, compiled by `xtask` against `archive-capi`.
 * Platform code the port does not carry: see "Known deviations and gaps".

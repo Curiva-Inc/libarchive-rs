@@ -102,8 +102,10 @@ cargo run --release -p bsdcat -- demo.tar.gz
 
 ## Tests
 
-The tests of `archive` link the original C libarchive, so its sources are fetched first. This needs aarch64 Linux
-with a C compiler, `git`, `curl` and the zlib, bzip2, xz, lz4, zstd, expat and OpenSSL libraries:
+The tests of `archive` link the original C libarchive, so its sources are fetched first. The comparison tests were
+recorded on aarch64 Ubuntu 24.04 (expat 2.6.1, libxml2 2.9.14, OpenSSL 3.0.13), run as an ordinary user;
+[test.Dockerfile](test.Dockerfile) recreates that and has the full command at the top. xz 5.4.5, lz4 1.9.4 and zstd
+1.5.5 are built from the fetched, checksummed sources, so the installed versions of those don't matter:
 
 ```
 cargo xtask fetch-oracle --local                         # libarchive at the pinned commit, codec headers
@@ -122,8 +124,6 @@ The whole workspace and libarchive's own C test suites: [docs/oracle.md](docs/or
   and writer (`archive::disk`, `ArchiveRead::extract`): on macOS (Apple silicon) the API round-trip tests and the
   examples pass when built from a crate outside this workspace; for Windows there is only a compile check. The C
   ABI and the tools are Linux only.
-- The comparison tests expect zstd 1.5.5 as the system library; with libzstd 1.5.7 the ones that compare
-  zstd-compressed bytes fail.
 - Known differences from the C library are listed in [docs/deviations.md](docs/deviations.md).
 - More: [docs/status.md](docs/status.md) (full record), [PORTING.md](PORTING.md) (conventions),
   [docs/api-design.md](docs/api-design.md) (traits for formats and filters).

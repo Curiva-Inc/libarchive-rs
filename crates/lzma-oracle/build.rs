@@ -1,6 +1,25 @@
+include!("../lz4-oracle/pinned_so.rs");
+
 fn main() {
-    // Link the system liblzma (xz 5.4.5) by absolute directory + verbatim file name; no headers are installed.
-    println!("cargo:rustc-link-search=native=/usr/lib/aarch64-linux-gnu");
-    println!("cargo:rustc-link-lib=dylib:+verbatim=liblzma.so.5");
+    // liblzma from the pinned xz 5.4.5 tarball, with the release's own configure (default
+    // encoders, decoders, checks and threading) and only the library built.
+    build_pinned_configure(
+        "xz-5.4.5",
+        "liblzma.so.5",
+        &[
+            "--disable-xz",
+            "--disable-xzdec",
+            "--disable-lzmadec",
+            "--disable-lzmainfo",
+            "--disable-lzma-links",
+            "--disable-scripts",
+            "--disable-doc",
+            "--disable-nls",
+            "--disable-static",
+        ],
+        "src/liblzma",
+        "src/liblzma/.libs/liblzma.so.5.4.5",
+    );
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=../lz4-oracle/pinned_so.rs");
 }

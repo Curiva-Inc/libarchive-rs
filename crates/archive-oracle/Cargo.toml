@@ -8,6 +8,12 @@ description = "The original C libarchive 3.8.4 (scalar, reference codecs) built 
 
 [dependencies]
 libc = "0.2"
+# libarchive is linked against liblzma.so.5, liblz4.so.1 and libzstd.so.1 by name; these build the
+# pinned xz 5.4.5, lz4 1.9.4 and zstd 1.5.5 under those names and put them first on the test run's
+# library path.
+lzma-oracle = { path = "../lzma-oracle" }
+lz4-oracle = { path = "../lz4-oracle" }
+zstd-oracle = { path = "../zstd-oracle" }
 
 [build-dependencies]
 cc = "1"

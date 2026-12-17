@@ -13,3 +13,8 @@ exclude = ["tests/"]
 name = "rs_zstd"
 
 [dependencies]
+
+# The tests link libzstd.so.1 by name; this crate builds the pinned 1.5.5 under that name and puts it
+# first on the test run's library path.
+[dev-dependencies]
+zstd-oracle = { path = "../zstd-oracle" }
