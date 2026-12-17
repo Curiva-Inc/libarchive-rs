@@ -2,7 +2,7 @@
 # Published as `rs-libarchive-zlib`: a support crate of the libarchive port. The library keeps the name `rs_zlib`.
 name = "rs-libarchive-zlib"
 description = "Pure-Rust port of zlib 1.3.1 (deflate, inflate, crc32, adler32), zero dependencies."
-version.workspace = true
+version = "0.1.1"
 edition.workspace = true
 license = "Zlib"
 repository = "https://github.com/Curiva-Inc/libarchive-rs"

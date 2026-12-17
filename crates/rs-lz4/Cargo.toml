@@ -2,7 +2,7 @@
 # Published as `rs-lz4`: a support crate of the libarchive port. The library keeps the name `rs_lz4`.
 name = "rs-lz4"
 description = "Pure-Rust port of lz4 1.9.4 (block, HC, frame, xxhash32), zero dependencies."
-version.workspace = true
+version = "0.1.1"
 edition.workspace = true
 license = "BSD-2-Clause"
 repository = "https://github.com/Curiva-Inc/libarchive-rs"

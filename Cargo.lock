@@ -187,7 +187,7 @@ dependencies = [
 
 [[package]]
 name = "rs-charset"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "rs-charset-gen"
@@ -198,7 +198,7 @@ dependencies = [
 
 [[package]]
 name = "rs-digest"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "rs-libarchive"
@@ -218,33 +218,33 @@ dependencies = [
 
 [[package]]
 name = "rs-libarchive-bzip2"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "rs-libarchive-zlib"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "rs-lz4"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lz4-oracle",
 ]
 
 [[package]]
 name = "rs-lzma"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "lzma-oracle",
 ]
 
 [[package]]
 name = "rs-xml"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "rs-zstd"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "shlex"
