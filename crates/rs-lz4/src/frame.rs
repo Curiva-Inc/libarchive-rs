@@ -1752,8 +1752,9 @@ pub fn header_size(src: &[u8]) -> Result<usize> {
         + if dict_id_flag != 0 { 4 } else { 0 })
 }
 
-/// Decode a whole frame (or concatenation of frames) in one call; convenience for callers
-/// that have the full input. Not part of the C API.
+/// Decode a whole frame (or concatenation of frames, skippable frames included) in one call;
+/// convenience for callers that have the full input. Not part of the C API. Bytes after the
+/// last frame that do not start another frame are an error, as is a truncated frame.
 pub fn decompress_all(src: &[u8], max_out: usize) -> Result<Vec<u8>> {
     let mut d = Dctx::new(VERSION);
     let mut out = Vec::new();
@@ -1767,7 +1768,8 @@ pub fn decompress_all(src: &[u8], max_out: usize) -> Result<Vec<u8>> {
             return Err(Error::Generic);
         }
         match r.hint? {
-            0 => return Ok(out),
+            // A frame ended; the context is ready for the next one, if any input is left.
+            0 if pos >= src.len() => return Ok(out),
             _ if r.src_consumed == 0 && r.dst_written == 0 => {
                 return Err(Error::FrameHeaderIncomplete)
             }

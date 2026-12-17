@@ -365,9 +365,6 @@ fn dctx_decodes_concatenated_and_skippable_frames() {
 }
 
 #[test]
-#[ignore = "bug: frame::decompress_all is documented as decoding \"a whole frame (or concatenation of frames)\" \
-            but returns as soon as the first frame ends (hint 0): two frames give only the first frame's bytes, \
-            and a leading skippable frame gives an empty result"]
 fn decompress_all_decodes_concatenated_frames() {
     let mut two = frame_encode(b"first ", None);
     two.extend(frame_encode(b"second", None));
@@ -376,6 +373,14 @@ fn decompress_all_decodes_concatenated_frames() {
         decompress_all(&concatenated_with_skippable(), 100).unwrap(),
         b"first second"
     );
+    // Fixed in 0.1.2: before, decoding stopped after the first frame.
+    let mut garbage = frame_encode(b"first ", None);
+    garbage.extend_from_slice(b"not a frame");
+    assert!(decompress_all(&garbage, 100).is_err(), "bytes after the last frame are an error");
+    let mut truncated = frame_encode(b"first ", None);
+    let second = frame_encode(b"second", None);
+    truncated.extend_from_slice(&second[..second.len() - 2]);
+    assert!(decompress_all(&truncated, 100).is_err(), "a truncated second frame is an error");
 }
 
 #[test]
