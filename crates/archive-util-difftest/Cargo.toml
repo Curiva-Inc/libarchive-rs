@@ -7,8 +7,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
-archive = { path = "../archive" }
-rs-zlib = { path = "../rs-zlib" }
+archive = { path = "../archive", package = "curiva-libarchive" }
+rs-zlib = { path = "../rs-zlib", package = "curiva-libarchive-zlib" }
 
 [lib]
 path = "src/lib.rs"

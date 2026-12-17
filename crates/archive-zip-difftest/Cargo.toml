@@ -7,7 +7,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
-archive = { path = "../archive" }
+archive = { path = "../archive", package = "curiva-libarchive" }
 archive-oracle = { path = "../archive-oracle" }
 
 

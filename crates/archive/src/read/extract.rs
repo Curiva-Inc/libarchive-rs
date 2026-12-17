@@ -62,11 +62,11 @@ impl ArchiveRead {
 
     /// `archive_read_extract(a, entry, flags)`.
     pub fn extract(&mut self, entry: &mut Entry, flags: i32) -> Status {
-        #[cfg(unix)]
+        #[cfg(any(target_os = "linux", target_os = "android"))]
         {
             self.extract_to_disk(entry, flags)
         }
-        #[cfg(not(unix))]
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
         {
             // DEVIATION: archive_write_disk_windows.c is not ported (docs/deviations.md "Windows").
             let _ = (entry, flags);
@@ -78,7 +78,7 @@ impl ArchiveRead {
         }
     }
 
-    #[cfg(unix)]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     fn extract_to_disk(&mut self, entry: &mut Entry, flags: i32) -> Status {
         self.get_extract();
         // If we haven't initialized the archive_write_disk object, do it now.

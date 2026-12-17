@@ -7,7 +7,8 @@ use crate::error::*;
 use crate::util::*;
 
 impl ArchiveRead {
-    /// `archive_read_add_passphrase`.
+    /// `archive_read_add_passphrase`: a passphrase to try on encrypted zip entries.
+    /// Several may be added; call before opening the input.
     pub fn add_passphrase(&mut self, passphrase: Option<&str>) -> Status {
         check_magic!(
             self,

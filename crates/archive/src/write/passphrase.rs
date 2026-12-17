@@ -20,7 +20,8 @@ impl ArchiveWrite {
         }
     }
 
-    /// `archive_write_set_passphrase`.
+    /// `archive_write_set_passphrase`: the passphrase for formats that encrypt. For zip, also choose the
+    /// method with `set_options(Some("zip:encryption=aes256"))` (or `aes128`, `zipcrypt`).
     pub fn set_passphrase(&mut self, p: Option<&str>) -> Status {
         check_magic!(
             self,

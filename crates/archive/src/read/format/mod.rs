@@ -38,7 +38,9 @@ pub fn unavailable(ar: &mut ArchiveRead, name: &str) -> Status {
 }
 
 impl ArchiveRead {
-    /// `archive_read_support_format_all`.
+    /// `archive_read_support_format_all`: lets the reader detect every format (tar, pax, cpio, zip, 7-Zip,
+    /// ar, xar, ISO 9660, cab, lha, rar, rar5, mtree, warc, and the empty archive). `raw` (any byte stream
+    /// as a single entry) is not part of "all": add it with `read::format::raw::support`.
     pub fn support_format_all(&mut self) -> Status {
         check_magic!(
             self,

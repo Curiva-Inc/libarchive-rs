@@ -6,6 +6,27 @@
 //! Every `archive_entry_*` function of `archive_entry.h` has a method here, named by dropping the
 //! `archive_entry_` prefix, so `archive-capi` can wrap them one to one.
 //!
+//! ```
+//! use archive::entry::{Entry, AE_IFLNK, AE_IFREG};
+//!
+//! let mut e = Entry::new();
+//! e.set_pathname("bin/tool");
+//! e.set_mode(AE_IFREG | 0o755); // file type and permissions in one, as in `st_mode`
+//! e.set_size(4096);
+//! e.set_mtime(1_700_000_000, 0); // seconds and nanoseconds
+//! e.set_uname("root");
+//! assert_eq!(e.pathname(), Some(&b"bin/tool"[..])); // names are bytes, not necessarily UTF-8
+//! assert_eq!((e.filetype(), e.perm()), (AE_IFREG, 0o755));
+//! assert_eq!(e.strmode(), b"-rwxr-xr-x ");
+//!
+//! let mut link = Entry::new();
+//! link.set_pathname("bin/t");
+//! link.set_mode(AE_IFLNK | 0o777);
+//! link.set_symlink("tool");
+//! assert_eq!(link.symlink(), Some(&b"tool"[..]));
+//! assert_eq!(link.hardlink(), None);
+//! ```
+//!
 //! DEVIATIONS:
 //! * No `struct archive *` back pointer: conversions never report errors to an archive.
 //! * `stat()` / `copy_stat()` use the crate's own [`Stat`] (Linux field set) instead of
@@ -360,7 +381,8 @@ macro_rules! string_field {
 }
 
 impl Entry {
-    /// `archive_entry_new` / `archive_entry_new2`.
+    /// `archive_entry_new` / `archive_entry_new2`: an empty entry. One `Entry` can be reused for every
+    /// header of a read loop, and [`Entry::clear`] resets it for the next member when writing.
     pub fn new() -> Entry {
         Entry::default()
     }

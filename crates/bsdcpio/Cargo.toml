@@ -11,7 +11,7 @@ name = "bsdcpio"
 path = "src/main.rs"
 
 [dependencies]
-archive = { path = "../archive" }
+archive = { path = "../archive", package = "curiva-libarchive" }
 libarchive-fe = { path = "../libarchive-fe" }
 libc = "0.2"
 

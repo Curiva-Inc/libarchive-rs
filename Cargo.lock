@@ -3,37 +3,21 @@
 version = 4
 
 [[package]]
-name = "archive"
-version = "0.1.0"
-dependencies = [
- "archive-oracle",
- "libc",
- "rs-bzip2",
- "rs-charset",
- "rs-digest",
- "rs-lz4",
- "rs-lzma",
- "rs-xml",
- "rs-zlib",
- "rs-zstd",
-]
-
-[[package]]
 name = "archive-capi"
 version = "0.1.0"
 dependencies = [
- "archive",
+ "curiva-libarchive",
+ "curiva-libarchive-digest",
  "libc",
- "rs-digest",
 ]
 
 [[package]]
 name = "archive-cpio-difftest"
 version = "0.1.0"
 dependencies = [
- "archive",
  "archive-difftest",
  "archive-oracle",
+ "curiva-libarchive",
 ]
 
 [[package]]
@@ -47,8 +31,8 @@ dependencies = [
 name = "archive-disk-difftest"
 version = "0.1.0"
 dependencies = [
- "archive",
  "archive-oracle",
+ "curiva-libarchive",
  "libc",
 ]
 
@@ -64,33 +48,33 @@ dependencies = [
 name = "archive-tar-difftest"
 version = "0.1.0"
 dependencies = [
- "archive",
  "archive-difftest",
  "archive-oracle",
+ "curiva-libarchive",
 ]
 
 [[package]]
 name = "archive-util-difftest"
 version = "0.1.0"
 dependencies = [
- "archive",
- "rs-zlib",
+ "curiva-libarchive",
+ "curiva-libarchive-zlib",
 ]
 
 [[package]]
 name = "archive-zip-difftest"
 version = "0.1.0"
 dependencies = [
- "archive",
  "archive-difftest",
  "archive-oracle",
+ "curiva-libarchive",
 ]
 
 [[package]]
 name = "bsdcat"
 version = "0.1.0"
 dependencies = [
- "archive",
+ "curiva-libarchive",
  "libarchive-fe",
  "libc",
  "tools-difftest",
@@ -100,7 +84,7 @@ dependencies = [
 name = "bsdcpio"
 version = "0.1.0"
 dependencies = [
- "archive",
+ "curiva-libarchive",
  "libarchive-fe",
  "libc",
  "tools-difftest",
@@ -110,7 +94,7 @@ dependencies = [
 name = "bsdtar"
 version = "0.1.0"
 dependencies = [
- "archive",
+ "curiva-libarchive",
  "libarchive-fe",
  "libc",
  "tools-difftest",
@@ -120,7 +104,7 @@ dependencies = [
 name = "bsdunzip"
 version = "0.1.0"
 dependencies = [
- "archive",
+ "curiva-libarchive",
  "libarchive-fe",
  "libc",
  "tools-difftest",
@@ -130,7 +114,7 @@ dependencies = [
 name = "bzip2-oracle"
 version = "0.1.0"
 dependencies = [
- "rs-bzip2",
+ "curiva-libarchive-bzip2",
 ]
 
 [[package]]
@@ -147,14 +131,68 @@ dependencies = [
 name = "charset-oracle"
 version = "0.1.0"
 dependencies = [
- "rs-charset",
+ "curiva-libarchive-charset",
 ]
+
+[[package]]
+name = "curiva-libarchive"
+version = "0.1.0"
+dependencies = [
+ "archive-oracle",
+ "curiva-libarchive-bzip2",
+ "curiva-libarchive-charset",
+ "curiva-libarchive-digest",
+ "curiva-libarchive-lz4",
+ "curiva-libarchive-lzma",
+ "curiva-libarchive-xml",
+ "curiva-libarchive-zlib",
+ "curiva-libarchive-zstd",
+ "libc",
+]
+
+[[package]]
+name = "curiva-libarchive-bzip2"
+version = "0.1.0"
+
+[[package]]
+name = "curiva-libarchive-charset"
+version = "0.1.0"
+
+[[package]]
+name = "curiva-libarchive-digest"
+version = "0.1.0"
+
+[[package]]
+name = "curiva-libarchive-lz4"
+version = "0.1.0"
+dependencies = [
+ "lz4-oracle",
+]
+
+[[package]]
+name = "curiva-libarchive-lzma"
+version = "0.1.0"
+dependencies = [
+ "lzma-oracle",
+]
+
+[[package]]
+name = "curiva-libarchive-xml"
+version = "0.1.0"
+
+[[package]]
+name = "curiva-libarchive-zlib"
+version = "0.1.0"
+
+[[package]]
+name = "curiva-libarchive-zstd"
+version = "0.1.0"
 
 [[package]]
 name = "digest-oracle"
 version = "0.1.0"
 dependencies = [
- "rs-digest",
+ "curiva-libarchive-digest",
 ]
 
 [[package]]
@@ -167,7 +205,7 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 name = "libarchive-fe"
 version = "0.1.0"
 dependencies = [
- "archive",
+ "curiva-libarchive",
  "libc",
 ]
 
@@ -189,25 +227,17 @@ version = "0.1.0"
 name = "rar-difftest"
 version = "0.1.0"
 dependencies = [
- "archive",
  "archive-oracle",
+ "curiva-libarchive",
 ]
 
 [[package]]
 name = "rfilters-difftest"
 version = "0.1.0"
 dependencies = [
- "archive",
  "archive-oracle",
+ "curiva-libarchive",
 ]
-
-[[package]]
-name = "rs-bzip2"
-version = "0.1.0"
-
-[[package]]
-name = "rs-charset"
-version = "0.1.0"
 
 [[package]]
 name = "rs-charset-gen"
@@ -215,36 +245,6 @@ version = "0.1.0"
 dependencies = [
  "charset-oracle",
 ]
-
-[[package]]
-name = "rs-digest"
-version = "0.1.0"
-
-[[package]]
-name = "rs-lz4"
-version = "0.1.0"
-dependencies = [
- "lz4-oracle",
-]
-
-[[package]]
-name = "rs-lzma"
-version = "0.1.0"
-dependencies = [
- "lzma-oracle",
-]
-
-[[package]]
-name = "rs-xml"
-version = "0.1.0"
-
-[[package]]
-name = "rs-zlib"
-version = "0.1.0"
-
-[[package]]
-name = "rs-zstd"
-version = "0.1.0"
 
 [[package]]
 name = "shlex"
@@ -263,14 +263,14 @@ dependencies = [
 name = "xml-oracle"
 version = "0.1.0"
 dependencies = [
- "rs-xml",
+ "curiva-libarchive-xml",
 ]
 
 [[package]]
 name = "xml-oracle-libxml2"
 version = "0.1.0"
 dependencies = [
- "rs-xml",
+ "curiva-libarchive-xml",
 ]
 
 [[package]]
@@ -281,5 +281,5 @@ version = "0.1.0"
 name = "zstd-oracle"
 version = "0.1.0"
 dependencies = [
- "rs-zstd",
+ "curiva-libarchive-zstd",
 ]

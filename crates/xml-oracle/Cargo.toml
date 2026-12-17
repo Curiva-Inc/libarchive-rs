@@ -7,6 +7,6 @@ license.workspace = true
 publish = false
 
 [dependencies]
-rs-xml = { path = "../rs-xml" }
+rs-xml = { path = "../rs-xml", package = "curiva-libarchive-xml" }
 
 [dev-dependencies]

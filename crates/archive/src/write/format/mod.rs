@@ -68,7 +68,9 @@ impl ArchiveWrite {
         }
     }
 
-    /// `archive_write_set_format_by_name(a, name)`.
+    /// `archive_write_set_format_by_name(a, name)`: `"pax"`, `"paxr"` (pax only where needed; what
+    /// `bsdtar` writes), `"ustar"`, `"gnutar"`, `"v7tar"`, `"cpio"`, `"newc"`, `"odc"`, `"bin"`, `"zip"`,
+    /// `"7zip"`, `"xar"`, `"ar"`/`"arbsd"`, `"argnu"`, `"iso9660"`, `"mtree"`, `"shar"`, `"warc"`, `"raw"`.
     pub fn set_format_by_name(&mut self, name: &str) -> Status {
         match name {
             "7zip" => sevenzip::set_format(self),
@@ -102,7 +104,9 @@ impl ArchiveWrite {
         }
     }
 
-    /// `archive_write_set_format_filter_by_ext(a, filename)`.
+    /// `archive_write_set_format_filter_by_ext(a, filename)`: picks format and filter from the end of the
+    /// file name: `.tar`, `.tar.gz`, `.tgz`, `.tar.bz2`, `.tar.xz`, `.zip`, `.jar`, `.7z`, `.cpio`, `.iso`,
+    /// `.a`, `.ar`. Other names fail with "No such format".
     pub fn set_format_filter_by_ext(&mut self, filename: &str) -> Status {
         self.set_format_filter_by_ext_def(filename, None)
     }

@@ -1,9 +1,15 @@
 [package]
-name = "rs-charset"
+# Published as `curiva-libarchive-charset`: a support crate of the libarchive port. The library keeps the name `rs_charset`.
+name = "curiva-libarchive-charset"
 description = "Table-driven charset conversion for the libarchive port (replaces iconv / Win32 code pages), zero dependencies."
 version.workspace = true
 edition.workspace = true
-license.workspace = true
-publish = false
+license = "BSD-2-Clause"
+repository = "https://github.com/Curiva-Inc/libarchive-rs"
+# The tests compare with the original C library and need its sources; they stay in the repository.
+exclude = ["tests/"]
+
+[lib]
+name = "rs_charset"
 
 [dependencies]

@@ -1560,6 +1560,13 @@ impl Xar {
                 Ok(v) => v,
                 Err(r) => return r,
             };
+            if used == 0 && d.is_empty() {
+                // DEVIATION: the C spins forever here. The compressed TOC ended before the length given in
+                // the header (corrupt header), so the decoder neither takes input nor gives output and
+                // `toc_remaining` never reaches zero.
+                ar.set_error(ARCHIVE_ERRNO_MISC, "Truncated xar TOC");
+                return Status::Fatal;
+            }
             self.toc_remaining -= used as u64;
             self.offset += used as u64;
             self.toc_total += d.len() as u64;

@@ -7,5 +7,5 @@ publish = false
 description = "Differential tests: Rust read filters against the C oracle's read filters"
 
 [dependencies]
-archive = { path = "../archive" }
+archive = { path = "../archive", package = "curiva-libarchive" }
 archive-oracle = { path = "../archive-oracle" }

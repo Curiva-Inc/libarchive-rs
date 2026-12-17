@@ -118,7 +118,9 @@ impl ArchiveRead {
         )
     }
 
-    /// `archive_read_set_options(a, "mod:opt=val,...")`.
+    /// `archive_read_set_options(a, "mod:opt=val,...")`: comma-separated options for the formats and
+    /// filters, e.g. `"zip:ignorecrc32"` or `"hdrcharset=CP932"`. The option names are libarchive's
+    /// (`archive_read_set_options(3)`).
     pub fn set_options(&mut self, options: Option<&str>) -> Status {
         archive_set_options(
             self,

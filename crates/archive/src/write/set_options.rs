@@ -125,7 +125,9 @@ impl ArchiveWrite {
         )
     }
 
-    /// `archive_write_set_options(a, "mod:opt=val,...")`.
+    /// `archive_write_set_options(a, "mod:opt=val,...")`: comma-separated options for the format and the
+    /// filters, e.g. `"zip:compression=store"`, `"7zip:compression=lzma2"`, `"gzip:compression-level=9"`.
+    /// The option names are libarchive's (`archive_write_set_options(3)`).
     pub fn set_options(&mut self, options: Option<&str>) -> Status {
         archive_set_options(
             self,
