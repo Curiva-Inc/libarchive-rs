@@ -1,5 +1,19 @@
 //! Status codes and per-archive error state.
 //!
+//! Every call on an archive returns a [`Status`] (or a count that is negative on failure). The usual test
+//! is `status < Status::Warn` for "failed"; the message and `errno` are then on the archive:
+//!
+//! ```
+//! use archive::{ArchiveRead, Status};
+//!
+//! let mut a = ArchiveRead::new();
+//! a.support_format_all();
+//! let status = a.open_memory(&b"not an archive"[..]);
+//! assert_eq!(status, Status::Fatal);
+//! assert!(status < Status::Warn);
+//! assert_eq!(a.error_string(), Some("Unrecognized archive format"));
+//! ```
+//!
 //! C: libarchive/archive.h (`ARCHIVE_OK` ... `ARCHIVE_FATAL`), archive_private.h
 //! (`error`, `archive_error_number`, `error_string`), archive_platform.h
 //! (`ARCHIVE_ERRNO_*`).

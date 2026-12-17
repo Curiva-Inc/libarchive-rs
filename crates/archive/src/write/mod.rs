@@ -1,6 +1,52 @@
 //! The write side of the framework: `ArchiveWrite`, the client sink trait, the
 //! write-filter chain and the format-writer registry.
 //!
+//! # Writing an archive
+//!
+//! 1. [`ArchiveWrite::new`], then choose the format ([`ArchiveWrite::set_format_by_name`]) and, if wanted,
+//!    filters ([`ArchiveWrite::add_filter_by_name`]); or both from a file name
+//!    ([`ArchiveWrite::set_format_filter_by_ext`]). Options go in with [`ArchiveWrite::set_options`].
+//! 2. Open the output: [`ArchiveWrite::open_memory`], [`ArchiveWrite::open_filename`], `open_fd`, or any
+//!    [`WriteSink`] through [`ArchiveWrite::open`].
+//! 3. For each member: fill an [`Entry`], [`ArchiveWrite::write_header`], then [`ArchiveWrite::write_data`]
+//!    as often as needed.
+//! 4. [`ArchiveWrite::close`], and check its result: it writes the end of the archive and flushes the filters.
+//!
+//! ```
+//! use archive::entry::{Entry, AE_IFDIR, AE_IFREG};
+//! use archive::write::MemoryOutput;
+//! use archive::{ArchiveWrite, Status};
+//!
+//! let mut a = ArchiveWrite::new();
+//! assert_eq!(a.set_format_by_name("zip"), Status::Ok);
+//! assert_eq!(a.set_options(Some("zip:compression=deflate")), Status::Ok);
+//! let output = MemoryOutput::with_capacity(1 << 20);
+//! assert_eq!(a.open_memory(&output), Status::Ok);
+//!
+//! let mut dir = Entry::new();
+//! dir.set_pathname("docs/");
+//! dir.set_mode(AE_IFDIR | 0o755);
+//! assert_eq!(a.write_header(&mut dir), Status::Ok);
+//!
+//! let text = "all work and no play\n".repeat(100);
+//! let mut file = Entry::new();
+//! file.set_pathname("docs/novel.txt");
+//! file.set_mode(AE_IFREG | 0o644);
+//! file.set_size(text.len() as i64);
+//! assert_eq!(a.write_header(&mut file), Status::Ok);
+//! assert_eq!(a.write_data(text.as_bytes()), text.len() as isize);
+//!
+//! assert_eq!(a.close(), Status::Ok);
+//! let zip = output.to_vec();
+//! assert!(zip.starts_with(b"PK"));
+//! assert!(zip.len() < text.len());
+//!
+//! // A mistake is reported with libarchive's message.
+//! let mut a = ArchiveWrite::new();
+//! assert_eq!(a.set_format_by_name("zipp"), Status::Fatal);
+//! assert_eq!(a.error_string(), Some("No such format 'zipp'"));
+//! ```
+//!
 //! C: libarchive/archive_write.c, archive_write_private.h
 
 use std::borrow::Cow;
@@ -256,7 +302,8 @@ struct ClientFilter {
 }
 
 impl ArchiveWrite {
-    /// `archive_write_new`.
+    /// `archive_write_new`: a writer with no format and no filters yet. Choose a format before opening
+    /// the output; without filters the archive is written uncompressed.
     pub fn new() -> ArchiveWrite {
         ArchiveWrite {
             archive: Archive::new(ARCHIVE_WRITE_MAGIC),
@@ -617,7 +664,8 @@ impl ArchiveWrite {
         ret
     }
 
-    /// `archive_write_close`.
+    /// `archive_write_close`: finishes the last entry, writes the end of the archive, flushes the
+    /// filters and closes the output. An error here means the archive is incomplete.
     pub fn close(&mut self) -> Status {
         check_magic!(
             self,
@@ -694,7 +742,9 @@ impl ArchiveWrite {
         r
     }
 
-    /// `archive_write_header`.
+    /// `archive_write_header`: starts a new member (finishing the previous one). The entry needs at
+    /// least a pathname and a file type; most formats also need the size before any data is written.
+    /// `Warn` means the entry was written with a remark, for example a value the format cannot store.
     pub fn write_header(&mut self, entry: &mut Entry) -> Status {
         self.archive.file_count += 1;
         check_magic!(
@@ -762,7 +812,8 @@ impl ArchiveWrite {
         ret
     }
 
-    /// `archive_write_finish_entry`.
+    /// `archive_write_finish_entry`: ends the current member, padding it if less data was written than
+    /// the header announced. Optional: `write_header` and `close` do it too.
     pub fn finish_entry(&mut self) -> Status {
         check_magic!(
             self,
@@ -783,6 +834,7 @@ impl ArchiveWrite {
     }
 
     /// `archive_write_data`: returns bytes written or a negative status.
+    /// Data beyond the size given in the header is not written, and the count returned says so.
     pub fn write_data(&mut self, buff: &[u8]) -> isize {
         let max_write = i32::MAX as usize;
         if crate::check_magic::archive_check_magic(

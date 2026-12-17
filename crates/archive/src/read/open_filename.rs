@@ -266,7 +266,8 @@ impl ReadSource for FilenameSource {
 }
 
 impl ArchiveRead {
-    /// `archive_read_open_filename` (`None`/empty reads standard input).
+    /// `archive_read_open_filename`: reads the archive from a file (`None`/empty reads standard input),
+    /// `block_size` bytes at a time; 10240 is the traditional value, anything from a few kB up works.
     pub fn open_filename(&mut self, filename: Option<&str>, block_size: usize) -> Status {
         self.open_filenames(&[filename.unwrap_or("")], block_size)
     }

@@ -2,6 +2,51 @@
 //! filter chain (bidding, read-ahead/consume/seek buffering) and the format
 //! registry. See `docs/api-design.md` for the contract wave-2 workers build on.
 //!
+//! # Reading an archive
+//!
+//! 1. [`ArchiveRead::new`], then say what may be detected: [`ArchiveRead::support_filter_all`] and
+//!    [`ArchiveRead::support_format_all`], or single ones (`support_format_by_code`, `read::format::zip::support`).
+//! 2. Open the input: [`ArchiveRead::open_memory`], [`ArchiveRead::open_filename`], `open_fd`, or any
+//!    [`ReadSource`] through [`ArchiveRead::open`].
+//! 3. Loop on [`ArchiveRead::next_header2`] until it returns [`Status::Eof`]. For each entry, read the data
+//!    with [`ArchiveRead::read_data`] or [`ArchiveRead::read_data_block`], or go straight to the next header.
+//! 4. [`ArchiveRead::close`] (also done when the value is dropped).
+//!
+//! ```
+//! use archive::entry::Entry;
+//! use archive::{ArchiveRead, Status};
+//!
+//! /// Names and sizes of the members of an archive of any supported kind.
+//! fn list(bytes: &[u8]) -> Result<Vec<(String, i64)>, String> {
+//!     let mut a = ArchiveRead::new();
+//!     a.support_filter_all();
+//!     a.support_format_all();
+//!     if a.open_memory(bytes) != Status::Ok {
+//!         return Err(a.error_string().unwrap_or("cannot open").to_string());
+//!     }
+//!     let mut entry = Entry::new();
+//!     let mut members = Vec::new();
+//!     loop {
+//!         match a.next_header2(&mut entry) {
+//!             Status::Eof => return Ok(members),
+//!             Status::Ok | Status::Warn => {}
+//!             _ => return Err(a.error_string().unwrap_or("read error").to_string()),
+//!         }
+//!         let name = String::from_utf8_lossy(entry.pathname().unwrap_or(b"")).into_owned();
+//!         members.push((name, entry.size()));
+//!     }
+//! }
+//!
+//! // No input at all is an empty archive; bytes that are no archive are an error, not a panic.
+//! assert_eq!(list(b""), Ok(vec![]));
+//! assert_eq!(list(b"this is not an archive"), Err("Unrecognized archive format".to_string()));
+//! ```
+//!
+//! Damaged or truncated input ends in `Failed` or `Fatal` with a message in `error_string()`. Formats without
+//! checksums (tar, cpio, ar) cannot notice changed file contents, and the gzip filter does not verify the
+//! CRC-32 trailer (the C library does not either). A 7-Zip archive inside a filter cannot be read: its reader
+//! seeks.
+//!
 //! C: libarchive/archive_read.c, archive_read_private.h
 
 use std::borrow::Cow;
@@ -449,7 +494,8 @@ impl Default for ArchiveRead {
 }
 
 impl ArchiveRead {
-    /// `archive_read_new`
+    /// `archive_read_new`: a reader that detects nothing yet. Enable formats and filters
+    /// ([`ArchiveRead::support_format_all`], [`ArchiveRead::support_filter_all`]) before opening the input.
     pub fn new() -> ArchiveRead {
         ArchiveRead {
             archive: Archive::new(ARCHIVE_READ_MAGIC),
@@ -969,7 +1015,11 @@ impl ArchiveRead {
 
     // ----- headers -----
 
-    /// `archive_read_next_header2`.
+    /// `archive_read_next_header2`: advances to the next entry and fills `entry` with its header.
+    ///
+    /// Returns `Ok`, `Warn` (the entry is usable; see `error_string()`), `Eof` at the end of the archive,
+    /// `Failed` (this entry is unusable, the next may be fine) or `Fatal`. Data of the previous entry that
+    /// was not read is skipped.
     pub fn next_header2(&mut self, entry: &mut Entry) -> Status {
         check_magic!(
             self,
@@ -1096,6 +1146,7 @@ impl ArchiveRead {
 
     /// `archive_read_data`: read-style interface; sparse gaps are zero filled.
     /// Returns the number of bytes copied or a negative status (as `isize`).
+    /// `0` is the end of the entry's data.
     pub fn read_data(&mut self, buff: &mut [u8]) -> isize {
         let mut s = buff.len();
         let mut bytes_read: usize = 0;
@@ -1182,7 +1233,8 @@ impl ArchiveRead {
         bytes_read as isize
     }
 
-    /// `archive_read_data_skip`.
+    /// `archive_read_data_skip`: skips the rest of the current entry's data. Optional:
+    /// [`ArchiveRead::next_header2`] does it when needed.
     pub fn data_skip(&mut self) -> Status {
         check_magic!(
             self,
@@ -1294,7 +1346,7 @@ impl ArchiveRead {
         self.filters.clear();
     }
 
-    /// `archive_read_close`.
+    /// `archive_read_close`: finishes reading and closes the input. Dropping the reader does the same.
     pub fn close(&mut self) -> Status {
         check_magic!(
             self,

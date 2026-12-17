@@ -87,14 +87,16 @@ impl ReadSource for MemorySource {
 }
 
 impl ArchiveRead {
-    /// `archive_read_open_memory`.
+    /// `archive_read_open_memory`: reads the archive from a buffer (`Vec<u8>`, `&[u8]`, ...; a slice is
+    /// copied). The source can seek, which the zip, 7-Zip, xar and ISO 9660 readers use.
     pub fn open_memory(&mut self, buff: impl Into<Vec<u8>>) -> Status {
         let v = buff.into();
         let n = v.len();
         self.open_memory2(v, n)
     }
 
-    /// `archive_read_open_memory2`.
+    /// `archive_read_open_memory2`: like [`ArchiveRead::open_memory`], handing the data to the reader
+    /// `read_size` bytes at a time (useful for testing a format against short reads).
     pub fn open_memory2(&mut self, buff: impl Into<Vec<u8>>, read_size: usize) -> Status {
         self.open(Box::new(MemorySource::new(buff.into(), read_size)))
     }

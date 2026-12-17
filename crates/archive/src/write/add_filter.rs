@@ -32,7 +32,9 @@ impl ArchiveWrite {
         }
     }
 
-    /// `archive_write_add_filter_by_name(a, name)`.
+    /// `archive_write_add_filter_by_name(a, name)`: `"gzip"`, `"bzip2"`, `"xz"`, `"lzma"`, `"lzip"`,
+    /// `"zstd"`, `"lz4"`, `"compress"`, `"uuencode"`, `"b64encode"` (and `"grzip"`, `"lrzip"`, `"lzop"`,
+    /// which run the external program). The first filter added is applied first; add more to stack them.
     pub fn add_filter_by_name(&mut self, name: &str) -> Status {
         match name {
             "b64encode" => filter::b64encode::add(self),

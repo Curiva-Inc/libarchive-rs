@@ -95,7 +95,8 @@ impl WriteSink for FilenameSink {
 }
 
 impl ArchiveWrite {
-    /// `archive_write_open_filename` (`None`/empty writes to standard output).
+    /// `archive_write_open_filename`: creates (or truncates) the file and writes the archive to it
+    /// (`None`/empty writes to standard output).
     pub fn open_filename(&mut self, filename: Option<&str>) -> Status {
         match filename {
             Some(f) if !f.is_empty() => self.open(Box::new(FilenameSink::new(f))),

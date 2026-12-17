@@ -36,7 +36,9 @@ pub fn unavailable(ar: &mut ArchiveRead, name: &str) -> Status {
 }
 
 impl ArchiveRead {
-    /// `archive_read_support_filter_all`.
+    /// `archive_read_support_filter_all`: lets the reader detect and undo every filter (gzip, bzip2, xz,
+    /// lzma, lzip, zstd, lz4, compress, uuencode/base64, rpm, and the external-program ones). Filters may be
+    /// stacked; [`ArchiveRead::filter_count`] and [`ArchiveRead::filter_name`] report what was found.
     pub fn support_filter_all(&mut self) -> Status {
         check_magic!(
             self,

@@ -80,7 +80,9 @@ impl WriteSink for MemorySink {
 }
 
 impl ArchiveWrite {
-    /// `archive_write_open_memory(a, buff, buffSize, &used)`.
+    /// `archive_write_open_memory(a, buff, buffSize, &used)`: writes the archive into `out`. Keep `out`
+    /// and take the bytes with [`MemoryOutput::to_vec`] after [`ArchiveWrite::close`]. Output beyond the
+    /// capacity fails with "Buffer exhausted".
     pub fn open_memory(&mut self, out: &MemoryOutput) -> Status {
         self.open(Box::new(MemorySink { out: out.clone() }))
     }

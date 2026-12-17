@@ -31,7 +31,7 @@ pub fn os_str(b: &[u8]) -> Cow<'_, OsStr> {
     }
 }
 
-/// `Command::arg0` on Unix; Windows has no separate argv[0] (the program name is part of the command line).
+/// `Command::arg0` on Unix; Windows has no separate `argv[0]` (the program name is part of the command line).
 pub trait CommandArg0 {
     fn arg0_compat(&mut self, a: &OsStr) -> &mut Self;
 }

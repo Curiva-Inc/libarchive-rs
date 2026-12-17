@@ -1,6 +1,11 @@
 //! `struct archive` (the common header of every archive object), the constants
 //! of `archive.h`, and the helpers of archive_util.c.
 //!
+//! [`Archive`] is what [`crate::ArchiveRead`] and [`crate::ArchiveWrite`] deref to: `error_string()`,
+//! `errno()`, `format()` (an `ARCHIVE_FORMAT_*` code), `format_name()` and `file_count()` live here.
+//! Compare a format with its family through the base mask:
+//! `a.format() & ARCHIVE_FORMAT_BASE_MASK == ARCHIVE_FORMAT_TAR`.
+//!
 //! C: libarchive/archive_private.h, archive_util.c, archive.h
 
 use std::borrow::Cow;
