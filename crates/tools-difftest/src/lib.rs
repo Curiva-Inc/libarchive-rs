@@ -117,6 +117,7 @@ impl Case {
     }
 
     fn run_one(&self, exe: &Path) -> Outcome {
+        let start = now_secs();
         let dir = tempdir();
         for s in &self.setup {
             s(&dir);
@@ -161,7 +162,7 @@ impl Case {
         });
         let out = child.wait_with_output().unwrap();
         let _ = w.join();
-        let tree = snapshot(&dir, self.compare_mtime, self.compare_dirs_mtime);
+        let tree = snapshot_since(&dir, self.compare_mtime, self.compare_dirs_mtime, start);
         let _ = fs::remove_dir_all(&dir);
         Outcome {
             code: out.status.code(),
@@ -271,12 +272,39 @@ pub fn tempdir() -> PathBuf {
 
 /// Describe every entry below `root` (relative paths, type, permission bits, size, content, link target).
 pub fn snapshot(root: &Path, mtime: bool, dir_mtime: bool) -> BTreeMap<String, String> {
+    snapshot_since(root, mtime, dir_mtime, i64::MAX)
+}
+
+fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64
+}
+
+/// As [`snapshot`], but an mtime at or after `since` (the start of this run) prints as `now`: such a file kept the
+/// clock time it was created with (setup, or an extraction that failed before restoring the archive's time), and the
+/// C and Rust runs, a moment apart, can straddle a second boundary. Archive times in the tests are years old.
+pub fn snapshot_since(
+    root: &Path,
+    mtime: bool,
+    dir_mtime: bool,
+    since: i64,
+) -> BTreeMap<String, String> {
+    fn mt(m: i64, since: i64) -> String {
+        if m >= since {
+            "now".into()
+        } else {
+            m.to_string()
+        }
+    }
     fn walk(
         root: &Path,
         p: &Path,
         out: &mut BTreeMap<String, String>,
         mtime: bool,
         dir_mtime: bool,
+        since: i64,
     ) {
         let mut es: Vec<_> = fs::read_dir(p)
             .unwrap()
@@ -298,7 +326,7 @@ pub fn snapshot(root: &Path, mtime: bool, dir_mtime: bool) -> BTreeMap<String, S
             } else if ft.is_dir() {
                 let _ = write!(d, "dir {:o}", perm);
                 if dir_mtime {
-                    let _ = write!(d, " mtime={}", md.mtime());
+                    let _ = write!(d, " mtime={}", mt(md.mtime(), since));
                 }
             } else if ft.is_file() {
                 let data = mask_gzip_mtime(&fs::read(&e).unwrap_or_default());
@@ -311,19 +339,19 @@ pub fn snapshot(root: &Path, mtime: bool, dir_mtime: bool) -> BTreeMap<String, S
                     fnv(&data)
                 );
                 if mtime {
-                    let _ = write!(d, " mtime={}", md.mtime());
+                    let _ = write!(d, " mtime={}", mt(md.mtime(), since));
                 }
             } else {
                 let _ = write!(d, "special mode={:o} rdev={}", md.mode(), md.rdev());
             }
             out.insert(rel, d);
             if ft.is_dir() {
-                walk(root, &e, out, mtime, dir_mtime);
+                walk(root, &e, out, mtime, dir_mtime, since);
             }
         }
     }
     let mut out = BTreeMap::new();
-    walk(root, root, &mut out, mtime, dir_mtime);
+    walk(root, root, &mut out, mtime, dir_mtime, since);
     out
 }
 
