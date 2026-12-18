@@ -75,6 +75,7 @@ fn link_pinned(soname: &str) {
 
 /// Compiles every `*.c` in `dirs` (relative to the extracted `<name>` tree) into
 /// OUT_DIR/`soname`; `flags` go to the compiler as given.
+#[allow(dead_code)] // each build script uses one of the two builders
 fn build_pinned_so(name: &str, soname: &str, dirs: &[&str], flags: &[&str]) {
     if !pinned_supported() {
         return;
@@ -107,6 +108,7 @@ fn build_pinned_so(name: &str, soname: &str, dirs: &[&str], flags: &[&str]) {
 
 /// Builds with the release's own `configure` and `make` (for libraries that need their generated
 /// config.h), then copies `built` (relative to the extracted tree) to OUT_DIR/`soname`.
+#[allow(dead_code)] // each build script uses one of the two builders
 fn build_pinned_configure(name: &str, soname: &str, configure: &[&str], make_dir: &str, built: &str) {
     if !pinned_supported() {
         return;
